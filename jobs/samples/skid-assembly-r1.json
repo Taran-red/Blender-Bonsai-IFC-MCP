@@ -1,0 +1,110 @@
+{
+ "schema_version": 1,
+ "job_id": "skid-assembly-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "The whole pump-skid STEP assembly into room 102 of the office as one IfcElementAssembly (one feature instead of eight).",
+ "parameters": {
+  "skid_x": 6900,
+  "skid_y": 2000,
+  "skid_z": 15
+ },
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  },
+  "skid": {
+   "kind": "step",
+   "path": "../../samples/skid-assembly.step"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "insert_assembly",
+   "dependency": "skid",
+   "name": "PS-1 Pump Skid",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ],
+   "as": "skid"
+  }
+ ],
+ "outputs": {
+  "model": "small-office-skid-assembly.ifc",
+  "preview": true
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcElementAssembly": 1,
+   "IfcBuildingElementProxy": 8
+  },
+  "expect_props": [
+   {
+    "element": {
+     "query": "IfcBuildingElementProxy, Name=\"PS-1 Pump Skid/Tank\""
+    },
+    "pset": "BlenderMCP_Source",
+    "prop": "SourcePart",
+    "value": "Tank"
+   }
+  ],
+  "expect_bbox_mm": [
+   {
+    "element": {
+     "query": "IfcBuildingElementProxy, Name=\"PS-1 Pump Skid/Frame\""
+    },
+    "size": [
+     1600,
+     900,
+     120
+    ],
+    "min_mm": [
+     {
+      "param": "skid_x"
+     },
+     {
+      "param": "skid_y"
+     },
+     {
+      "param": "skid_z"
+     }
+    ],
+    "any_orientation": false
+   }
+  ],
+  "step_match": [
+   {
+    "element": "$skid",
+    "dependency": "skid"
+   }
+  ],
+  "clash": [
+   {
+    "a": "IfcBuildingElementProxy",
+    "b": "IfcWall",
+    "max": 0
+   },
+   {
+    "a": "IfcBuildingElementProxy",
+    "b": "IfcColumn",
+    "max": 0
+   }
+  ]
+ }
+}

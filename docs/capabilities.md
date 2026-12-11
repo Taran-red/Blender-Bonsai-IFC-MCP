@@ -1,0 +1,64 @@
+# Capabilities: what has been proven
+
+Every job below is in [jobs/examples/](../jobs/examples) or [jobs/samples/](../jobs/samples) and can be re-run with
+`python -m blender_mcp run <job>.json`. "Verified" means a fresh Blender process re-opened the saved file and every
+declared check passed. Failures are listed too: they show what the checks catch.
+
+## Building from scratch
+
+| Job | What it proves |
+|---|---|
+| `demo-shell-r1` | 4 walls and a slab from parameters; sizes, a wall property and no slab/wall clash checked |
+| `demo-house-r1`, `-r2` | 4 walls, 2 slabs, a door and 2 windows from 4 parameters. `-r2` adds quantities: south wall 24.0 m² gross, 21.9 m² net after the door, as worked out by hand |
+| `demo-house-r3` | The house exported to STEP and read back by a separate CAD kernel: exact faces, 0.0 % volume error |
+| `demo-house-r4` | 7 drawings at 1:50 (plans, elevations, sections); every cut wall 0 mm from where the model puts it; elevations 8000 × 3400 and 6000 × 3400 mm exactly |
+| `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
+
+## STEP parts and assemblies
+
+| Job | What it proves |
+|---|---|
+| `demo-bracket-r1` | **Fails on purpose**: a STEP bracket placed inside a wall. Clash found (140 mm protrusion), `clashes.bcf` written with the camera on the clash |
+| `demo-bracket-r2` | The bracket moved to the wall face: exact geometry (7 planes + 10 cylinders, same as the CAD kernel), volume error 0.18 %, wall kept |
+| `skid-assembly-r1` | An 8-part pump skid inserted as one assembly, every part matched to its STEP solid |
+| `skid-ifc4-r1` | The skid as its own IFC4 model: frame, nozzle and motor exact; the tank (filleted, torus face) faceted |
+| `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
+
+## Working on another tool's model
+
+`samples/small-office.ifc` is IFC2X3 in metres, 2 storeys, storey-relative placements, doors and windows in
+openings, spaces, materials, and 5 schema errors already in the file.
+
+| Job | What it proves |
+|---|---|
+| `office-audit-r1` | Open, tag elements, check. The base file's own 5 errors are reported, not blamed on the edit; all original elements kept |
+| `office-window-r1` | A window cut into the office's metre-unit wall, door/window fill recorded correctly for IFC2X3 |
+| `office-skid-r2`, `-r3` | The skid and an inch-unit flange inserted into the office: mm and inch converted to metres, volumes within 0.05 %, flange 229 × 229 × 60 mm. `-r3` places the skid by parameters and turns the flange −90° about Y onto the nozzle: its corner lands on the nozzle end, with no clash |
+| `office-qto-r1` | 19 elements, 143 quantities written to the model and to CSV |
+| `office-drawings-r1` | 8 drawings at 1:100; every cut element 0 mm off; room areas 32.64 and 26.24 m² as modelled |
+
+## What the checks caught during development
+
+| Mistake | Caught by |
+|---|---|
+| A flange turned +90° instead of −90°: same size, 60 mm off | `expect_bbox_mm.min_mm` |
+| A profile written in metres into a millimetre model: 200 mm became 0.2 mm | `expect_bbox_mm`; `check_job` now refuses that form before running |
+| A selector with an unquoted name (`Name=Level 1`) | The run (the selector didn't parse); the main skill now shows the quoted form |
+| A measuring mesh too coarse (a 114 mm nozzle measured as 113.2) | `step_match` |
+| The drawing engine labelling the south face "north" | The drawings check's camera-side test |
+| STEP export writing metre values as millimetres (1000× too small) | Reading the STEP file back |
+| One STEP product per triangle (13,724 products, 68 MB) | Reading the STEP file back |
+| A deliberately tampered drawing set (wrong scale, a deleted wall, a wrong room area, a mislabelled façade) | All four found by the drawings check |
+| IFC2X3 records that IfcOpenShell leaves empty (owner history, assembly type) | Schema validation |
+
+## Timing (Windows 11 desktop)
+
+| Run | Time |
+|---|---|
+| First job after the server starts | ~15 s |
+| Later jobs (Blender kept started in advance) | ~3–10 s |
+| Command-line run of the drawings + quantities house | ~14 s |
+
+## Limits
+
+See the README: [Where it works, and where it stops](../README.md#where-it-works-and-where-it-stops).

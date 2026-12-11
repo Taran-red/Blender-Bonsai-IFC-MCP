@@ -1,0 +1,68 @@
+{
+ "schema_version": 1,
+ "job_id": "skid-export-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "The skid assembly placed in the office, then exported for the fabricator: the assembly's parts as STEP (metres in, STEP declares the model unit), read back and compared part by part.",
+ "parameters": {
+  "skid_x": 6900,
+  "skid_y": 2000,
+  "skid_z": 15
+ },
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  },
+  "skid": {
+   "kind": "step",
+   "path": "../../samples/skid-assembly.step"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "insert_assembly",
+   "dependency": "skid",
+   "name": "PS-1 Pump Skid",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ],
+   "as": "skid"
+  }
+ ],
+ "outputs": {
+  "model": "small-office-skid-export.ifc",
+  "preview": false,
+  "step": {
+   "file": "ps-1-skid.step",
+   "select": "IfcBuildingElementProxy"
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcElementAssembly": 1,
+   "IfcBuildingElementProxy": 8
+  },
+  "step_match": [
+   {
+    "element": "$skid",
+    "dependency": "skid"
+   }
+  ]
+ }
+}

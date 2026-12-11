@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-bracket-r2",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Mount the bracket from a STEP file on the south wall. r2: moved to the outer face of the south wall after r1 clashed (Bracket-01 vs W-South, 140 mm).",
+  "parameters": {},
+  "dependencies": {
+    "base": {"kind": "ifc", "job": "demo-shell-r1"},
+    "bracket": {"kind": "step", "path": "assets/bracket.step"}
+  },
+  "features": [
+    {"op": "open_model", "dependency": "base"},
+    {"op": "insert_step", "dependency": "bracket", "ifc_class": "IfcBuildingElementProxy", "name": "Bracket-01",
+     "container": {"query": "IfcBuildingStorey, Name=Ground"}, "location_mm": [1500, -40, 1500], "rotation_z_deg": 0, "as": "bracket"}
+  ],
+  "outputs": {"model": "demo-bracket.ifc"},
+  "validation": {
+    "expect_counts": {"IfcWall": 4, "IfcBuildingElementProxy": 1},
+    "step_match": [{"element": "$bracket", "dependency": "bracket"}],
+    "clash": [{"a": "IfcBuildingElementProxy", "b": "IfcWall", "max": 0}]
+  }
+}

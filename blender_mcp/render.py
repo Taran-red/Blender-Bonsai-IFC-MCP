@@ -1,0 +1,106 @@
+"""Render a job's drawing-*.svg files with headless Edge (or Chrome): drawings.png, every view on one sheet for the agent
+to look at, and drawings.pdf, one true-scale page per view for people.
+
+msedge.exe hands the work to another process and returns at once, so the output file is awaited, not the process.
+Each call gets its own throwaway profile, so it never attaches to the user's open browser.
+"""
+import html
+import json
+import os
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from . import host as hostmod
+
+PX_PER_MM = 3.0
+SHEET_MAX_W = 1800  # px
+GAP = 16  # px
+
+
+def browser_exe() -> Path | None:
+    candidates = [os.environ.get("BLENDER_MCP_BROWSER", "")]
+    for base in (os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramFiles", r"C:\Program Files"),
+                 os.environ.get("LOCALAPPDATA", "")):
+        candidates += [rf"{base}\Microsoft\Edge\Application\msedge.exe", rf"{base}\Google\Chrome\Application\chrome.exe"]
+    for c in candidates:
+        if c and Path(c).is_file():
+            return Path(c)
+    return None
+
+
+def _headless(args: list[str], out: Path, timeout: float) -> None:
+    exe = browser_exe()
+    if exe is None:
+        raise FileNotFoundError("no Edge or Chrome found to render drawings (set BLENDER_MCP_BROWSER)")
+    out.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="blender-mcp-browser-", ignore_cleanup_errors=True) as profile:
+        subprocess.run([str(exe), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                        "--disable-extensions", "--hide-scrollbars", f"--user-data-dir={profile}", *args],
+                       capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
+        deadline, last = time.monotonic() + timeout, -1
+        while time.monotonic() < deadline:
+            size = out.stat().st_size if out.is_file() else -1
+            if size > 0 and size == last:
+                break
+            last = size
+            time.sleep(0.4)
+        else:
+            raise TimeoutError(f"{exe.name} wrote no {out.name} within {timeout:.0f}s")
+        time.sleep(0.5)  # let the browser exit before its profile is removed
+
+
+def svg_size_mm(path: Path) -> tuple[float, float]:
+    import re
+    head = path.read_text(encoding="utf-8")[:2000]
+    w = re.search(r'width="([\d.]+)mm"', head)
+    h = re.search(r'height="([\d.]+)mm"', head)
+    return float(w.group(1)), float(h.group(1))
+
+
+def sheet_layout(sizes: list[tuple[float, float]]) -> tuple[list[tuple[int, int, int, int]], int, int]:
+    """Shelf packing at PX_PER_MM: (left, top, width, height) per view, and the sheet's width and height."""
+    boxes, x, y, row_h, width = [], GAP, GAP, 0, 0
+    for w_mm, h_mm in sizes:
+        w, h = round(w_mm * PX_PER_MM), round(h_mm * PX_PER_MM)
+        if x > GAP and x + w + GAP > SHEET_MAX_W:
+            x, y, row_h = GAP, y + row_h + GAP, 0
+        boxes.append((x, y, w, h))
+        x += w + GAP
+        row_h = max(row_h, h)
+        width = max(width, x)
+    return boxes, max(width, 200), y + row_h + GAP
+
+
+def render(folder: Path, timeout: float = 90) -> dict:
+    """drawings.png and drawings.pdf from folder/drawing-*.svg (in native.json's order when it lists them)."""
+    files = []
+    native = folder / "native.json"
+    if native.is_file():
+        files = [v["file"] for v in (json.loads(native.read_text(encoding="utf-8")).get("drawings") or {}).get("views", [])]
+    files = [f for f in files if (folder / f).is_file()] or sorted(p.name for p in folder.glob("drawing-*.svg"))
+    if not files:
+        raise FileNotFoundError("no drawing-*.svg to render")
+    sizes = [svg_size_mm(folder / f) for f in files]
+    boxes, sheet_w, sheet_h = sheet_layout(sizes)
+    imgs = "".join(f'<img src="{html.escape(f)}" style="position:absolute;left:{l}px;top:{t}px;width:{w}px;height:{h}px;'
+                   f'outline:1px solid #bbb">' for f, (l, t, w, h) in zip(files, boxes))
+    sheet = folder / "_sheet.html"
+    sheet.write_text(f'<!DOCTYPE html><html><body style="margin:0;background:#fff;width:{sheet_w}px;height:{sheet_h}px">'
+                     f"{imgs}</body></html>", encoding="utf-8")
+    pages = "".join(f'<div style="page:v{i};break-after:page"><img src="{html.escape(f)}" '
+                    f'style="display:block;width:{w:.3f}mm;height:{h:.3f}mm"></div>' for i, (f, (w, h)) in enumerate(zip(files, sizes)))
+    rules = "".join(f"@page v{i} {{ size: {w:.3f}mm {h:.3f}mm; margin: 0 }}" for i, (w, h) in enumerate(sizes))
+    book = folder / "_pages.html"
+    book.write_text(f"<!DOCTYPE html><html><head><style>@page {{ margin: 0 }} body {{ margin: 0 }} {rules}</style></head>"
+                    f"<body>{pages}</body></html>", encoding="utf-8")
+    try:
+        _headless([f"--window-size={sheet_w},{sheet_h}", f"--screenshot={folder / 'drawings.png'}", sheet.as_uri()],
+                  folder / "drawings.png", timeout)
+        _headless(["--no-pdf-header-footer", f"--print-to-pdf={folder / 'drawings.pdf'}", book.as_uri()],
+                  folder / "drawings.pdf", timeout)
+    finally:
+        sheet.unlink(missing_ok=True)
+        book.unlink(missing_ok=True)
+    return {"views": len(files), "sheet_px": [sheet_w, sheet_h]}

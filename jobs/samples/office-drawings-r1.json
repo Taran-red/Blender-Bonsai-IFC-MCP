@@ -1,0 +1,32 @@
+{
+ "schema_version": 1,
+ "job_id": "office-drawings-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Plans, elevations and sections of the foreign IFC2X3 office (metres) at 1:100, read back and checked against the model.",
+ "parameters": {},
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  }
+ ],
+ "outputs": {
+  "model": "small-office-drawings.ifc",
+  "preview": false,
+  "drawings": {
+   "scale": 100
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcBuildingStorey": 2
+  }
+ }
+}

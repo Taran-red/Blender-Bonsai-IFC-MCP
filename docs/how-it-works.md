@@ -1,0 +1,63 @@
+# How it works
+
+```
+MCP client ──stdio──► MCP server (Python 3.12)
+                        │ check_job: JSON Schema + cross-field rules + IfcOpenShell API list
+                        ▼
+                      Supervisor ── stages inputs (copied, SHA-256) into runs/<job_id>/partial/attempt-N/
+                        │  ├─ STEP reader (same Python: build123d/OpenCASCADE + IfcOpenShell 0.8) → exact geometry + facts
+                        │  ├─ Worker: headless Blender + Bonsai builds the model (IfcOpenShell 0.9)
+                        │  ├─ Drawings rendered by headless Edge/Chrome (if asked)
+                        │  └─ Verifier: a *fresh* headless Blender re-opens the saved files and runs every check
+                        ▼
+                      runs/<job_id>/verified/  (published atomically only if every check passed)
+```
+
+## Jobs instead of commands
+The agent describes the whole result and how to prove it in one JSON job. That gives each run a fixed input that can
+be validated before it runs, hashed and cached, replayed, and compared with the next revision. A changed job must get
+a new `job_id`; the same id with different content is refused, so evidence always matches the job it came from.
+
+## The supervisor
+Each job moves through `queued → preflight → running → checkpointed → verified`, or ends `failed`, `blocked`,
+`retryable` or `rejected`. Inputs are pinned by SHA-256 and copied into the attempt folder. A job is tried at most
+3 times; after two host faults (crash, timeout) it stops as `blocked`. Every Blender process prints heartbeat
+lines, has a hard timeout, and is killed if it overruns. An unchanged job returns the cached
+result; a failed job runs again only if the engine code changed since.
+
+## Fresh-process verification
+The worker never grades itself. The verifier is a separate Blender process that opens only the published files and
+measures them: element counts and properties, bounding boxes, exact face types and volumes against the STEP source,
+clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (read back by OpenCASCADE), the drawings
+(SVGs parsed and compared with the model's geometry at the stated scale), schema validity, and whether Bonsai can load
+every element. It also renders previews and fails if they are blank.
+
+## Warm Blender
+Starting Blender and enabling Bonsai takes 6–12 s; the actual work in a job is usually 1–3 s. The server therefore
+keeps two Blender processes started in advance, Bonsai enabled, each waiting to run exactly *one* script and exit. Every
+step is still a fresh process; only the start-up happens earlier. Idle processes are closed after 10 minutes, and they
+exit by themselves if the server goes away. `BLENDER_MCP_WARM=0` turns this off.
+
+## Skills and the API check
+Skills live in `blender_mcp/skills/<name>/SKILL.md` (+ `references/`) and are served by `get_skill`, so the agent gets
+them through MCP whatever client it runs in. The server's start-up instructions tell the agent to read the main skill
+before its first job and the matching reference skill before an `api` feature.
+
+`blender_mcp/data/ifcopenshell-api.json` lists every `ifcopenshell.api` function and argument in the installed
+Blender (written by `blender/api_manifest.py`). It is used twice:
+- when a reference skill is served, its Python code blocks are parsed and every call that doesn't exist (or uses
+  an argument that doesn't) is listed in a note on top, with the replacement where known;
+- `check_job` checks every `api` feature: unknown names (with close matches), unknown or missing arguments, and
+  lengths written in the wrong unit form. A run that fails inside an API call names the skills to read.
+
+## Two IfcOpenShell versions
+Blender's Bonsai ships IfcOpenShell 0.9, which removed the function that turns an OpenCASCADE solid into IFC geometry.
+STEP files are therefore read in the server's own Python environment (IfcOpenShell 0.8 + build123d), which writes
+exact `IfcAdvancedBrep` geometry plus measured facts; the Blender worker copies it into the model. Faceted geometry is
+used where exact isn't possible (always in IFC2X3, and for surfaces such as tori).
+
+## Windows stdio detail
+On Windows, while the MCP reader thread waits on stdin, a DLL loading for the first time (numpy, OpenCASCADE) can
+block on the same handle until the client sends another line, which it never does while it waits for the reply. The
+server reads MCP from a duplicate of stdin and points standard input at `NUL` before it starts
+(`mcp_server.detach_stdin`).

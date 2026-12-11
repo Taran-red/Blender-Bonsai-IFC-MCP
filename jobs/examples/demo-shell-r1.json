@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-shell-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "Four walls and a ground slab on one storey.",
+  "parameters": {"length": 6000, "width": 4000, "height": 3000, "wall_t": 200, "slab_t": 250},
+  "dependencies": {},
+  "features": [
+    {"op": "new_project", "name": "Demo", "storeys": [{"name": "Ground", "elevation_mm": 0, "as": "ground"}]},
+
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcWall", "name": "W-South"}, "as": "w_south"},
+    {"op": "api", "call": "geometry.add_wall_representation", "args": {"context": "$body", "length": {"mm": {"param": "length"}}, "height": {"mm": {"param": "height"}}, "thickness": {"mm": {"param": "wall_t"}}}, "as": "w_south_body"},
+    {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$w_south", "representation": "$w_south_body"}},
+    {"op": "place", "element": "$w_south", "location_mm": [0, 0, 0]},
+
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcWall", "name": "W-North"}, "as": "w_north"},
+    {"op": "api", "call": "geometry.add_wall_representation", "args": {"context": "$body", "length": {"mm": {"param": "length"}}, "height": {"mm": {"param": "height"}}, "thickness": {"mm": {"param": "wall_t"}}}, "as": "w_north_body"},
+    {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$w_north", "representation": "$w_north_body"}},
+    {"op": "place", "element": "$w_north", "location_mm": [0, 3800, 0]},
+
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcWall", "name": "W-East"}, "as": "w_east"},
+    {"op": "api", "call": "geometry.add_wall_representation", "args": {"context": "$body", "length": {"mm": 3600}, "height": {"mm": {"param": "height"}}, "thickness": {"mm": {"param": "wall_t"}}}, "as": "w_east_body"},
+    {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$w_east", "representation": "$w_east_body"}},
+    {"op": "place", "element": "$w_east", "location_mm": [6000, 200, 0], "rotation_z_deg": 90},
+
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcWall", "name": "W-West"}, "as": "w_west"},
+    {"op": "api", "call": "geometry.add_wall_representation", "args": {"context": "$body", "length": {"mm": 3600}, "height": {"mm": {"param": "height"}}, "thickness": {"mm": {"param": "wall_t"}}}, "as": "w_west_body"},
+    {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$w_west", "representation": "$w_west_body"}},
+    {"op": "place", "element": "$w_west", "location_mm": [200, 200, 0], "rotation_z_deg": 90},
+
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcSlab", "name": "S-Ground", "predefined_type": "FLOOR"}, "as": "slab"},
+    {"op": "api", "call": "geometry.add_slab_representation", "args": {"context": "$body", "depth": {"mm": {"param": "slab_t"}}, "polyline": {"mm": [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]]}}, "as": "slab_body"},
+    {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$slab", "representation": "$slab_body"}},
+    {"op": "place", "element": "$slab", "location_mm": [0, 0, -250]},
+
+    {"op": "api", "call": "spatial.assign_container", "args": {"relating_structure": "$ground", "products": ["$w_south", "$w_north", "$w_east", "$w_west", "$slab"]}},
+    {"op": "pset", "element": "$w_south", "name": "Pset_WallCommon", "properties": {"IsExternal": true, "LoadBearing": true}},
+    {"op": "pset", "element": "$w_north", "name": "Pset_WallCommon", "properties": {"IsExternal": true, "LoadBearing": true}}
+  ],
+  "outputs": {"model": "demo-shell.ifc"},
+  "validation": {
+    "expect_counts": {"IfcWall": 4, "IfcSlab": 1, "IfcBuildingStorey": 1},
+    "expect_props": [{"element": "$w_south", "pset": "Pset_WallCommon", "prop": "IsExternal", "value": true}],
+    "expect_bbox_mm": [
+      {"element": "$w_south", "size": [6000, 200, 3000]},
+      {"element": "$w_east", "size": [200, 3600, 3000], "any_orientation": false},
+      {"element": "$slab", "size": [6000, 4000, 250]}
+    ],
+    "clash": [{"a": "IfcSlab", "b": "IfcWall", "max": 0}]
+  }
+}

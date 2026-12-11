@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-column-r2",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "A steel HEA 200 column, 3 m, with a typed material profile set, written from the ifc-profiles skill.",
+  "parameters": {"height": 3000, "x": 1000, "y": 2000},
+  "dependencies": {},
+  "outputs": {"model": "demo-column.ifc", "quantities": true},
+  "features": [
+    {"op": "new_project", "name": "Demo", "storeys": [{"name": "Ground", "elevation_mm": 0, "as": "ground"}]},
+    {"op": "api", "call": "profile.add_parameterized_profile", "args": {"ifc_class": "IfcIShapeProfileDef"}, "as": "hea200"},
+    {"op": "api", "call": "profile.edit_profile", "args": {"profile": "$hea200", "attributes": {
+      "ProfileName": "HEA 200", "OverallWidth": {"model_mm": 200}, "OverallDepth": {"model_mm": 190},
+      "WebThickness": {"model_mm": 6.5}, "FlangeThickness": {"model_mm": 10}, "FilletRadius": {"model_mm": 18}}}},
+    {"op": "api", "call": "material.add_material", "args": {"name": "S355", "category": "steel"}, "as": "steel"},
+    {"op": "api", "call": "material.add_material_set", "args": {"name": "HEA 200", "set_type": "IfcMaterialProfileSet"}, "as": "hea200_set"},
+    {"op": "api", "call": "material.add_profile", "args": {"profile_set": "$hea200_set", "material": "$steel", "profile": "$hea200"}},
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcColumnType", "name": "HEA 200 column"}, "as": "col_type"},
+    {"op": "api", "call": "material.assign_material", "args": {"products": ["$col_type"], "type": "IfcMaterialProfileSet", "material": "$hea200_set"}},
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcColumn", "name": "C-001"}, "as": "col"},
+    {"op": "api", "call": "type.assign_type", "args": {"related_objects": ["$col"], "relating_type": "$col_type"}},
+    {"op": "api", "call": "geometry.add_profile_representation", "args": {"context": "$body", "profile": "$hea200", "depth": {"mm": {"param": "height"}}}, "as": "col_body"},
+    {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$col", "representation": "$col_body"}},
+    {"op": "api", "call": "spatial.assign_container", "args": {"relating_structure": "$ground", "products": ["$col"]}},
+    {"op": "place", "element": "$col", "location_mm": [{"param": "x"}, {"param": "y"}, 0]}
+  ],
+  "validation": {
+    "expect_counts": {"IfcColumn": 1, "IfcColumnType": 1, "IfcIShapeProfileDef": 1},
+    "expect_bbox_mm": [{"element": "$col", "size": [200, 190, 3000], "min_mm": [900, 1905, 0], "any_orientation": false}],
+    "expect_quantities": [{"element": "$col", "qto": "Qto_ColumnBaseQuantities", "quantity": "Length", "value": 3.0}]
+  }
+}

@@ -1,0 +1,5 @@
+# CAD exchange files are compared by SHA-256: never rewrite their line endings
+*.step -text
+*.stp -text
+*.ifc -text
+*.ids -text

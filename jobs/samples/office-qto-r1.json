@@ -1,0 +1,69 @@
+{
+ "schema_version": 1,
+ "job_id": "office-qto-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Quantity take-off of the IFC2X3 metre office (another tool's file): base quantities into the model and quantities.csv.",
+ "parameters": {},
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  }
+ ],
+ "outputs": {
+  "model": "small-office-qto.ifc",
+  "preview": false,
+  "quantities": true
+ },
+ "validation": {
+  "expect_quantities": [
+   {
+    "element": {
+     "query": "IfcWall, Name=/.*:South L1/"
+    },
+    "qto": "Qto_WallBaseQuantities",
+    "quantity": "NetSideArea",
+    "value": 29.9
+   },
+   {
+    "element": {
+     "query": "IfcWall, Name=/.*:North L1/"
+    },
+    "qto": "Qto_WallBaseQuantities",
+    "quantity": "NetSideArea",
+    "value": 28.4
+   },
+   {
+    "element": {
+     "query": "IfcWall, Name=/.*:South L1/"
+    },
+    "qto": "Qto_WallBaseQuantities",
+    "quantity": "Length",
+    "value": 10.0
+   },
+   {
+    "element": {
+     "query": "IfcSlab, Name=/.*L1/"
+    },
+    "qto": "Qto_SlabBaseQuantities",
+    "quantity": "NetVolume",
+    "value": 14.0
+   },
+   {
+    "element": {
+     "query": "IfcSpace, Name=101"
+    },
+    "qto": "Qto_SpaceBaseQuantities",
+    "quantity": "NetFloorArea",
+    "value": 32.64
+   }
+  ]
+ }
+}

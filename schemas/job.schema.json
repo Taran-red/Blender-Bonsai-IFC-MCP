@@ -1,0 +1,916 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:blender-mcp:cad-job:1",
+  "title": "Blender MCP job (Blender + Bonsai, IFC and STEP)",
+  "description": "One job = one IFC output, built by a headless Blender worker and checked by a fresh verifier process.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "job_id",
+    "document_type",
+    "units",
+    "features",
+    "parameters",
+    "dependencies",
+    "outputs",
+    "validation"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "job_id": {
+      "$ref": "#/$defs/id",
+      "description": "New parameters or features need a new job_id (convention: <project>-<thing>-r<N>)."
+    },
+    "document_type": {
+      "enum": [
+        "ifc_new",
+        "ifc_edit"
+      ]
+    },
+    "units": {
+      "const": "mm"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "parameters": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string",
+          "boolean"
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/feature"
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "required": [
+        "model"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\\.ifc$"
+        },
+        "preview": {
+          "type": "boolean",
+          "default": true
+        },
+        "step": {
+          "description": "Also write the selected elements (default IfcElement) to a STEP file in the model's length unit; it is read back independently and checked against the IFC.",
+          "type": "object",
+          "required": [
+            "file"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\\.(step|stp)$"
+            },
+            "select": {
+              "type": "string",
+              "minLength": 3
+            }
+          }
+        },
+        "quantities": {
+          "description": "ifc5d base quantities written into the model (Qto_* sets) and to quantities.csv in SI units. true = every element with geometry; or {\"select\": \"<selector>\"}.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "required": [
+                "select"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "select": {
+                  "type": "string",
+                  "minLength": 3
+                }
+              }
+            }
+          ]
+        },
+        "drawings": {
+          "description": "Drawings with ifcopenshell.draw (Bonsai's engine): one true-scale SVG per view (drawing-<view>.svg), every view on one sheet (drawings.png) and one page per view (drawings.pdf). true = plans, elevations and sections at 1:100.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "views": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "plans",
+                      "elevations",
+                      "sections"
+                    ]
+                  }
+                },
+                "scale": {
+                  "description": "Drawing scale denominator: 100 = 1:100.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "validation": {
+      "$ref": "#/$defs/validation"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "alias": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "ifc",
+            "step",
+            "ids"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A file on disk. It is copied into the attempt folder and never modified."
+        },
+        "job": {
+          "$ref": "#/$defs/id",
+          "description": "Use the verified model of an earlier job instead of a path."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Optional on submission; the supervisor pins it."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "path"
+          ]
+        },
+        {
+          "required": [
+            "job"
+          ]
+        }
+      ]
+    },
+    "ref": {
+      "description": "An element reference: \"$alias\" (made earlier in this job), {\"guid\": ...} or {\"query\": \"<ifcopenshell selector>\"} matching exactly one element.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^\\$[a-z][a-z0-9_]{0,63}$"
+        },
+        {
+          "type": "object",
+          "required": [
+            "guid"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "guid": {
+              "type": "string",
+              "minLength": 22,
+              "maxLength": 22
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 3
+            }
+          }
+        }
+      ]
+    },
+    "xyz_mm": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "num": {
+      "description": "A number, a declared parameter {\"param\": name}, {\"neg\": num}, or {\"sum\": [num, ...]} (e.g. a parameter plus an offset; width minus thickness = {\"sum\": [{\"param\": \"w\"}, {\"neg\": {\"param\": \"t\"}}]}).",
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "object",
+          "required": [
+            "param"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "param": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "neg"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "neg": {
+              "$ref": "#/$defs/num"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "sum"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sum": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/num"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "xy_mm": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/num"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "position_mm": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/num"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "rotation_deg": {
+      "description": "Degrees about the fixed X, then Y, then Z axes (R = Rz Ry Rx).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/num"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "feature": {
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "op": {
+              "const": "new_project"
+            },
+            "schema": {
+              "enum": [
+                "IFC4",
+                "IFC4X3_ADD2"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "site": {
+              "type": "string"
+            },
+            "building": {
+              "type": "string"
+            },
+            "storeys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "elevation_mm"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "elevation_mm": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "as": {
+                    "$ref": "#/$defs/alias"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "open_model"
+            },
+            "dependency": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "op",
+            "dependency"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "api"
+            },
+            "call": {
+              "type": "string",
+              "pattern": "^[a-z_]+\\.[a-z_]+$"
+            },
+            "args": {
+              "type": "object"
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "call"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "place"
+            },
+            "element": {
+              "$ref": "#/$defs/ref"
+            },
+            "location_mm": {
+              "$ref": "#/$defs/position_mm"
+            },
+            "rotation_z_deg": {
+              "$ref": "#/$defs/num"
+            },
+            "rotation_deg": {
+              "$ref": "#/$defs/rotation_deg"
+            }
+          },
+          "required": [
+            "op",
+            "element",
+            "location_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "pset"
+            },
+            "element": {
+              "$ref": "#/$defs/ref"
+            },
+            "name": {
+              "type": "string"
+            },
+            "properties": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "op",
+            "element",
+            "name",
+            "properties"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "insert_step"
+            },
+            "dependency": {
+              "$ref": "#/$defs/id"
+            },
+            "ifc_class": {
+              "type": "string",
+              "pattern": "^Ifc[A-Za-z]+$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "location_mm": {
+              "$ref": "#/$defs/position_mm"
+            },
+            "rotation_z_deg": {
+              "$ref": "#/$defs/num"
+            },
+            "rotation_deg": {
+              "$ref": "#/$defs/rotation_deg"
+            },
+            "solid": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "dependency",
+            "ifc_class",
+            "name",
+            "container"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A wall along start_mm -> end_mm (XY, mm); align = side of that line the body lies on, looking from start to end.",
+          "properties": {
+            "op": {
+              "const": "wall"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "start_mm": {
+              "$ref": "#/$defs/xy_mm"
+            },
+            "end_mm": {
+              "$ref": "#/$defs/xy_mm"
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "thickness_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "base_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "align": {
+              "enum": [
+                "center",
+                "left",
+                "right"
+              ]
+            },
+            "ifc_class": {
+              "type": "string",
+              "pattern": "^Ifc[A-Za-z]+$"
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "start_mm",
+            "end_mm",
+            "height_mm",
+            "thickness_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A slab from an XY outline (mm), depth_mm thick, top at top_mm above the storey.",
+          "properties": {
+            "op": {
+              "const": "slab"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "outline_mm": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/xy_mm"
+              },
+              "minItems": 3,
+              "maxItems": 500
+            },
+            "depth_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "top_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "predefined_type": {
+              "type": "string",
+              "pattern": "^[A-Z_]+$"
+            },
+            "ifc_class": {
+              "type": "string",
+              "pattern": "^Ifc[A-Za-z]+$"
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "outline_mm",
+            "depth_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A rectangular opening through a wall, offset_mm along it from its start; fill adds a door or window.",
+          "properties": {
+            "op": {
+              "const": "opening"
+            },
+            "name": {
+              "type": "string"
+            },
+            "host": {
+              "$ref": "#/$defs/ref"
+            },
+            "offset_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "sill_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "fill": {
+              "type": "object",
+              "required": [
+                "ifc_class"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ifc_class": {
+                  "enum": [
+                    "IfcDoor",
+                    "IfcWindow"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "thickness_mm": {
+                  "$ref": "#/$defs/num"
+                }
+              }
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "host",
+            "offset_mm",
+            "width_mm",
+            "height_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A whole STEP assembly as one IfcElementAssembly; each solid (or the listed `solids`) becomes a part named <name>/<STEP part name>.",
+          "properties": {
+            "op": {
+              "const": "insert_assembly"
+            },
+            "dependency": {
+              "$ref": "#/$defs/id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "ifc_class": {
+              "type": "string",
+              "pattern": "^Ifc[A-Za-z]+$"
+            },
+            "solids": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "location_mm": {
+              "$ref": "#/$defs/position_mm"
+            },
+            "rotation_z_deg": {
+              "$ref": "#/$defs/num"
+            },
+            "rotation_deg": {
+              "$ref": "#/$defs/rotation_deg"
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "dependency",
+            "name",
+            "container"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "remove"
+            },
+            "element": {
+              "$ref": "#/$defs/ref"
+            }
+          },
+          "required": [
+            "op",
+            "element"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expect_counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "expect_props": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "element",
+              "pset",
+              "prop",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "element": {
+                "$ref": "#/$defs/ref"
+              },
+              "pset": {
+                "type": "string"
+              },
+              "prop": {
+                "type": "string"
+              },
+              "value": {}
+            }
+          }
+        },
+        "expect_bbox_mm": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "element",
+              "size"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "element": {
+                "$ref": "#/$defs/ref"
+              },
+              "size": {
+                "$ref": "#/$defs/xyz_mm"
+              },
+              "min_mm": {
+                "$ref": "#/$defs/position_mm",
+                "description": "Optional world-space min corner: checks where the element is, not just its size."
+              },
+              "tol": {
+                "type": "number",
+                "minimum": 0,
+                "default": 0.5
+              },
+              "any_orientation": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "expect_quantities": {
+          "description": "Quantity values in SI (m, m2, m3): e.g. a wall's NetSideArea after its openings.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "element",
+              "qto",
+              "quantity",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "element": {
+                "$ref": "#/$defs/ref"
+              },
+              "qto": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "rel_tol": {
+                "type": "number",
+                "minimum": 0,
+                "default": 0.005
+              }
+            }
+          }
+        },
+        "step_match": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "element",
+              "dependency"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "element": {
+                "$ref": "#/$defs/ref"
+              },
+              "dependency": {
+                "$ref": "#/$defs/id"
+              },
+              "solid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volume_rel_tol": {
+                "type": "number",
+                "default": 0.01
+              },
+              "bbox_tol_mm": {
+                "type": "number",
+                "default": 0.5
+              }
+            }
+          }
+        },
+        "clash": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "a",
+              "b"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "string"
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 0
+              },
+              "tolerance_mm": {
+                "type": "number",
+                "minimum": 0,
+                "default": 1
+              }
+            }
+          }
+        },
+        "ids": {
+          "$ref": "#/$defs/id",
+          "description": "Name of an 'ids' dependency; the model must pass it."
+        },
+        "allow_removed": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "ifc_edit: how many base elements may be removed. Must match the job's remove ops."
+        }
+      }
+    }
+  }
+}

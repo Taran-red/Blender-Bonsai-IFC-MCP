@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "job_id": "office-skid-r2",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Place a pump skid (8-solid STEP assembly, mm) in room 102 of the metre-unit IFC2X3 office, plus an inch-unit flange on the motor. r2: quoted the storey name in the selectors (r1: selector syntax error on Name=Level 1).",
+  "parameters": {},
+  "dependencies": {
+    "base": {"kind": "ifc", "path": "../../samples/small-office.ifc"},
+    "skid": {"kind": "step", "path": "../../samples/skid-assembly.step"},
+    "flange": {"kind": "step", "path": "../../samples/flange-inch.step"}
+  },
+  "features": [
+    {"op": "open_model", "dependency": "base"},
+    {"op": "insert_step", "dependency": "skid", "solid": 0, "ifc_class": "IfcBuildingElementProxy", "name": "Skid Frame", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15], "as": "frame"},
+    {"op": "insert_step", "dependency": "skid", "solid": 1, "ifc_class": "IfcBuildingElementProxy", "name": "Skid Foot 1", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15]},
+    {"op": "insert_step", "dependency": "skid", "solid": 2, "ifc_class": "IfcBuildingElementProxy", "name": "Skid Foot 2", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15]},
+    {"op": "insert_step", "dependency": "skid", "solid": 3, "ifc_class": "IfcBuildingElementProxy", "name": "Skid Foot 3", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15]},
+    {"op": "insert_step", "dependency": "skid", "solid": 4, "ifc_class": "IfcBuildingElementProxy", "name": "Skid Foot 4", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15]},
+    {"op": "insert_step", "dependency": "skid", "solid": 5, "ifc_class": "IfcBuildingElementProxy", "name": "Tank T-101", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15], "as": "tank"},
+    {"op": "insert_step", "dependency": "skid", "solid": 6, "ifc_class": "IfcBuildingElementProxy", "name": "Tank Nozzle N1", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15], "as": "nozzle"},
+    {"op": "insert_step", "dependency": "skid", "solid": 7, "ifc_class": "IfcBuildingElementProxy", "name": "Pump Motor P-101", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [7000, 2000, 15], "as": "motor"},
+    {"op": "insert_step", "dependency": "flange", "ifc_class": "IfcBuildingElementProxy", "name": "Spare Flange 4in", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "location_mm": [8250, 2450, 500], "as": "flange"},
+    {"op": "pset", "element": "$tank", "name": "BlenderMCP_Equipment", "properties": {"Tag": "T-101", "Capacity_l": 250}}
+  ],
+  "outputs": {"model": "small-office-skid.ifc", "preview": true},
+  "validation": {
+    "expect_counts": {"IfcBuildingElementProxy": 9, "IfcWall": 9, "IfcDoor": 1, "IfcWindow": 2},
+    "expect_bbox_mm": [
+      {"element": "$frame", "size": [1600, 900, 120]},
+      {"element": "$tank", "size": [600, 600, 900]},
+      {"element": "$flange", "size": [229, 229, 60]}
+    ],
+    "step_match": [
+      {"element": "$tank", "dependency": "skid", "solid": 5},
+      {"element": "$motor", "dependency": "skid", "solid": 7},
+      {"element": "$flange", "dependency": "flange"}
+    ],
+    "clash": [
+      {"a": "IfcBuildingElementProxy", "b": "IfcWall", "max": 0},
+      {"a": "IfcBuildingElementProxy", "b": "IfcColumn", "max": 0}
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+# Development
+
+## Layout
+
+| Path | What |
+|---|---|
+| `blender_mcp/mcp_server.py` | MCP tools and the server's start-up instructions |
+| `blender_mcp/__main__.py` | Command line: `env`, `check`, `run`, `status` |
+| `blender_mcp/schema.py` | Job validation beyond the JSON Schema |
+| `blender_mcp/supervisor.py`, `state.py` | Job states, staging, attempts, publishing |
+| `blender_mcp/warm.py` | Blender processes started in advance |
+| `blender_mcp/host.py` | Finding and probing Blender, Bonsai and the STEP reader |
+| `blender_mcp/render.py` | Drawings to PNG/PDF through headless Edge/Chrome |
+| `blender_mcp/skill_index.py` | Skill catalogue, served text, API checks |
+| `blender_mcp/skills/` | The skills (`blender-mcp` is the main one) |
+| `blender_mcp/data/ifcopenshell-api.json` | Every `ifcopenshell.api` function and argument in the supported Blender |
+| `blender/` | Scripts that run inside Blender: `worker.py`, `verifier.py`, `elements.py`, `drawings.py`, `standby.py`, `probe.py`, `api_manifest.py` |
+| `sidecar/` | STEP reading and checking (runs in the server's Python) |
+| `schemas/job.schema.json` | The job format |
+| `jobs/examples/`, `jobs/samples/` | Jobs used as tests and examples |
+| `samples/` | Sample IFC and STEP files, and the scripts that generate them |
+| `tests/` | pytest suite |
+
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q
+```
+The suite (82 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
+processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
+including one that loads IfcOpenShell, as MCP clients do.
+
+End-to-end checks with Blender: run the example jobs, e.g.
+```powershell
+foreach ($j in Get-ChildItem jobs\examples\demo-*.json) { .venv\Scripts\python.exe -m blender_mcp run $j.FullName }
+```
+`demo-bracket-r1` is expected to fail (it demonstrates a clash); the others end `verified`. Change the `job_id` (or
+delete `runs\<job_id>`) to force a re-run.
+
+## After a Blender or Bonsai update
+Regenerate the API list so `check_job` and the skill notes match the new IfcOpenShell:
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python-exit-code 1 --python blender\api_manifest.py -- blender_mcp\data\ifcopenshell-api.json
+.venv\Scripts\python.exe -m pytest -q
+```
+
+## Adding a skill
+Create `blender_mcp/skills/<name>/SKILL.md` with front matter (`name`, `description`) and optional
+`references/*.md`. It appears in `get_skill()` at once. Skills whose name isn't `blender-mcp` are treated as API
+references: their Python code blocks are checked against the API list when served.
+
+## Adding a job operation or check
+Operations live in `blender/worker.py` (and `blender/elements.py` for building elements), checks in
+`blender/verifier.py`. Add the fields to `schemas/job.schema.json`, any cross-field rule to `blender_mcp/schema.py`,
+an example job under `jobs/examples/`, and document the operation in the main skill so agents can use it.
+
+## Contributing
+Issues and pull requests are welcome. Please include a job that demonstrates the change (and, for a new check, a job
+that should fail it), and run the test suite. By contributing you agree that your contribution is licensed under the
+MIT License.

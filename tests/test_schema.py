@@ -1,0 +1,184 @@
+import copy
+import json
+
+import pytest
+
+from blender_mcp.schema import check
+from blender_mcp.state import ROOT
+
+EXAMPLES = sorted((ROOT / "jobs" / "examples").glob("*.json"))
+
+
+def minimal():
+    return {
+        "schema_version": 1, "job_id": "t-wall-r1", "document_type": "ifc_new", "units": "mm",
+        "parameters": {"h": 3000}, "dependencies": {},
+        "features": [
+            {"op": "new_project", "name": "T", "storeys": [{"name": "G", "elevation_mm": 0, "as": "g"}]},
+            {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcWall", "name": "W"}, "as": "w"},
+            {"op": "api", "call": "geometry.add_wall_representation", "args": {"context": "$body", "height": {"mm": {"param": "h"}}}, "as": "rep"},
+            {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$w", "representation": "$rep"}},
+            {"op": "api", "call": "spatial.assign_container", "args": {"relating_structure": "$g", "products": ["$w"]}},
+        ],
+        "outputs": {"model": "t.ifc"},
+        "validation": {"expect_counts": {"IfcWall": 1}},
+    }
+
+
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.stem)
+def test_examples_are_valid(path):
+    assert check(json.loads(path.read_text(encoding="utf-8"))) == []
+
+
+def test_minimal_is_valid():
+    assert check(minimal()) == []
+
+
+def test_schema_errors_are_reported_with_location():
+    job = minimal()
+    job["units"] = "m"
+    job["job_id"] = "Bad ID"
+    problems = check(job)
+    assert any("units" in p for p in problems) and any("job_id" in p for p in problems)
+
+
+def test_alias_used_before_definition():
+    job = minimal()
+    job["features"][1], job["features"][3] = job["features"][3], job["features"][1]
+    assert any("$w is used before it is defined" in p for p in check(job))
+
+
+def test_alias_defined_twice():
+    job = minimal()
+    job["features"].append(copy.deepcopy(job["features"][1]))
+    assert any("already defined" in p for p in check(job))
+
+
+def test_undeclared_parameter():
+    job = minimal()
+    job["parameters"] = {}
+    assert any("parameter 'h' is not declared" in p for p in check(job))
+
+
+def test_document_type_must_match_first_feature():
+    job = minimal()
+    job["document_type"] = "ifc_edit"
+    assert any("must start with an open_model" in p for p in check(job))
+
+
+def test_dependency_kind_and_existence():
+    job = minimal()
+    job["document_type"] = "ifc_edit"
+    job["features"][0] = {"op": "open_model", "dependency": "base"}
+    job["features"][4]["args"]["relating_structure"] = {"query": "IfcBuildingStorey"}
+    job["features"].append({"op": "insert_step", "dependency": "base", "ifc_class": "IfcBuildingElementProxy",
+                            "name": "P", "container": {"query": "IfcBuildingStorey"}})
+    problems = check(job)
+    assert any("dependency 'base' is not declared" in p for p in problems)
+    job["dependencies"] = {"base": {"kind": "ifc", "path": "C:/x.ifc"}}
+    assert any("must be kind 'step'" in p for p in check(job))
+
+
+def test_remove_needs_matching_allow_removed():
+    job = minimal()
+    job["document_type"] = "ifc_edit"
+    job["dependencies"] = {"base": {"kind": "ifc", "path": "C:/x.ifc"}}
+    job["features"] = [{"op": "open_model", "dependency": "base"}, {"op": "remove", "element": {"guid": "0" * 22}}]
+    assert any("allow_removed is 0 but the job has 1" in p for p in check(job))
+    job["validation"]["allow_removed"] = 1
+    assert check(job) == []
+
+
+def test_validation_alias_must_exist():
+    job = minimal()
+    job["validation"]["expect_props"] = [{"element": "$nope", "pset": "P", "prop": "x", "value": 1}]
+    assert any("$nope is not defined" in p for p in check(job))
+
+
+def test_dependency_needs_path_or_job():
+    job = minimal()
+    job["dependencies"] = {"x": {"kind": "ifc"}}
+    assert check(job)
+
+
+SAMPLES = sorted((ROOT / "jobs" / "samples").glob("*.json"))
+
+
+@pytest.mark.parametrize("path", SAMPLES, ids=lambda p: p.stem)
+def test_sample_jobs_are_valid(path):
+    assert check(json.loads(path.read_text(encoding="utf-8"))) == []
+
+
+def placed(**extra):
+    job = minimal()
+    job["parameters"].update(x=1200, label="A")
+    job["features"].append({"op": "place", "element": "$w", "location_mm": [{"param": "x"}, {"sum": [{"param": "x"}, -50]}, 0], **extra})
+    return job
+
+
+def test_positions_take_params_and_sums():
+    assert check(placed()) == []
+    assert check(placed(rotation_deg=[0, {"param": "x"}, 90])) == []
+
+
+def test_rotation_forms_are_exclusive():
+    assert any("not both" in p for p in check(placed(rotation_deg=[0, 0, 90], rotation_z_deg=90)))
+
+
+def test_position_params_must_be_numbers():
+    job = placed()
+    job["features"][-1]["location_mm"][2] = {"param": "label"}
+    assert any("'label' is used as a position" in p for p in check(job))
+    job = placed()
+    job["features"][-1]["location_mm"][2] = {"param": "nope"}
+    assert any("'nope' is not declared" in p for p in check(job))
+
+
+def test_storey_elevation_takes_a_param():
+    job = minimal()
+    job["features"][0]["storeys"][0]["elevation_mm"] = {"param": "h"}
+    assert check(job) == []
+
+
+def walls_job():
+    job = minimal()
+    job["parameters"] = {"w": 6000, "t": 250, "name": "x"}
+    job["features"] = job["features"][:1] + [
+        {"op": "wall", "name": "A", "container": "$g", "start_mm": [0, 0], "end_mm": [{"param": "w"}, 0],
+         "height_mm": 3000, "thickness_mm": {"param": "t"}, "align": "left", "as": "a"},
+        {"op": "slab", "name": "F", "container": "$g", "outline_mm": [[0, 0], [{"sum": [{"param": "w"}, {"neg": {"param": "t"}}]}, 0], [0, 4000]], "depth_mm": 200},
+        {"op": "opening", "name": "D", "host": "$a", "offset_mm": 1000, "width_mm": 900, "height_mm": 2100,
+         "fill": {"ifc_class": "IfcDoor"}, "as": "door"},
+    ]
+    return job
+
+
+def test_element_ops_are_valid():
+    assert check(walls_job()) == []
+
+
+def test_feature_errors_name_the_field_not_the_whole_feature():
+    job = walls_job()
+    job["features"][1]["thickness_mm"] = "thick"
+    job["features"][2]["op"] = "slabb"
+    job["features"][3]["fill"]["ifc_class"] = "IfcCurtainWall"
+    problems = check(job)
+    assert any(p.startswith("schema: features/1/thickness_mm:") for p in problems)
+    assert "schema: features/2: unknown op 'slabb'" in problems
+    assert any(p.startswith("schema: features/3/fill/ifc_class:") for p in problems)
+
+
+def test_element_sizes_need_numeric_params():
+    job = walls_job()
+    job["features"][1]["height_mm"] = {"param": "name"}
+    assert any("'name' is used as a position" in p for p in check(job))
+
+
+def test_drawings_output_errors_name_the_field():
+    job = json.loads((ROOT / "jobs" / "samples" / "office-drawings-r1.json").read_text(encoding="utf-8"))
+    assert check(job) == []
+    job["outputs"]["drawings"] = {"views": ["plans", "roofs"]}
+    problems = check(job)
+    assert len(problems) == 1 and "'roofs' is not one of" in problems[0]
+    job["outputs"]["drawings"] = True
+    assert check(job) == []

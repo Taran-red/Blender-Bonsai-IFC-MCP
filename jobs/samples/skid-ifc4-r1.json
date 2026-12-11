@@ -1,0 +1,180 @@
+{
+ "schema_version": 1,
+ "job_id": "skid-ifc4-r1",
+ "document_type": "ifc_new",
+ "units": "mm",
+ "description": "The pump skid STEP assembly as its own IFC4 model: exact B-rep where IfcOpenShell can write it, faceted for the filleted tank (torus face).",
+ "parameters": {},
+ "dependencies": {
+  "skid": {
+   "kind": "step",
+   "path": "../../samples/skid-assembly.step"
+  }
+ },
+ "features": [
+  {
+   "op": "new_project",
+   "name": "Pump Skid PS-1",
+   "schema": "IFC4",
+   "storeys": [
+    {
+     "name": "Skid",
+     "elevation_mm": 0,
+     "as": "skid_level"
+    }
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 0,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Frame",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ],
+   "as": "frame"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 1,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 1",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 2,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 2",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 3,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 3",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 4,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 4",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 5,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Tank T-101",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ],
+   "as": "tank"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 6,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Tank Nozzle N1",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ],
+   "as": "nozzle"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 7,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Pump Motor P-101",
+   "container": "$skid_level",
+   "location_mm": [
+    0,
+    0,
+    15
+   ],
+   "as": "motor"
+  }
+ ],
+ "outputs": {
+  "model": "pump-skid.ifc",
+  "preview": true
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcBuildingElementProxy": 8
+  },
+  "step_match": [
+   {
+    "element": "$frame",
+    "dependency": "skid"
+   },
+   {
+    "element": "$tank",
+    "dependency": "skid"
+   },
+   {
+    "element": "$nozzle",
+    "dependency": "skid"
+   },
+   {
+    "element": "$motor",
+    "dependency": "skid"
+   }
+  ],
+  "expect_bbox_mm": [
+   {
+    "element": "$frame",
+    "size": [
+     1600,
+     900,
+     120
+    ]
+   }
+  ],
+  "clash": [
+   {
+    "a": "IfcBuildingElementProxy, Name=/Tank.*|Pump.*/",
+    "b": "IfcBuildingElementProxy, Name=/Skid Frame/",
+    "max": 0
+   }
+  ]
+ }
+}

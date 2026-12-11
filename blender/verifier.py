@@ -1,0 +1,547 @@
+"""Generic verifier: a fresh Blender process reopens the saved model and checks it. Writes evidence.json.
+
+Always checked: schema validity, every named element present, (ifc_edit) every base element kept unless removed by the
+job, Bonsai loads every product that has geometry, preview renders and is not blank.
+From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, ids.
+"""
+import json
+import sys
+import time
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import Resolver, cli, enable_bonsai, progress, quantities_si, render_preview, write_json  # noqa: E402
+
+START = time.time()
+folder, job = cli()
+native = json.loads((folder / "native.json").read_text(encoding="utf-8"))
+v = job["validation"]
+checks = {}
+NOT_LOADED = {"IfcOpeningElement", "IfcVirtualElement", "IfcAnnotation", "IfcSpace", "IfcGrid"}
+
+
+def check(name, fn):
+    progress("verify", name)
+    try:
+        ok, detail = fn()
+        checks[name] = {"ok": bool(ok), **detail}
+    except Exception as exc:
+        checks[name] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+import numpy as np  # noqa: E402
+import ifcopenshell  # noqa: E402
+import ifcopenshell.geom  # noqa: E402
+import ifcopenshell.util.element as ue  # noqa: E402
+import ifcopenshell.util.selector as sel  # noqa: E402
+import ifcopenshell.validate  # noqa: E402
+
+model_path = folder / job["outputs"]["model"]
+ifc = ifcopenshell.open(str(model_path))
+aliases = {}
+for k, guid in native.get("aliases", {}).items():
+    if guid:
+        try:
+            aliases[k] = ifc.by_guid(guid)
+        except RuntimeError:
+            pass
+res = Resolver(ifc, job["parameters"], aliases)
+
+
+def shape_mm(el, world=True):
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", world)
+    # Measuring, not drawing: the default 0.5 rad mesh undercuts small curved parts (a D114 pipe measured 113.2 mm).
+    s.set("mesher-angular-deflection", 0.05)
+    s.set("mesher-linear-deflection", 0.0001)
+    sh = ifcopenshell.geom.create_shape(s, el)
+    verts = np.array(sh.geometry.verts).reshape(-1, 3) * 1000.0
+    faces = np.array(sh.geometry.faces).reshape(-1, 3)
+    return verts, faces
+
+
+def schema_issues(f):
+    lg = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(f, lg)
+    return lg.statements
+
+
+def issue_key(s):
+    """Identity of a validation issue that survives a re-save: message + attribute + the entity's GlobalId (or class)."""
+    inst = s.get("instance")
+    who = getattr(inst, "GlobalId", None) if hasattr(inst, "is_a") else None
+    if who is None:
+        who = inst.is_a() if hasattr(inst, "is_a") else str(inst)
+    return s.get("message"), str(s.get("attribute")), who
+
+
+def c_schema():
+    """New models must be clean. An edited model may carry issues its base already had (files from other tools
+    often do): only issues the job introduced fail the check; the inherited ones are reported as base_issues."""
+    from collections import Counter
+    after = schema_issues(ifc)
+    if job["document_type"] != "ifc_edit":
+        return not after, {"issues": [str(s)[:300] for s in after[:8]], "issue_count": len(after)}
+    before = schema_issues(ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc")))
+    new_keys = Counter(map(issue_key, after)) - Counter(map(issue_key, before))
+    new, left = [], dict(new_keys)
+    for s in after:
+        k = issue_key(s)
+        if left.get(k, 0) > 0:
+            left[k] -= 1
+            new.append(s)
+    return not new, {"issues": [str(s)[:300] for s in new[:8]], "issue_count": len(new),
+                     "base_issue_count": len(before), "base_issues": [str(s)[:200] for s in before[:3]]}
+
+
+def c_aliases():
+    missing = [k for k, guid in native.get("aliases", {}).items() if guid and k not in aliases]
+    return not missing, {"missing": missing}
+
+
+def c_base_preserved():
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    before = {e.GlobalId for e in base.by_type("IfcRoot")}
+    after = {e.GlobalId for e in ifc.by_type("IfcRoot")}
+    gone = before - after
+    # Removing a product also removes its own relationships/psets; only products count against allow_removed.
+    gone_products = {g for g in gone if base.by_guid(g).is_a("IfcProduct")}
+    unexpected = sorted(gone_products - set(native.get("removed", [])))
+    allowed = v.get("allow_removed", 0)
+    return not unexpected and len(gone_products) <= allowed, {
+        "base_products": sum(1 for e in base.by_type("IfcProduct")), "removed_products": len(gone_products),
+        "allowed": allowed, "unexpected_missing": unexpected[:10]}
+
+
+def c_counts():
+    got = {cls: len(ifc.by_type(cls)) for cls in v["expect_counts"]}
+    bad = {c: {"got": got[c], "want": n} for c, n in v["expect_counts"].items() if got[c] != n}
+    return not bad, {"mismatch": bad} if bad else {"got": got}
+
+
+def c_props():
+    bad = []
+    for item in v["expect_props"]:
+        el = res.element(item["element"])
+        got = ue.get_pset(el, item["pset"], item["prop"])
+        if got != item["value"]:
+            bad.append({"element": str(item["element"]), "pset": item["pset"], "prop": item["prop"], "got": got, "want": item["value"]})
+    return not bad, {"mismatch": bad}
+
+
+def c_bbox():
+    rows, ok = [], True
+    for item in v["expect_bbox_mm"]:
+        verts, _ = shape_mm(res.element(item["element"]))
+        size = (verts.max(0) - verts.min(0)).tolist()
+        want, tol = item["size"], item.get("tol", 0.5)
+        a, b = (sorted(size), sorted(want)) if item.get("any_orientation", True) else (size, want)
+        good = max(abs(x - y) for x, y in zip(a, b)) <= tol
+        row = {"element": str(item["element"]), "ok": good, "got_mm": [round(x, 2) for x in size], "want_mm": want}
+        if "min_mm" in item:
+            want_min = [float(x) for x in res.value(item["min_mm"])]
+            got_min = verts.min(0).tolist()
+            at = max(abs(x - y) for x, y in zip(got_min, want_min)) <= tol
+            good &= at
+            row.update(ok=good, got_min_mm=[round(x, 2) for x in got_min], want_min_mm=want_min)
+        ok &= good
+        rows.append(row)
+    return ok, {"rows": rows}
+
+
+def c_step_match():
+    rows, ok = [], True
+    for item in v["step_match"]:
+        top = res.element(item["element"])
+        facts = json.loads((folder / "inputs" / f"{item['dependency']}.facts.json").read_text(encoding="utf-8"))
+        # An IfcElementAssembly from insert_assembly: check every part against its own solid.
+        targets = [top] if ue.get_pset(top, "BlenderMCP_Source") else (ue.get_parts(top) or [top])
+        for el in targets:
+            source = ue.get_pset(el, "BlenderMCP_Source") or {}
+            pick = item["solid"] if "solid" in item and len(targets) == 1 else source.get("Solid", 0)
+            solid = facts["solids"][pick]
+            faceted = source.get("Geometry") == "faceted"
+            surf = {}
+            for fc in (x for x in ifc.traverse(el.Representation) if x.is_a("IfcAdvancedFace")):
+                k = {"IfcPlane": "PLANE", "IfcCylindricalSurface": "CYLINDER", "IfcConicalSurface": "CONE",
+                     "IfcSphericalSurface": "SPHERE", "IfcToroidalSurface": "TORUS"}.get(fc.FaceSurface.is_a(), "BSPLINE" if "BSpline" in fc.FaceSurface.is_a() else fc.FaceSurface.is_a())
+                surf[k] = surf.get(k, 0) + 1
+            want_faces = {("BSPLINE" if "BSPLINE" in k or "BEZIER" in k else k): n for k, n in solid["face_types"].items()}
+            verts, tri = shape_mm(el, world=False)
+            vol = abs(np.einsum("ij,ij->i", verts[tri[:, 0]], np.cross(verts[tri[:, 1]], verts[tri[:, 2]])).sum() / 6)
+            rel = abs(vol - solid["volume_mm3"]) / solid["volume_mm3"]
+            size = (verts.max(0) - verts.min(0)).tolist()
+            bb_err = max(abs(x - y) for x, y in zip(sorted(size), sorted(solid["bbox_mm"])))
+            # A faceted solid (IFC2X3 target, or a surface 0.8 can't write exactly) has no exact faces to compare.
+            good = (faceted or surf == want_faces) and rel <= item.get("volume_rel_tol", 0.01) and bb_err <= item.get("bbox_tol_mm", 0.5)
+            ok &= good
+            rows.append({"element": str(item["element"]) if len(targets) == 1 else el.Name, "ok": good, "geometry": "faceted" if faceted else "exact",
+                         "part": source.get("SourcePart"), "exact_faces": surf, "want_faces": want_faces,
+                         "volume_mm3": round(vol, 1), "want_volume_mm3": round(solid["volume_mm3"], 1), "volume_rel_err": round(float(rel), 5),
+                         "bbox_mm": [round(x, 2) for x in size], "want_bbox_mm": solid["bbox_mm"]})
+    return ok, {"rows": rows}
+
+
+def write_bcf(issues):
+    """clashes.bcf (BCF 2.1, as ifcclash writes it): one topic per clashing pair, with a viewpoint looking at the
+    clash and both elements selected, for Bonsai, Solibri, BIMcollab and other BCF tools."""
+    import numpy as np
+    from bcf.v2.bcfxml import BcfXml
+    bcf = BcfXml.create_new(f"blender-mcp {job['job_id']}")
+    for c in issues:
+        (ga, ca, na), (gb, cb, nb) = c["a"], c["b"]
+        title = f"Clash: {ca}/{na or ga} and {cb}/{nb or gb}"
+        description = (f"{c['type']} clash, depth {c['depth_mm']} mm, from the check {c['set']!r} of job "
+                       f"{job['job_id']} (model {job['outputs']['model']}).")
+        topic = bcf.add_topic(title, description, "blender-mcp")
+        topic.add_viewpoint_from_point_and_guids(np.array(c["at"]), ga, gb)
+    bcf.save(str(folder / "clashes.bcf"))
+    return {"file": "clashes.bcf", "topics": len(issues)}
+
+
+def c_clash():
+    # Same approach as ifcclash 0.9: triangle-BVH tree fed by a geometry iterator.
+    import multiprocessing
+    rows, ok, issues = [], True, []
+    for item in v["clash"]:
+        a, b = list(sel.filter_elements(ifc, item["a"])), list(sel.filter_elements(ifc, item["b"]))
+        if not a or not b:
+            rows.append({"a": item["a"], "b": item["b"], "ok": False, "error": f"selector matched a={len(a)} b={len(b)} elements"})
+            ok = False
+            continue
+        tree = ifcopenshell.geom.tree(backend="opencascade.trianglebvh")
+        it = ifcopenshell.geom.iterator(ifcopenshell.geom.settings(), ifc, multiprocessing.cpu_count(), include=list({*a, *b}))
+        if it.initialize():
+            while True:
+                tree.add_element(it.get())
+                if not it.next():
+                    break
+        hits = tree.clash_intersection_many(a, b, tolerance=item.get("tolerance_mm", 1) / 1000.0, check_all=True)
+        pairs, seen = [], set()
+        for h in hits:
+            ga, gb = h.a.get_argument(0), h.b.get_argument(0)
+            if ga != gb and (ga, gb) not in seen and (gb, ga) not in seen:
+                seen.add((ga, gb))
+                pairs.append({"a": h.a.get_argument(2) or ga, "b": h.b.get_argument(2) or gb,
+                              "type": ifcopenshell.geom.tree.get_clash_type(h.clash_type),
+                              "depth_mm": round(h.distance * 1000, 1)})
+                issues.append({"set": f"{item['a']} x {item['b']}", "a": (ga, h.a.is_a(), h.a.get_argument(2)),
+                               "b": (gb, h.b.is_a(), h.b.get_argument(2)), "type": pairs[-1]["type"],
+                               "depth_mm": pairs[-1]["depth_mm"], "at": [(x + y) / 2 for x, y in zip(h.p1, h.p2)]})
+        good = len(pairs) <= item.get("max", 0)
+        ok &= good
+        rows.append({"a": item["a"], "b": item["b"], "ok": good, "clashes": len(pairs), "max": item.get("max", 0), "pairs": pairs[:10]})
+    detail = {"rows": rows}
+    if issues:
+        detail["bcf"] = write_bcf(issues)
+    return ok, detail
+
+
+def c_quantities():
+    rows, ok = [], True
+    for item in v["expect_quantities"]:
+        el = res.element(item["element"])
+        got = quantities_si(ifc, el).get(item["qto"], {}).get(item["quantity"])
+        tol = item.get("rel_tol", 0.005)
+        good = got is not None and abs(got[0] - item["value"]) <= tol * max(abs(item["value"]), 1e-9)
+        ok &= good
+        rows.append({"element": str(item["element"]), "ok": good, "qto": item["qto"], "quantity": item["quantity"],
+                     "got": None if got is None else round(got[0], 6), "unit": None if got is None else got[1], "want": item["value"]})
+    return ok, {"rows": rows}
+
+
+def c_quantities_csv():
+    """quantities.csv must list every element the worker quantified and agree with the saved model."""
+    import csv
+    with open(folder / "quantities.csv", newline="", encoding="utf-8") as fh:
+        table = list(csv.DictReader(fh))
+    mismatched, elements = [], set()
+    for r in table:
+        elements.add(r["GlobalId"])
+        got = quantities_si(ifc, ifc.by_guid(r["GlobalId"])).get(r["QuantitySet"], {}).get(r["Quantity"])
+        if got is None or abs(got[0] - float(r["Value"])) > 1e-5 * max(abs(got[0]), 1.0):
+            mismatched.append(f"{r['Name']} {r['QuantitySet']}.{r['Quantity']}")
+    want = native.get("quantities", {}).get("elements", 0)
+    return table and not mismatched and len(elements) == want, {
+        "rows": len(table), "elements": len(elements), "worker_elements": want, "mismatched": mismatched[:10]}
+
+
+def c_step_export():
+    """The worker's STEP file, read back by OpenCASCADE in the sidecar: one part per exported element (matched by
+    the GlobalId in its name), each with the IFC element's volume and size as measured here."""
+    import re
+    import uuid
+    import ifcopenshell.guid
+    exported = native.get("step_export") or {}
+    path = folder / "step_readback.json"
+    if not path.is_file():
+        return False, {"error": "no step_readback.json: the STEP file could not be read back"}
+    back = json.loads(path.read_text(encoding="utf-8"))
+    by_guid = {}
+    for p in back["parts"]:
+        m = re.match(r"product-([0-9a-f-]{36})-body", p["label"] or "")
+        if m:
+            by_guid.setdefault(ifcopenshell.guid.compress(uuid.UUID(m.group(1)).hex), []).append(p)
+    rows, missing, worst = [], [], 0.0
+    for guid in exported.get("guids", []):
+        parts = by_guid.get(guid)
+        el = ifc.by_guid(guid)
+        if not parts:
+            missing.append(el.Name or guid)
+            continue
+        verts, tri = shape_mm(el)
+        vol = abs(np.einsum("ij,ij->i", verts[tri[:, 0]], np.cross(verts[tri[:, 1]], verts[tri[:, 2]])).sum() / 6)
+        got_vol = sum(p["volume_mm3"] for p in parts)
+        size = (verts.max(0) - verts.min(0)).tolist()
+        lo = [min(p["min_mm"][i] for p in parts) for i in range(3)]
+        hi = [max(p["min_mm"][i] + p["bbox_mm"][i] for p in parts) for i in range(3)]
+        rel = abs(got_vol - vol) / max(vol, 1e-9)
+        size_err = max(abs((h - l) - s_) for h, l, s_ in zip(hi, lo, size))
+        worst = max(worst, rel)
+        good = rel <= 0.01 and size_err <= 1.0
+        rows.append({"element": el.Name, "ok": good, "volume_rel_err": round(rel, 5), "size_err_mm": round(size_err, 3),
+                     "faces": sum(p["faces"] for p in parts)})
+    ok = bool(rows) and not missing and all(r["ok"] for r in rows) and len(back["parts"]) == sum(len(v) for v in by_guid.values())
+    return ok, {"file": back["file"], "unit": exported.get("unit"), "parts": len(back["parts"]), "elements": len(rows),
+                "missing": missing[:10], "max_volume_rel_err": round(worst, 5), "rows": [r for r in rows if not r["ok"]][:10] or rows[:5]}
+
+
+DRAWN_IN_PLAN = ("IfcWall", "IfcColumn")  # cut by every floor plan when they span the storey
+FITTED = ("IfcWall", "IfcColumn", "IfcSlab", "IfcBeam", "IfcMember", "IfcPlate")  # prismatic: drawn box = model box
+DRAW_TOL = 0.2  # mm of paper
+
+
+def c_drawings():
+    """The drawing SVGs read back on their own: views present; each cut element where its geometry says, at the
+    stated scale and not mirrored; elevations the model's size; room areas as printed; PNG sheet and PDF rendered."""
+    import re
+    from xml.dom import minidom
+    import drawings as dr
+    import ifcopenshell.util.placement as up
+    import ifcopenshell.util.unit as uu
+    spec = job["outputs"]["drawings"]
+    wanted = spec.get("views", list(dr.VIEW_FLAGS)) if isinstance(spec, dict) else list(dr.VIEW_FLAGS)
+    info = native.get("drawings") or {}
+    scale = info.get("scale") or (spec.get("scale", 100) if isinstance(spec, dict) else 100)
+    views = info.get("views", [])
+    problems, rows = [], []
+    unit_mm = uu.calculate_unit_scale(ifc) * 1000.0
+    shapes = {}
+
+    def shape(el):
+        if el.id() not in shapes:
+            try:
+                shapes[el.id()] = shape_mm(el)[0]
+            except Exception:
+                shapes[el.id()] = None
+        return shapes[el.id()]
+
+    def axes(group):
+        m = np.array(json.loads(group.getAttribute("ifc:plane")))
+        return m[:3, 0], m[:3, 1]
+
+    drawn = [p for p in ifc.by_type("IfcProduct") if p.Representation and p.is_a() not in NOT_LOADED]
+    # expected views
+    if "plans" in wanted:
+        storeys = [st for st in ifc.by_type("IfcBuildingStorey")
+                   if any(e.Representation for e in ue.get_decomposition(st) if e.is_a("IfcElement"))]
+        have = {x["storey"] for x in views if x["kind"] == "plan"}
+        problems += [f"no plan for storey {st.Name!r}" for st in storeys if st.GlobalId not in have]
+    if "elevations" in wanted:
+        names = {x["name"] for x in views if x["kind"] == "elevation"}
+        problems += [f"no {n} elevation" for n in dr.FACADE_SIDE if f"{n} elevation" not in names]
+    if "sections" in wanted and not any(x["kind"] == "section" for x in views):
+        problems.append("no section")
+
+    for view in views:
+        doc = minidom.parse(str(folder / view["file"]))
+        group = next((g for g in doc.documentElement.childNodes
+                      if g.nodeType == 1 and g.tagName == "g" and dr.view_info(g) and dr.view_info(g)[1] == view["name"]), None)
+        if group is None:
+            problems.append(f"{view['file']} has no view named {view['name']!r}")
+            continue
+        u, w = axes(group)
+        row = {"view": view["name"], "file": view["file"]}
+        if view["kind"] in ("plan", "section"):
+            fits = []
+            for g in group.getElementsByTagName("g"):
+                guid = g.getAttribute("ifc:guid")
+                if not guid or not g.getAttribute("class").startswith(FITTED):
+                    continue
+                el = ifc.by_guid(guid)
+                pts = []
+                for p in g.getElementsByTagName("path"):
+                    pts += dr.path_points(p.getAttribute("d")) or []
+                verts = shape(el)
+                if not pts or verts is None:
+                    continue
+                pu, pw = verts @ u / scale, verts @ w / scale  # paper mm, before the view's offset
+                pts = np.array(pts)
+                fits.append((el, pts[:, 0].min(), pts[:, 1].min(), pts[:, 0].max(), pts[:, 1].max(), pu.min(), pu.max(), pw.min(), pw.max()))
+            if not fits:
+                problems.append(f"{view['name']}: no cut wall, column or slab to check")
+            else:
+                a = float(np.median([f[1] - f[5] for f in fits]))  # paper x = a + u/scale
+                b = float(np.median([f[2] + f[8] for f in fits]))  # paper y = b - w/scale (y runs down the page)
+                exact, outside = 0, []
+                for el, x0, y0, x1, y1, u0, u1, w0, w1 in fits:
+                    ex0, ex1, ey0, ey1 = a + u0, a + u1, b - w1, b - w0
+                    err = max(abs(x0 - ex0), abs(x1 - ex1), abs(y0 - ey0), abs(y1 - ey1))
+                    exact += err <= DRAW_TOL
+                    if x0 < ex0 - DRAW_TOL or x1 > ex1 + DRAW_TOL or y0 < ey0 - DRAW_TOL or y1 > ey1 + DRAW_TOL:
+                        outside.append(f"{el.is_a()}/{el.Name} off by {err * scale:.0f} mm")
+                lo = np.array([[f[1], f[2]] for f in fits]).min(0)
+                hi = np.array([[f[3], f[4]] for f in fits]).max(0)
+                elo = np.array([[a + f[5], b - f[8]] for f in fits]).min(0)
+                ehi = np.array([[a + f[6], b - f[7]] for f in fits]).max(0)
+                span_err = float(np.abs(np.concatenate([lo - elo, hi - ehi])).max())
+                row.update(checked=len(fits), exact=exact, span_err_mm=round(span_err * scale, 1))
+                if outside:
+                    problems.append(f"{view['name']}: " + "; ".join(outside[:5]))
+                if span_err > DRAW_TOL:
+                    problems.append(f"{view['name']}: drawn extent differs from the model by {span_err * scale:.0f} mm")
+            if view["kind"] == "plan":
+                st = ifc.by_guid(view["storey"])
+                z = up.get_local_placement(st.ObjectPlacement)[2][3] * unit_mm
+                tagged = {g.getAttribute("ifc:guid") for g in group.getElementsByTagName("g")}
+                missing = []
+                for el in ue.get_decomposition(st):
+                    if el.is_a() in NOT_LOADED or not el.Representation or not el.is_a().startswith(DRAWN_IN_PLAN):
+                        continue
+                    verts = shape(el)
+                    if verts is not None and verts[:, 2].min() <= z + 500 and verts[:, 2].max() >= z + 2000 and el.GlobalId not in tagged:
+                        missing.append(f"{el.is_a()}/{el.Name}")
+                if missing:
+                    problems.append(f"{view['name']}: not drawn: " + ", ".join(missing[:8]))
+                areas = []
+                for g in group.getElementsByTagName("g"):
+                    if g.getAttribute("class") != "IfcSpace" or not g.getElementsByTagName("text"):
+                        continue
+                    label = " ".join(t.toxml() for t in g.getElementsByTagName("tspan"))
+                    m = re.search(r">([\d.]+)\s*m(?:²|&#178;|<)", label)
+                    verts, tri = shape_mm(ifc.by_guid(g.getAttribute("ifc:guid")))
+                    a_, b_, c_ = verts[tri[:, 0]], verts[tri[:, 1]], verts[tri[:, 2]]
+                    nz = np.cross(b_ - a_, c_ - a_)[:, 2] / 2
+                    footprint = float(nz[nz > 0].sum()) / 1e6
+                    printed = float(m.group(1)) if m else None
+                    good = printed is not None and abs(printed - footprint) <= 0.01 + 0.001 * footprint
+                    areas.append({"space": g.getAttribute("ifc:name"), "printed_m2": printed, "model_m2": round(footprint, 3), "ok": good})
+                    if not good:
+                        problems.append(f"{view['name']}: space {g.getAttribute('ifc:name')} label says {printed} m², model {footprint:.2f} m²")
+                if areas:
+                    row["space_areas"] = areas
+        else:  # elevation: no per-element groups; the whole drawing must be the model's size seen from that side
+            back = np.array(json.loads(group.getAttribute("ifc:plane")))[:3, 2]  # view axis, pointing back at the camera
+            side = np.array(dr.FACADE_SIDE[view["name"].split()[0]])
+            row["camera_side_ok"] = bool(back @ side > 0.99)
+            if not row["camera_side_ok"]:
+                problems.append(f"{view['name']}: its camera is not on the {view['name'].split()[0].lower()} side (axis {back.round(2).tolist()})")
+            pts = []
+            for p in group.getElementsByTagName("path"):
+                pts += dr.path_points(p.getAttribute("d")) or []
+            allv = np.concatenate([x for x in (shape(e) for e in drawn) if x is not None])
+            pts = np.array(pts)
+            got = pts.max(0) - pts.min(0)
+            want = np.array([np.ptp(allv @ u), np.ptp(allv @ w)]) / scale
+            err = float(np.abs(got - want).max())
+            row.update(paper_mm=[round(x, 1) for x in got], model_mm=[round(x * scale) for x in want], size_err_mm=round(err * scale, 1))
+            if err > 2 * DRAW_TOL:
+                problems.append(f"{view['name']}: drawn {got[0] * scale:.0f} x {got[1] * scale:.0f} mm, model {want[0] * scale:.0f} x {want[1] * scale:.0f} mm")
+        rows.append(row)
+
+    render_err = folder / "render_error.json"
+    if render_err.is_file():
+        problems.append("rendering: " + json.loads(render_err.read_text(encoding="utf-8"))["error"])
+    sheet, pdf = folder / "drawings.png", folder / "drawings.pdf"
+    rendered = {}
+    if sheet.is_file():
+        import bpy
+        img = bpy.data.images.load(str(sheet))
+        px = np.array(img.pixels[:]).reshape(-1, 4)[:, :3]
+        ink = float((px.mean(1) < 0.6).mean())
+        rendered["sheet_px"] = list(img.size)
+        rendered["sheet_ink"] = round(ink, 4)
+        if ink < 0.002:
+            problems.append("drawings.png is blank")
+    else:
+        problems.append("no drawings.png")
+    if pdf.is_file():
+        pages = len(re.findall(rb"/Type\s*/Page(?![s\w])", pdf.read_bytes()))
+        rendered["pdf_pages"] = pages
+        if pages != len(views):
+            problems.append(f"drawings.pdf has {pages} pages for {len(views)} views")
+    else:
+        problems.append("no drawings.pdf")
+    return not problems and bool(views), {"scale": f"1:{scale}", "views": len(views), "problems": problems[:12],
+                                          "rendered": rendered, "rows": rows}
+
+
+def c_ids():
+    import ifctester.ids
+    spec = ifctester.ids.open(str(folder / "inputs" / f"{v['ids']}.ids"))
+    spec.validate(ifc)
+    failed = [s.name for s in spec.specifications if not s.status]
+    return not failed, {"specifications": len(spec.specifications), "failed": failed[:10]}
+
+
+def c_bonsai_and_preview():
+    import bpy
+    t = time.time()
+    for o in list(bpy.data.objects):  # drop the startup scene (cube, light, camera)
+        bpy.data.objects.remove(o, do_unlink=True)
+    enable_bonsai()
+    bpy.ops.bim.load_project(filepath=str(model_path))
+    loaded = {}
+    for o in bpy.data.objects:
+        props = getattr(o, "BIMObjectProperties", None)
+        if props and props.ifc_definition_id:
+            loaded[props.ifc_definition_id] = o
+    need = [p for p in ifc.by_type("IfcProduct") if p.Representation and p.is_a() not in NOT_LOADED]
+    missing = [f"{p.is_a()}/{p.Name}" for p in need if p.id() not in loaded]
+    detail = {"products_with_geometry": len(need), "loaded": len(need) - len(missing), "missing": missing[:10],
+              "seconds": round(time.time() - t, 1)}
+    checks["bonsai_loads"] = {"ok": not missing, **detail}
+    previews = {}
+    if job["outputs"].get("preview", True):
+        shown = [loaded[p.id()] for p in need if p.id() in loaded]
+        ok, why = render_preview(folder / "preview.png", shown)
+        previews["preview.png"] = {"ok": ok, "detail": why, "frames": "whole model"}
+        named = [e for k, e in aliases.items() if k not in ("project", "site", "building", "body") and e.is_a("IfcProduct")]
+        named += [p for e in named if not e.Representation for p in (ue.get_parts(e) or [])]  # assemblies: their parts
+        focus_ids = {e.id() for e in named if e.Representation}
+        focus = [loaded[i] for i in focus_ids if i in loaded]
+        if focus and len(focus) < len(shown):
+            ok2, why2 = render_preview(folder / "preview_focus.png", focus, isolate=True)
+            previews["preview_focus.png"] = {"ok": ok2, "detail": why2, "frames": "elements this job named, others hidden"}
+        checks["preview"] = {"ok": all(p["ok"] for p in previews.values()), "files": previews}
+
+
+try:
+    check("schema_valid", c_schema)
+    check("aliases_present", c_aliases)
+    if job["document_type"] == "ifc_edit":
+        check("base_preserved", c_base_preserved)
+    for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
+                    ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("ids", c_ids)):
+        if key in v:
+            check(key, fn)
+    if job["outputs"].get("quantities"):
+        check("quantities_csv", c_quantities_csv)
+    if job["outputs"].get("step"):
+        check("step_export", c_step_export)
+    if job["outputs"].get("drawings"):
+        check("drawings", c_drawings)
+    progress("verify", "bonsai_and_preview")
+    try:
+        c_bonsai_and_preview()
+    except Exception as exc:
+        checks.setdefault("bonsai_loads", {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+    failed = [k for k, c in checks.items() if not c["ok"]]
+    write_json(folder / "evidence.json", {"status": "PASS" if not failed else "FAIL", "failed": failed, "checks": checks,
+                                          "seconds": round(time.time() - START, 2)})
+    progress("done", "PASS" if not failed else "FAIL " + ",".join(failed))
+except Exception:
+    write_json(folder / "evidence.json", {"status": "ERROR", "failed": ["verifier"], "checks": checks,
+                                          "error": traceback.format_exc()[-1500:]})
+    raise SystemExit(1)

@@ -1,0 +1,364 @@
+{
+ "schema_version": 1,
+ "job_id": "office-skid-r3",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Pump skid in room 102, positioned by parameters (move it by changing skid_x/skid_y/skid_z only). The inch flange is now bolted to the tank nozzle: turned -90 deg about Y so its hub faces back along the +X nozzle, hub end on the nozzle end (skid coordinates x=1040, y=450, z=820). r2 had fixed numbers and the flange lying on the motor.",
+ "parameters": {
+  "skid_x": 6900,
+  "skid_y": 2000,
+  "skid_z": 15
+ },
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  },
+  "skid": {
+   "kind": "step",
+   "path": "../../samples/skid-assembly.step"
+  },
+  "flange": {
+   "kind": "step",
+   "path": "../../samples/flange-inch.step"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 0,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Frame",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ],
+   "as": "frame"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 1,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 1",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 2,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 2",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 3,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 3",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 4,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Skid Foot 4",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ]
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 5,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Tank T-101",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ],
+   "as": "tank"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 6,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Tank Nozzle N1",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ],
+   "as": "nozzle"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "skid",
+   "solid": 7,
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Pump Motor P-101",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "param": "skid_x"
+    },
+    {
+     "param": "skid_y"
+    },
+    {
+     "param": "skid_z"
+    }
+   ],
+   "as": "motor"
+  },
+  {
+   "op": "insert_step",
+   "dependency": "flange",
+   "ifc_class": "IfcBuildingElementProxy",
+   "name": "Nozzle N1 Flange 4in",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 1\""
+   },
+   "location_mm": [
+    {
+     "sum": [
+      {
+       "param": "skid_x"
+      },
+      1100
+     ]
+    },
+    {
+     "sum": [
+      {
+       "param": "skid_y"
+      },
+      450
+     ]
+    },
+    {
+     "sum": [
+      {
+       "param": "skid_z"
+      },
+      820
+     ]
+    }
+   ],
+   "as": "flange",
+   "rotation_deg": [
+    0,
+    -90,
+    0
+   ]
+  },
+  {
+   "op": "pset",
+   "element": "$tank",
+   "name": "BlenderMCP_Equipment",
+   "properties": {
+    "Tag": "T-101",
+    "Capacity_l": 250
+   }
+  }
+ ],
+ "outputs": {
+  "model": "small-office-skid.ifc",
+  "preview": true
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcBuildingElementProxy": 9,
+   "IfcWall": 9,
+   "IfcDoor": 1,
+   "IfcWindow": 2
+  },
+  "expect_bbox_mm": [
+   {
+    "element": "$frame",
+    "size": [
+     1600,
+     900,
+     120
+    ],
+    "min_mm": [
+     {
+      "param": "skid_x"
+     },
+     {
+      "param": "skid_y"
+     },
+     {
+      "param": "skid_z"
+     }
+    ],
+    "any_orientation": false
+   },
+   {
+    "element": "$tank",
+    "size": [
+     600,
+     600,
+     900
+    ]
+   },
+   {
+    "element": "$flange",
+    "size": [
+     60,
+     229,
+     229
+    ],
+    "any_orientation": false,
+    "min_mm": [
+     {
+      "sum": [
+       {
+        "param": "skid_x"
+       },
+       1040
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "skid_y"
+       },
+       335.5
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "skid_z"
+       },
+       705.5
+      ]
+     }
+    ]
+   }
+  ],
+  "step_match": [
+   {
+    "element": "$tank",
+    "dependency": "skid",
+    "solid": 5
+   },
+   {
+    "element": "$motor",
+    "dependency": "skid",
+    "solid": 7
+   },
+   {
+    "element": "$flange",
+    "dependency": "flange"
+   }
+  ],
+  "clash": [
+   {
+    "a": "IfcBuildingElementProxy",
+    "b": "IfcWall",
+    "max": 0
+   },
+   {
+    "a": "IfcBuildingElementProxy",
+    "b": "IfcColumn",
+    "max": 0
+   },
+   {
+    "a": "IfcBuildingElementProxy, Name=/.*Flange.*/",
+    "b": "IfcBuildingElementProxy, Name=/Tank.*/",
+    "max": 0
+   }
+  ]
+ }
+}

@@ -1,0 +1,5184 @@
+{
+"ifcopenshell": "0.9.0.post1",
+"modules": {
+"aggregate": {
+"assign_object": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "relating_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_object": {
+"params": [
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"alignment": {
+"add_positioning_referent": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "alignment",
+"required": true
+},
+{
+"name": "distance_along",
+"required": true
+},
+{
+"name": "station",
+"required": true
+},
+{
+"name": "positioned_product",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_stationing_referent": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "alignment",
+"required": true
+},
+{
+"name": "distance_along",
+"required": true
+},
+{
+"name": "station",
+"required": true
+},
+{
+"name": "incoming_station",
+"required": false
+},
+{
+"name": "has_increasing_station",
+"required": false
+},
+{
+"name": "on_basis_curve",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_vertical_layout": {
+"params": [
+{
+"name": "parent_alignment",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_zero_length_segment": {
+"params": [
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": true
+},
+"create": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "include_vertical",
+"required": false
+},
+{
+"name": "include_cant",
+"required": false
+},
+{
+"name": "include_geometry",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_as_offset_curve": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "offsets",
+"required": true
+},
+{
+"name": "start_station",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_as_polyline": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "points",
+"required": true
+},
+{
+"name": "start_station",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_by_pi_method": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "hpoints",
+"required": true
+},
+{
+"name": "radii",
+"required": true
+},
+{
+"name": "vpoints",
+"required": false
+},
+{
+"name": "lengths",
+"required": false
+},
+{
+"name": "start_station",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_from_csv": {
+"params": [
+{
+"name": "filepath",
+"required": true
+},
+{
+"name": "start_station",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_layout_segment": {
+"params": [
+{
+"name": "layout",
+"required": true
+},
+{
+"name": "design_parameters",
+"required": true
+}
+],
+"takes_file": true
+},
+"create_representation": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": true
+},
+"create_segment_representations": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": true
+},
+"distance_along_from_station": {
+"params": [
+{
+"name": "alignment",
+"required": true
+},
+{
+"name": "station",
+"required": true
+}
+],
+"takes_file": true
+},
+"get_alignment": {
+"params": [
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_alignment_layout_nest": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_alignment_layouts": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_alignment_segment_nest": {
+"params": [
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_alignment_start_station": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": true
+},
+"get_axis_subcontext": {
+"params": [],
+"takes_file": true
+},
+"get_basis_curve": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_cant_layout": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_child_alignments": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_curve": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_curve_segment": {
+"params": [
+{
+"name": "layout",
+"required": true
+},
+{
+"name": "segment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_curve_segment_transition_code": {
+"params": [
+{
+"name": "segment",
+"required": true
+},
+{
+"name": "next_segment",
+"required": true
+},
+{
+"name": "position_tolerance",
+"required": false
+}
+],
+"takes_file": false
+},
+"get_horizontal_layout": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_layout": {
+"params": [
+{
+"name": "segment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_layout_curve": {
+"params": [
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_layout_segments": {
+"params": [
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_mapped_segments": {
+"params": [
+{
+"name": "layout_segment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_parent_alignment": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"get_stationing_nest": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": true
+},
+"get_vertical_layout": {
+"params": [
+{
+"name": "alignment",
+"required": true
+}
+],
+"takes_file": false
+},
+"has_zero_length_segment": {
+"params": [
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": false
+},
+"layout_horizontal_alignment_by_pi_method": {
+"params": [
+{
+"name": "layout",
+"required": true
+},
+{
+"name": "hpoints",
+"required": true
+},
+{
+"name": "radii",
+"required": true
+}
+],
+"takes_file": true
+},
+"layout_vertical_alignment_by_pi_method": {
+"params": [
+{
+"name": "layout",
+"required": true
+},
+{
+"name": "vpoints",
+"required": true
+},
+{
+"name": "lengths",
+"required": true
+}
+],
+"takes_file": true
+},
+"name_segments": {
+"params": [
+{
+"name": "prefix",
+"required": true
+},
+{
+"name": "layout",
+"required": true
+}
+],
+"takes_file": false
+},
+"register_referent_name_callback": {
+"params": [
+{
+"name": "horizontal",
+"required": false
+},
+{
+"name": "vertical",
+"required": false
+},
+{
+"name": "cant",
+"required": false
+}
+],
+"takes_file": false
+},
+"update_alignment_parameter_segment_tags": {
+"params": [
+{
+"name": "layout",
+"required": true
+},
+{
+"name": "label_end_tag",
+"required": false
+}
+],
+"takes_file": true
+},
+"update_end_point": {
+"params": [
+{
+"name": "curve",
+"required": true
+}
+],
+"takes_file": true
+},
+"update_fallback_position": {
+"params": [
+{
+"name": "lp",
+"required": true
+}
+],
+"takes_file": true
+},
+"update_key_point_referents": {
+"params": [
+{
+"name": "layout",
+"required": true
+},
+{
+"name": "rel_nests",
+"required": false
+},
+{
+"name": "clear",
+"required": false
+}
+],
+"takes_file": true
+}
+},
+"attribute": {
+"edit_attributes": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"boundary": {
+"assign_connection_geometry": {
+"params": [
+{
+"name": "rel_space_boundary",
+"required": true
+},
+{
+"name": "outer_boundary",
+"required": true
+},
+{
+"name": "location",
+"required": true
+},
+{
+"name": "axis",
+"required": true
+},
+{
+"name": "ref_direction",
+"required": true
+},
+{
+"name": "inner_boundaries",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+}
+],
+"takes_file": true
+},
+"copy_boundary": {
+"params": [
+{
+"name": "boundary",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_attributes": {
+"params": [
+{
+"name": "entity",
+"required": true
+},
+{
+"name": "relating_space",
+"required": true
+},
+{
+"name": "related_building_element",
+"required": true
+},
+{
+"name": "parent_boundary",
+"required": false
+},
+{
+"name": "corresponding_boundary",
+"required": false
+},
+{
+"name": "physical_or_virtual",
+"required": false
+},
+{
+"name": "internal_or_external",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_boundary": {
+"params": [
+{
+"name": "boundary",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"classification": {
+"add_classification": {
+"params": [
+{
+"name": "classification",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_reference": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "reference",
+"required": false
+},
+{
+"name": "identification",
+"required": false
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "classification",
+"required": false
+},
+{
+"name": "is_lightweight",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_classification": {
+"params": [
+{
+"name": "classification",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_classification": {
+"params": [
+{
+"name": "classification",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+},
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"cogo": {
+"add_survey_point": {
+"params": [
+{
+"name": "survey_point",
+"required": true
+},
+{
+"name": "site",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_survey_point": {
+"params": [
+{
+"name": "annotation",
+"required": true
+},
+{
+"name": "survey_point",
+"required": true
+}
+],
+"takes_file": false
+},
+"bearing2dd": {
+"params": [
+{
+"name": "bearing",
+"required": true
+}
+],
+"takes_file": false
+},
+"edit_survey_point": {
+"params": [
+{
+"name": "annotation",
+"required": true
+},
+{
+"name": "x",
+"required": true
+},
+{
+"name": "y",
+"required": true
+},
+{
+"name": "z",
+"required": false
+}
+],
+"takes_file": false
+}
+},
+"constraint": {
+"add_metric": {
+"params": [
+{
+"name": "objective",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_metric_reference": {
+"params": [
+{
+"name": "metric",
+"required": true
+},
+{
+"name": "reference_path",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_objective": {
+"params": [],
+"takes_file": true
+},
+"assign_constraint": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "constraint",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_metric": {
+"params": [
+{
+"name": "metric",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_objective": {
+"params": [
+{
+"name": "objective",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_constraint": {
+"params": [
+{
+"name": "constraint",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_metric": {
+"params": [
+{
+"name": "metric",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_constraint": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "constraint",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"context": {
+"add_context": {
+"params": [
+{
+"name": "context_type",
+"required": false
+},
+{
+"name": "context_identifier",
+"required": false
+},
+{
+"name": "target_view",
+"required": false
+},
+{
+"name": "target_scale",
+"required": false
+},
+{
+"name": "parent",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_context": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_context": {
+"params": [
+{
+"name": "context",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"control": {
+"assign_control": {
+"params": [
+{
+"name": "relating_control",
+"required": true
+},
+{
+"name": "related_objects",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_control": {
+"params": [
+{
+"name": "relating_control",
+"required": true
+},
+{
+"name": "related_objects",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"cost": {
+"add_cost_item": {
+"params": [
+{
+"name": "cost_schedule",
+"required": false
+},
+{
+"name": "cost_item",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_cost_item_quantity": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_cost_schedule": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_cost_value": {
+"params": [
+{
+"name": "parent",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_cost_item_quantity": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+},
+{
+"name": "products",
+"required": true
+},
+{
+"name": "prop_name",
+"required": false
+},
+{
+"name": "formula",
+"required": false
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_cost_value": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+},
+{
+"name": "cost_rate",
+"required": true
+}
+],
+"takes_file": true
+},
+"calculate_cost_item_resource_value": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+}
+],
+"takes_file": true
+},
+"copy_cost_item": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+}
+],
+"takes_file": true
+},
+"copy_cost_item_values": {
+"params": [
+{
+"name": "source",
+"required": true
+},
+{
+"name": "destination",
+"required": true
+}
+],
+"takes_file": true
+},
+"copy_cost_schedule": {
+"params": [
+{
+"name": "cost_schedule",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_cost_item": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_cost_item_quantity": {
+"params": [
+{
+"name": "physical_quantity",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_cost_schedule": {
+"params": [
+{
+"name": "cost_schedule",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_cost_value": {
+"params": [
+{
+"name": "cost_value",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_cost_value_formula": {
+"params": [
+{
+"name": "cost_value",
+"required": true
+},
+{
+"name": "formula",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_cost_item": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_cost_item_quantity": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+},
+{
+"name": "physical_quantity",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_cost_schedule": {
+"params": [
+{
+"name": "cost_schedule",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_cost_value": {
+"params": [
+{
+"name": "parent",
+"required": true
+},
+{
+"name": "cost_value",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_cost_item_quantity": {
+"params": [
+{
+"name": "cost_item",
+"required": true
+},
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"document": {
+"add_information": {
+"params": [
+{
+"name": "parent",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_reference": {
+"params": [
+{
+"name": "information",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_document": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "document",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_information": {
+"params": [
+{
+"name": "information",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_information": {
+"params": [
+{
+"name": "information",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_document": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "document",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"drawing": {
+"assign_product": {
+"params": [
+{
+"name": "relating_product",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_text_literal": {
+"params": [
+{
+"name": "text_literal",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_product": {
+"params": [
+{
+"name": "relating_product",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"feature": {
+"add_feature": {
+"params": [
+{
+"name": "feature",
+"required": true
+},
+{
+"name": "element",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_filling": {
+"params": [
+{
+"name": "opening",
+"required": true
+},
+{
+"name": "element",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_feature": {
+"params": [
+{
+"name": "feature",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_filling": {
+"params": [
+{
+"name": "element",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"geometry": {
+"add_axis_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "axis",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_boolean": {
+"params": [
+{
+"name": "first_item",
+"required": true
+},
+{
+"name": "second_items",
+"required": true
+},
+{
+"name": "operator",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_door_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "overall_height",
+"required": false
+},
+{
+"name": "overall_width",
+"required": false
+},
+{
+"name": "operation_type",
+"required": false
+},
+{
+"name": "lining_properties",
+"required": false
+},
+{
+"name": "panel_properties",
+"required": false
+},
+{
+"name": "part_of_product",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_footprint_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "curves",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_mesh_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "vertices",
+"required": true
+},
+{
+"name": "edges",
+"required": false
+},
+{
+"name": "faces",
+"required": false
+},
+{
+"name": "coordinate_offset",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+},
+{
+"name": "force_faceted_brep",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_profile_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "profile",
+"required": true
+},
+{
+"name": "depth",
+"required": false
+},
+{
+"name": "cardinal_point",
+"required": false
+},
+{
+"name": "clippings",
+"required": false
+},
+{
+"name": "placement_zx_axes",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_railing_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "railing_path",
+"required": true
+},
+{
+"name": "use_manual_supports",
+"required": false
+},
+{
+"name": "support_spacing",
+"required": false
+},
+{
+"name": "railing_diameter",
+"required": false
+},
+{
+"name": "clear_width",
+"required": false
+},
+{
+"name": "terminal_type",
+"required": false
+},
+{
+"name": "height",
+"required": false
+},
+{
+"name": "looped_path",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "blender_object",
+"required": true
+},
+{
+"name": "geometry",
+"required": true
+},
+{
+"name": "coordinate_offset",
+"required": false
+},
+{
+"name": "total_items",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+},
+{
+"name": "should_force_faceted_brep",
+"required": false
+},
+{
+"name": "should_force_triangulation",
+"required": false
+},
+{
+"name": "should_generate_uvs",
+"required": false
+},
+{
+"name": "ifc_representation_class",
+"required": false
+},
+{
+"name": "profile_set_usage",
+"required": false
+},
+{
+"name": "text_literal",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_shape_aspect": {
+"params": [
+{
+"name": "name",
+"required": true
+},
+{
+"name": "items",
+"required": true
+},
+{
+"name": "representation",
+"required": true
+},
+{
+"name": "part_of_product",
+"required": true
+},
+{
+"name": "description",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_slab_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "depth",
+"required": false
+},
+{
+"name": "direction_sense",
+"required": false
+},
+{
+"name": "offset",
+"required": false
+},
+{
+"name": "x_angle",
+"required": false
+},
+{
+"name": "clippings",
+"required": false
+},
+{
+"name": "polyline",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_topology_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "item",
+"required": true
+},
+{
+"name": "representation_identifier",
+"required": false
+},
+{
+"name": "representation_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_wall_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "length",
+"required": false
+},
+{
+"name": "height",
+"required": false
+},
+{
+"name": "direction_sense",
+"required": false
+},
+{
+"name": "offset",
+"required": false
+},
+{
+"name": "thickness",
+"required": false
+},
+{
+"name": "x_angle",
+"required": false
+},
+{
+"name": "clippings",
+"required": false
+},
+{
+"name": "booleans",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_window_representation": {
+"params": [
+{
+"name": "context",
+"required": true
+},
+{
+"name": "overall_height",
+"required": false
+},
+{
+"name": "overall_width",
+"required": false
+},
+{
+"name": "partition_type",
+"required": false
+},
+{
+"name": "lining_properties",
+"required": false
+},
+{
+"name": "panel_properties",
+"required": false
+},
+{
+"name": "part_of_product",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_representation": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "representation",
+"required": true
+}
+],
+"takes_file": true
+},
+"clip_solid": {
+"params": [
+{
+"name": "item",
+"required": true
+},
+{
+"name": "location",
+"required": true
+},
+{
+"name": "normal",
+"required": true
+},
+{
+"name": "element",
+"required": false
+}
+],
+"takes_file": true
+},
+"clip_solid_bounded": {
+"params": [
+{
+"name": "item",
+"required": true
+},
+{
+"name": "location",
+"required": true
+},
+{
+"name": "normal",
+"required": true
+},
+{
+"name": "boundary_points",
+"required": true
+},
+{
+"name": "boundary_position",
+"required": false
+},
+{
+"name": "element",
+"required": false
+}
+],
+"takes_file": true
+},
+"compute_wall_mounted_handrail_geometry": {
+"params": [
+{
+"name": "railing_path",
+"required": true
+},
+{
+"name": "support_spacing",
+"required": true
+},
+{
+"name": "railing_diameter",
+"required": true
+},
+{
+"name": "clear_width",
+"required": true
+},
+{
+"name": "height",
+"required": true
+},
+{
+"name": "use_manual_supports",
+"required": false
+},
+{
+"name": "terminal_type",
+"required": false
+},
+{
+"name": "looped_path",
+"required": false
+},
+{
+"name": "unit_scale",
+"required": false
+}
+],
+"takes_file": false
+},
+"connect_element": {
+"params": [
+{
+"name": "relating_element",
+"required": true
+},
+{
+"name": "related_element",
+"required": true
+},
+{
+"name": "description",
+"required": false
+}
+],
+"takes_file": true
+},
+"connect_path": {
+"params": [
+{
+"name": "relating_element",
+"required": true
+},
+{
+"name": "related_element",
+"required": true
+},
+{
+"name": "relating_connection",
+"required": false
+},
+{
+"name": "related_connection",
+"required": false
+},
+{
+"name": "description",
+"required": false
+},
+{
+"name": "connection_geometry",
+"required": false
+}
+],
+"takes_file": true
+},
+"connect_wall": {
+"params": [
+{
+"name": "wall1",
+"required": true
+},
+{
+"name": "wall2",
+"required": true
+},
+{
+"name": "is_atpath",
+"required": false
+}
+],
+"takes_file": true
+},
+"copy_representation": {
+"params": [
+{
+"name": "source",
+"required": true
+},
+{
+"name": "target",
+"required": true
+},
+{
+"name": "context_identifier",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_2pt_wall": {
+"params": [
+{
+"name": "element",
+"required": true
+},
+{
+"name": "context",
+"required": true
+},
+{
+"name": "p1",
+"required": true
+},
+{
+"name": "p2",
+"required": true
+},
+{
+"name": "elevation",
+"required": true
+},
+{
+"name": "height",
+"required": true
+},
+{
+"name": "thickness",
+"required": true
+},
+{
+"name": "is_si",
+"required": false
+}
+],
+"takes_file": true
+},
+"disconnect_element": {
+"params": [
+{
+"name": "relating_element",
+"required": true
+},
+{
+"name": "related_element",
+"required": true
+}
+],
+"takes_file": true
+},
+"disconnect_path": {
+"params": [
+{
+"name": "element",
+"required": false
+},
+{
+"name": "connection_type",
+"required": false
+},
+{
+"name": "relating_element",
+"required": false
+},
+{
+"name": "related_element",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_object_placement": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "matrix",
+"required": false
+},
+{
+"name": "is_si",
+"required": false
+},
+{
+"name": "should_transform_children",
+"required": false
+}
+],
+"takes_file": true
+},
+"map_representation": {
+"params": [
+{
+"name": "representation",
+"required": true
+}
+],
+"takes_file": true
+},
+"regenerate_wall_representation": {
+"params": [
+{
+"name": "wall",
+"required": true
+},
+{
+"name": "length",
+"required": false
+},
+{
+"name": "height",
+"required": false
+},
+{
+"name": "angle",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_boolean": {
+"params": [
+{
+"name": "item",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_representation": {
+"params": [
+{
+"name": "representation",
+"required": true
+},
+{
+"name": "should_keep_named_profiles",
+"required": false
+}
+],
+"takes_file": true
+},
+"unassign_representation": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "representation",
+"required": true
+}
+],
+"takes_file": true
+},
+"validate_type": {
+"params": [
+{
+"name": "representation",
+"required": true
+},
+{
+"name": "preferred_item",
+"required": false
+}
+],
+"takes_file": true
+}
+},
+"georeference": {
+"add_georeferencing": {
+"params": [
+{
+"name": "ifc_class",
+"required": false
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_georeferencing": {
+"params": [
+{
+"name": "coordinate_operation",
+"required": false
+},
+{
+"name": "projected_crs",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_true_north": {
+"params": [
+{
+"name": "true_north",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_wcs": {
+"params": [
+{
+"name": "x",
+"required": false
+},
+{
+"name": "y",
+"required": false
+},
+{
+"name": "z",
+"required": false
+},
+{
+"name": "rotation",
+"required": false
+},
+{
+"name": "is_si",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_georeferencing": {
+"params": [],
+"takes_file": true
+}
+},
+"grid": {
+"create_axis_curve": {
+"params": [
+{
+"name": "p1",
+"required": true
+},
+{
+"name": "p2",
+"required": true
+},
+{
+"name": "grid_axis",
+"required": true
+},
+{
+"name": "is_si",
+"required": false
+}
+],
+"takes_file": true
+},
+"create_grid_axis": {
+"params": [
+{
+"name": "grid",
+"required": true
+},
+{
+"name": "axis_tag",
+"required": false
+},
+{
+"name": "same_sense",
+"required": false
+},
+{
+"name": "uvw_axes",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_grid_axis": {
+"params": [
+{
+"name": "axis",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"group": {
+"add_group": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "description",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_group": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "group",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_group": {
+"params": [
+{
+"name": "group",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_group": {
+"params": [
+{
+"name": "group",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_group": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "group",
+"required": true
+}
+],
+"takes_file": true
+},
+"update_group_products": {
+"params": [
+{
+"name": "group",
+"required": true
+},
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"layer": {
+"add_layer": {
+"params": [
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_layer_with_style": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "on",
+"required": false
+},
+{
+"name": "frozen",
+"required": false
+},
+{
+"name": "blocked",
+"required": false
+},
+{
+"name": "styles",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_layer": {
+"params": [
+{
+"name": "items",
+"required": true
+},
+{
+"name": "layer",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_layer": {
+"params": [
+{
+"name": "layer",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_layer": {
+"params": [
+{
+"name": "layer",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_layer": {
+"params": [
+{
+"name": "items",
+"required": true
+},
+{
+"name": "layer",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"library": {
+"add_library": {
+"params": [
+{
+"name": "name",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_reference": {
+"params": [
+{
+"name": "library",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_reference": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "reference",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_library": {
+"params": [
+{
+"name": "library",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_library": {
+"params": [
+{
+"name": "library",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_reference": {
+"params": [
+{
+"name": "reference",
+"required": true
+},
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"material": {
+"add_constituent": {
+"params": [
+{
+"name": "constituent_set",
+"required": true
+},
+{
+"name": "material",
+"required": true
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_layer": {
+"params": [
+{
+"name": "layer_set",
+"required": true
+},
+{
+"name": "material",
+"required": true
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_list_item": {
+"params": [
+{
+"name": "material_list",
+"required": true
+},
+{
+"name": "material",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_material": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "category",
+"required": false
+},
+{
+"name": "description",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_material_set": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "set_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_profile": {
+"params": [
+{
+"name": "profile_set",
+"required": true
+},
+{
+"name": "material",
+"required": false
+},
+{
+"name": "profile",
+"required": false
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_material": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "type",
+"required": false
+},
+{
+"name": "material",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_profile": {
+"params": [
+{
+"name": "material_profile",
+"required": true
+},
+{
+"name": "profile",
+"required": true
+}
+],
+"takes_file": true
+},
+"copy_material": {
+"params": [
+{
+"name": "material",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_assigned_material": {
+"params": [
+{
+"name": "element",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_constituent": {
+"params": [
+{
+"name": "constituent",
+"required": true
+},
+{
+"name": "attributes",
+"required": false
+},
+{
+"name": "material",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_layer": {
+"params": [
+{
+"name": "layer",
+"required": true
+},
+{
+"name": "attributes",
+"required": false
+},
+{
+"name": "material",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_layer_usage": {
+"params": [
+{
+"name": "usage",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_material": {
+"params": [
+{
+"name": "material",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_profile": {
+"params": [
+{
+"name": "profile",
+"required": true
+},
+{
+"name": "attributes",
+"required": false
+},
+{
+"name": "profile_def",
+"required": false
+},
+{
+"name": "material",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_profile_usage": {
+"params": [
+{
+"name": "usage",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_constituent": {
+"params": [
+{
+"name": "constituent",
+"required": true
+},
+{
+"name": "should_remove_material",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_layer": {
+"params": [
+{
+"name": "layer",
+"required": true
+},
+{
+"name": "should_remove_material",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_list_item": {
+"params": [
+{
+"name": "material_list",
+"required": true
+},
+{
+"name": "material_index",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_material": {
+"params": [
+{
+"name": "material",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_material_set": {
+"params": [
+{
+"name": "material",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_profile": {
+"params": [
+{
+"name": "profile",
+"required": true
+},
+{
+"name": "should_remove_profile_def",
+"required": false
+},
+{
+"name": "should_remove_material",
+"required": false
+}
+],
+"takes_file": true
+},
+"reorder_set_item": {
+"params": [
+{
+"name": "material_set",
+"required": true
+},
+{
+"name": "old_index",
+"required": false
+},
+{
+"name": "new_index",
+"required": false
+}
+],
+"takes_file": true
+},
+"set_shape_aspect_constituents": {
+"params": [
+{
+"name": "element",
+"required": true
+},
+{
+"name": "context",
+"required": true
+},
+{
+"name": "materials",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_material": {
+"params": [
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"nest": {
+"assign_object": {
+"params": [
+{
+"name": "related_objects",
+"required": true
+},
+{
+"name": "relating_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"change_nest": {
+"params": [
+{
+"name": "item",
+"required": true
+},
+{
+"name": "new_parent",
+"required": true
+}
+],
+"takes_file": true
+},
+"reorder_nesting": {
+"params": [
+{
+"name": "item",
+"required": true
+},
+{
+"name": "old_index",
+"required": false
+},
+{
+"name": "new_index",
+"required": false
+}
+],
+"takes_file": true
+},
+"unassign_object": {
+"params": [
+{
+"name": "related_objects",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"owner": {
+"add_actor": {
+"params": [
+{
+"name": "actor",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_address": {
+"params": [
+{
+"name": "assigned_object",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_application": {
+"params": [
+{
+"name": "application_developer",
+"required": false
+},
+{
+"name": "version",
+"required": false
+},
+{
+"name": "application_full_name",
+"required": false
+},
+{
+"name": "application_identifier",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_organisation": {
+"params": [
+{
+"name": "identification",
+"required": false
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_person": {
+"params": [
+{
+"name": "identification",
+"required": false
+},
+{
+"name": "family_name",
+"required": false
+},
+{
+"name": "given_name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_person_and_organisation": {
+"params": [
+{
+"name": "person",
+"required": true
+},
+{
+"name": "organisation",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_role": {
+"params": [
+{
+"name": "assigned_object",
+"required": true
+},
+{
+"name": "role",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_actor": {
+"params": [
+{
+"name": "relating_actor",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"create_owner_history": {
+"params": [],
+"takes_file": true
+},
+"edit_actor": {
+"params": [
+{
+"name": "actor",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_address": {
+"params": [
+{
+"name": "address",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_application": {
+"params": [
+{
+"name": "application",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_organisation": {
+"params": [
+{
+"name": "organisation",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_person": {
+"params": [
+{
+"name": "person",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_role": {
+"params": [
+{
+"name": "role",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_actor": {
+"params": [
+{
+"name": "actor",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_address": {
+"params": [
+{
+"name": "address",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_application": {
+"params": [
+{
+"name": "application",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_organisation": {
+"params": [
+{
+"name": "organisation",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_person": {
+"params": [
+{
+"name": "person",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_person_and_organisation": {
+"params": [
+{
+"name": "person_and_organisation",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_role": {
+"params": [
+{
+"name": "role",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_actor": {
+"params": [
+{
+"name": "relating_actor",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"update_owner_history": {
+"params": [
+{
+"name": "element",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"profile": {
+"add_arbitrary_profile": {
+"params": [
+{
+"name": "profile",
+"required": true
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_arbitrary_profile_with_voids": {
+"params": [
+{
+"name": "outer_profile",
+"required": true
+},
+{
+"name": "inner_profiles",
+"required": true
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_parameterized_profile": {
+"params": [
+{
+"name": "ifc_class",
+"required": true
+},
+{
+"name": "profile_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"copy_profile": {
+"params": [
+{
+"name": "profile",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_profile": {
+"params": [
+{
+"name": "profile",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_profile": {
+"params": [
+{
+"name": "profile",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"project": {
+"append_asset": {
+"params": [
+{
+"name": "library",
+"required": true
+},
+{
+"name": "element",
+"required": true
+},
+{
+"name": "reuse_identities",
+"required": false
+},
+{
+"name": "assume_asset_uniqueness_by_name",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_declaration": {
+"params": [
+{
+"name": "definitions",
+"required": true
+},
+{
+"name": "relating_context",
+"required": true
+}
+],
+"takes_file": true
+},
+"create_file": {
+"params": [
+{
+"name": "version",
+"required": false
+}
+],
+"takes_file": false
+},
+"unassign_declaration": {
+"params": [
+{
+"name": "definitions",
+"required": true
+},
+{
+"name": "relating_context",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"pset": {
+"add_pset": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "name",
+"required": true
+},
+{
+"name": "ifc2x3_subclass",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_qto": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "name",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_pset": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "pset",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_pset": {
+"params": [
+{
+"name": "pset",
+"required": true
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "properties",
+"required": false
+},
+{
+"name": "pset_template",
+"required": false
+},
+{
+"name": "should_purge",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_qto": {
+"params": [
+{
+"name": "qto",
+"required": true
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "properties",
+"required": false
+},
+{
+"name": "pset_template",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_pset": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "pset",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_pset": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "pset",
+"required": true
+}
+],
+"takes_file": true
+},
+"unshare_pset": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "pset",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"pset_template": {
+"add_prop_template": {
+"params": [
+{
+"name": "pset_template",
+"required": true
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "description",
+"required": false
+},
+{
+"name": "template_type",
+"required": false
+},
+{
+"name": "primary_measure_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_pset_template": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "template_type",
+"required": false
+},
+{
+"name": "applicable_entity",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_prop_template": {
+"params": [
+{
+"name": "prop_template",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_pset_template": {
+"params": [
+{
+"name": "pset_template",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_prop_template": {
+"params": [
+{
+"name": "prop_template",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_pset_template": {
+"params": [
+{
+"name": "pset_template",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"resource": {
+"add_resource": {
+"params": [
+{
+"name": "parent_resource",
+"required": false
+},
+{
+"name": "ifc_class",
+"required": false
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_resource_quantity": {
+"params": [
+{
+"name": "resource",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_resource_time": {
+"params": [
+{
+"name": "resource",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_resource": {
+"params": [
+{
+"name": "relating_resource",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"calculate_resource_usage": {
+"params": [
+{
+"name": "resource",
+"required": true
+}
+],
+"takes_file": true
+},
+"calculate_resource_work": {
+"params": [
+{
+"name": "resource",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_resource": {
+"params": [
+{
+"name": "resource",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_resource_quantity": {
+"params": [
+{
+"name": "physical_quantity",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_resource_time": {
+"params": [
+{
+"name": "resource_time",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_resource": {
+"params": [
+{
+"name": "resource",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_resource_quantity": {
+"params": [
+{
+"name": "resource",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_resource": {
+"params": [
+{
+"name": "relating_resource",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"root": {
+"copy_class": {
+"params": [
+{
+"name": "product",
+"required": true
+}
+],
+"takes_file": true
+},
+"create_entity": {
+"params": [
+{
+"name": "ifc_class",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"reassign_class": {
+"params": [
+{
+"name": "product",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+},
+{
+"name": "occurrence_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_product": {
+"params": [
+{
+"name": "product",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"sequence": {
+"add_date_time": {
+"params": [
+{
+"name": "dt",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_task": {
+"params": [
+{
+"name": "work_schedule",
+"required": false
+},
+{
+"name": "parent_task",
+"required": false
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "description",
+"required": false
+},
+{
+"name": "identification",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_task_time": {
+"params": [
+{
+"name": "task",
+"required": true
+},
+{
+"name": "is_recurring",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_time_period": {
+"params": [
+{
+"name": "recurrence_pattern",
+"required": true
+},
+{
+"name": "start_time",
+"required": false
+},
+{
+"name": "end_time",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_work_calendar": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_work_plan": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+},
+{
+"name": "start_time",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_work_schedule": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+},
+{
+"name": "object_type",
+"required": false
+},
+{
+"name": "start_time",
+"required": false
+},
+{
+"name": "work_plan",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_work_time": {
+"params": [
+{
+"name": "work_calendar",
+"required": true
+},
+{
+"name": "time_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_lag_time": {
+"params": [
+{
+"name": "rel_sequence",
+"required": true
+},
+{
+"name": "lag_value",
+"required": true
+},
+{
+"name": "duration_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_process": {
+"params": [
+{
+"name": "relating_process",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_product": {
+"params": [
+{
+"name": "relating_product",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_recurrence_pattern": {
+"params": [
+{
+"name": "parent",
+"required": true
+},
+{
+"name": "recurrence_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_sequence": {
+"params": [
+{
+"name": "relating_process",
+"required": true
+},
+{
+"name": "related_process",
+"required": true
+},
+{
+"name": "sequence_type",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_work_plan": {
+"params": [
+{
+"name": "work_schedule",
+"required": true
+},
+{
+"name": "work_plan",
+"required": true
+}
+],
+"takes_file": true
+},
+"calculate_task_duration": {
+"params": [
+{
+"name": "task",
+"required": true
+}
+],
+"takes_file": true
+},
+"cascade_schedule": {
+"params": [
+{
+"name": "task",
+"required": true
+}
+],
+"takes_file": true
+},
+"copy_work_schedule": {
+"params": [
+{
+"name": "work_schedule",
+"required": true
+}
+],
+"takes_file": true
+},
+"create_baseline": {
+"params": [
+{
+"name": "work_schedule",
+"required": true
+},
+{
+"name": "name",
+"required": false
+}
+],
+"takes_file": true
+},
+"duplicate_task": {
+"params": [
+{
+"name": "task",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_lag_time": {
+"params": [
+{
+"name": "lag_time",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_recurrence_pattern": {
+"params": [
+{
+"name": "recurrence_pattern",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_sequence": {
+"params": [
+{
+"name": "rel_sequence",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_task": {
+"params": [
+{
+"name": "task",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_task_time": {
+"params": [
+{
+"name": "task_time",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_work_calendar": {
+"params": [
+{
+"name": "work_calendar",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_work_plan": {
+"params": [
+{
+"name": "work_plan",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_work_schedule": {
+"params": [
+{
+"name": "work_schedule",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_work_time": {
+"params": [
+{
+"name": "work_time",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"recalculate_schedule": {
+"params": [
+{
+"name": "work_schedule",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_task": {
+"params": [
+{
+"name": "task",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_time_period": {
+"params": [
+{
+"name": "time_period",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_work_calendar": {
+"params": [
+{
+"name": "work_calendar",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_work_plan": {
+"params": [
+{
+"name": "work_plan",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_work_schedule": {
+"params": [
+{
+"name": "work_schedule",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_work_time": {
+"params": [
+{
+"name": "work_time",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_lag_time": {
+"params": [
+{
+"name": "rel_sequence",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_process": {
+"params": [
+{
+"name": "relating_process",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_product": {
+"params": [
+{
+"name": "relating_product",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_recurrence_pattern": {
+"params": [
+{
+"name": "recurrence_pattern",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_sequence": {
+"params": [
+{
+"name": "relating_process",
+"required": true
+},
+{
+"name": "related_process",
+"required": true
+},
+{
+"name": "sequence_type",
+"required": false
+}
+],
+"takes_file": true
+}
+},
+"spatial": {
+"assign_container": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "relating_structure",
+"required": true
+}
+],
+"takes_file": true
+},
+"dereference_structure": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "relating_structure",
+"required": true
+}
+],
+"takes_file": true
+},
+"reference_structure": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "relating_structure",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_container": {
+"params": [
+{
+"name": "products",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"structural": {
+"add_structural_activity": {
+"params": [
+{
+"name": "applied_load",
+"required": true
+},
+{
+"name": "structural_member",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+},
+{
+"name": "predefined_type",
+"required": false
+},
+{
+"name": "global_or_local",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_structural_analysis_model": {
+"params": [],
+"takes_file": true
+},
+"add_structural_boundary_condition": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "connection",
+"required": false
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_structural_load": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_structural_load_case": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "action_type",
+"required": false
+},
+{
+"name": "action_source",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_structural_load_group": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "action_type",
+"required": false
+},
+{
+"name": "action_source",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_structural_member_connection": {
+"params": [
+{
+"name": "relating_structural_member",
+"required": true
+},
+{
+"name": "related_structural_connection",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_product": {
+"params": [
+{
+"name": "relating_product",
+"required": true
+},
+{
+"name": "related_object",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_structural_analysis_model": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "structural_analysis_model",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_to_building": {
+"params": [
+{
+"name": "structural_analysis_model",
+"required": true
+},
+{
+"name": "building",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_structural_analysis_model": {
+"params": [
+{
+"name": "structural_analysis_model",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_structural_boundary_condition": {
+"params": [
+{
+"name": "condition",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_structural_connection_cs": {
+"params": [
+{
+"name": "structural_item",
+"required": true
+},
+{
+"name": "axis",
+"required": false
+},
+{
+"name": "ref_direction",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_structural_item_axis": {
+"params": [
+{
+"name": "structural_item",
+"required": true
+},
+{
+"name": "axis",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_structural_load": {
+"params": [
+{
+"name": "structural_load",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_structural_load_case": {
+"params": [
+{
+"name": "load_case",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_structural_analysis_model": {
+"params": [
+{
+"name": "structural_analysis_model",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_structural_boundary_condition": {
+"params": [
+{
+"name": "connection",
+"required": false
+},
+{
+"name": "boundary_condition",
+"required": false
+}
+],
+"takes_file": true
+},
+"remove_structural_connection_condition": {
+"params": [
+{
+"name": "relation",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_structural_load": {
+"params": [
+{
+"name": "structural_load",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_structural_load_case": {
+"params": [
+{
+"name": "load_case",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_structural_load_group": {
+"params": [
+{
+"name": "load_group",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_structural_analysis_model": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "structural_analysis_model",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"style": {
+"add_style": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_surface_style": {
+"params": [
+{
+"name": "style",
+"required": true
+},
+{
+"name": "ifc_class",
+"required": false
+},
+{
+"name": "attributes",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_surface_textures": {
+"params": [
+{
+"name": "material",
+"required": false
+},
+{
+"name": "textures",
+"required": false
+},
+{
+"name": "uv_maps",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_item_style": {
+"params": [
+{
+"name": "item",
+"required": true
+},
+{
+"name": "style",
+"required": true
+},
+{
+"name": "should_use_presentation_style_assignment",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_material_style": {
+"params": [
+{
+"name": "material",
+"required": true
+},
+{
+"name": "style",
+"required": true
+},
+{
+"name": "context",
+"required": true
+},
+{
+"name": "should_use_presentation_style_assignment",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_representation_styles": {
+"params": [
+{
+"name": "shape_representation",
+"required": true
+},
+{
+"name": "styles",
+"required": true
+},
+{
+"name": "replace_previous_same_type_style",
+"required": false
+},
+{
+"name": "should_use_presentation_style_assignment",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_presentation_style": {
+"params": [
+{
+"name": "style",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_surface_style": {
+"params": [
+{
+"name": "style",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_style": {
+"params": [
+{
+"name": "style",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_styled_representation": {
+"params": [
+{
+"name": "representation",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_surface_style": {
+"params": [
+{
+"name": "style",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_material_style": {
+"params": [
+{
+"name": "material",
+"required": true
+},
+{
+"name": "style",
+"required": true
+},
+{
+"name": "context",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_representation_styles": {
+"params": [
+{
+"name": "shape_representation",
+"required": true
+},
+{
+"name": "styles",
+"required": true
+},
+{
+"name": "should_use_presentation_style_assignment",
+"required": false
+}
+],
+"takes_file": true
+}
+},
+"system": {
+"add_port": {
+"params": [
+{
+"name": "element",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_system": {
+"params": [
+{
+"name": "ifc_class",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_flow_control": {
+"params": [
+{
+"name": "relating_flow_element",
+"required": true
+},
+{
+"name": "related_flow_control",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_port": {
+"params": [
+{
+"name": "element",
+"required": true
+},
+{
+"name": "port",
+"required": true
+}
+],
+"takes_file": true
+},
+"assign_system": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "system",
+"required": true
+}
+],
+"takes_file": true
+},
+"connect_port": {
+"params": [
+{
+"name": "port1",
+"required": true
+},
+{
+"name": "port2",
+"required": true
+},
+{
+"name": "direction",
+"required": false
+},
+{
+"name": "element",
+"required": false
+}
+],
+"takes_file": true
+},
+"disconnect_port": {
+"params": [
+{
+"name": "port",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_system": {
+"params": [
+{
+"name": "system",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_system": {
+"params": [
+{
+"name": "system",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_flow_control": {
+"params": [
+{
+"name": "relating_flow_element",
+"required": true
+},
+{
+"name": "related_flow_control",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_port": {
+"params": [
+{
+"name": "element",
+"required": true
+},
+{
+"name": "port",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_system": {
+"params": [
+{
+"name": "products",
+"required": true
+},
+{
+"name": "system",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"type": {
+"assign_type": {
+"params": [
+{
+"name": "related_objects",
+"required": true
+},
+{
+"name": "relating_type",
+"required": true
+},
+{
+"name": "should_map_representations",
+"required": false
+}
+],
+"takes_file": true
+},
+"map_type_representations": {
+"params": [
+{
+"name": "related_object",
+"required": true
+},
+{
+"name": "relating_type",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_type": {
+"params": [
+{
+"name": "related_objects",
+"required": true
+}
+],
+"takes_file": true
+}
+},
+"unit": {
+"add_context_dependent_unit": {
+"params": [
+{
+"name": "unit_type",
+"required": false
+},
+{
+"name": "name",
+"required": false
+},
+{
+"name": "dimensions",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_conversion_based_unit": {
+"params": [
+{
+"name": "name",
+"required": false
+},
+{
+"name": "conversion_offset",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_derived_unit": {
+"params": [
+{
+"name": "unit_type",
+"required": true
+},
+{
+"name": "userdefinedtype",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"add_monetary_unit": {
+"params": [
+{
+"name": "currency",
+"required": false
+}
+],
+"takes_file": true
+},
+"add_si_unit": {
+"params": [
+{
+"name": "unit_type",
+"required": false
+},
+{
+"name": "prefix",
+"required": false
+}
+],
+"takes_file": true
+},
+"assign_unit": {
+"params": [
+{
+"name": "units",
+"required": false
+},
+{
+"name": "length",
+"required": false
+},
+{
+"name": "area",
+"required": false
+},
+{
+"name": "volume",
+"required": false
+}
+],
+"takes_file": true
+},
+"edit_derived_unit": {
+"params": [
+{
+"name": "unit",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_monetary_unit": {
+"params": [
+{
+"name": "unit",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"edit_named_unit": {
+"params": [
+{
+"name": "unit",
+"required": true
+},
+{
+"name": "attributes",
+"required": true
+}
+],
+"takes_file": true
+},
+"remove_unit": {
+"params": [
+{
+"name": "unit",
+"required": true
+}
+],
+"takes_file": true
+},
+"unassign_unit": {
+"params": [
+{
+"name": "units",
+"required": false
+}
+],
+"takes_file": true
+}
+}
+}
+}

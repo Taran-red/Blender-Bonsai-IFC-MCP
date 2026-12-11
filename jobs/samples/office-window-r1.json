@@ -1,0 +1,69 @@
+{
+ "schema_version": 1,
+ "job_id": "office-window-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Cut a new window into the east wall of the IFC2X3 metre office (a wall another tool made).",
+ "parameters": {},
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "opening",
+   "name": "WE-new",
+   "host": {
+    "query": "IfcWall, Name=/.*:East L1/"
+   },
+   "offset_mm": 2500,
+   "sill_mm": 900,
+   "width_mm": 1200,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Fixed:Window W3"
+   },
+   "as": "win"
+  }
+ ],
+ "outputs": {
+  "model": "small-office-window.ifc",
+  "preview": true
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcWindow": 3,
+   "IfcOpeningElement": 4
+  },
+  "expect_bbox_mm": [
+   {
+    "element": "$win",
+    "size": [
+     60,
+     1200,
+     1200
+    ],
+    "min_mm": [
+     9820,
+     2500,
+     900
+    ],
+    "any_orientation": false
+   }
+  ],
+  "clash": [
+   {
+    "a": "IfcWindow",
+    "b": "IfcWall",
+    "max": 0
+   }
+  ]
+ }
+}

@@ -1,0 +1,5 @@
+mcp>=1.2,<2
+jsonschema
+pytest
+build123d==0.14.0
+ifcopenshell<0.9
