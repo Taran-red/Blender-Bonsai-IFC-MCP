@@ -66,6 +66,19 @@ def test_bad_expressions(text, match):
         evaluate(text, {"i": 1})
 
 
+@pytest.mark.parametrize("text,b", [
+    ("floor(b*10)", 1e308), ("b/3", 10 ** 400), ("b*1.5", 10 ** 400), ("round(b)", float("inf")), ("b*10", 1e308)])
+def test_huge_parameters_are_a_problem_not_a_crash(text, b):
+    with pytest.raises(ExprError):
+        evaluate(text, {"b": b})
+
+
+def test_huge_grid_spacing_is_refused():
+    job = loop_job({"op": "grid", "x": {"count": 2, "spacing_mm": {"param": "bay"}}, "features": column()},
+                   parameters={"h": 3000, "bay": 1e308})
+    assert "must be a number up to" in schema.check(job)[0]
+
+
 def test_interpolation():
     env = {"i": 2, "j": 0}
     assert interpolate("C-{letter(j)}{i+1}", env) == "C-A3"

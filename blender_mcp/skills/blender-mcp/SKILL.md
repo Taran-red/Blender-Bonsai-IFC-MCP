@@ -91,7 +91,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     parameter, an enclosing loop's variable or a function name.
   - Limits: 5,000 features after expansion, 5,000 iterations per loop variable. Errors name the iteration, e.g.
     `features/8 (grid, i=4, j=2) → features/5`. No conditions (if/else): leave an element out by splitting the loop.
-    Big expansions make long runs; check the timing on a small version first.
+    800 identical columns (4,808 features) take about 9 s; try other big expansions at a small size first.
 - Outputs besides the model (`outputs`):
   - `quantities: true` (or `{"select": "<selector>"}`): ifc5d base quantities (lengths, areas, volumes) written into
     the model as `Qto_*` sets and to `quantities.csv` in SI units. Use it whenever the user asks how much of something.

@@ -13,6 +13,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-house-r3` | The house exported to STEP and read back by a separate CAD kernel: exact faces, 0.0 % volume error |
 | `demo-house-r4` | 7 drawings at 1:50 (plans, elevations, sections); every cut wall 0 mm from where the model puts it; elevations 8000 × 3400 and 6000 × 3400 mm exactly |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
+| `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
 ## STEP parts and assemblies
 
@@ -58,6 +59,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | First job after the server starts | ~15 s |
 | Later jobs (Blender kept started in advance) | ~3–10 s |
 | Command-line run of the drawings + quantities house | ~14 s |
+| Build + checks of a column grid: 15 / 200 / 800 columns (98 / 1,208 / 4,808 features) | ~3 s / ~4 s / ~9 s, plus Blender start-up |
 
 ## Limits
 

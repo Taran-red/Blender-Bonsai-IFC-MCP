@@ -74,12 +74,11 @@ Proven so far: a typed steel column.
 **Not supported (yet):**
 - Curved walls, stairs, pitched roofs and ramps as one-step operations (possible only through `api` calls, untested).
 - Conditions inside a job (if/else). Loops are supported (`repeat`, and `grid` for column grids), up to **5,000
-  features after expansion**; a job that size hasn't been timed in Blender yet (see the next points).
+  features after expansion**. Largest run so far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering, materials for visualisation, animation, sculpting). This is an IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
 - Drawing dimensions, door swings and title-block templates. The model's TrueNorth is ignored (+Y is north).
-- Very large models: the largest tested is a small two-storey office. Expect each check to take longer on big ones,
-  and expect a loop that expands to thousands of features to make a long run.
+- Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect each check to take longer on big ones.
 - Faceted (triangulated) parts make large STEP exports (a filleted tank: ~30 MB).
 - Windows only for now: Blender and browser paths, process handling and the stdio fix are Windows-specific.
 

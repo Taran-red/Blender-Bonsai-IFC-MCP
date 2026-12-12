@@ -220,7 +220,10 @@ def _eval(node, env):
 
 def evaluate(text: str, env: dict):
     """Value of an expression (a number, or a string from letter()/pick() of strings). Raises ExprError."""
-    value = _eval(parse(text), env)
+    try:
+        value = _eval(parse(text), env)
+    except OverflowError:  # e.g. a parameter of 1e308 multiplied up
+        raise ExprError("a number in the expression is too large") from None
     if isinstance(value, float) and not math.isfinite(value):
         raise ExprError("result is not a finite number")
     if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) > MAX_ABS:
@@ -324,7 +327,10 @@ class _Expander:
                 if value["param"] not in self.params:
                     raise ExprError(f"parameter '{value['param']}' is not declared")
                 value = self.params[value["param"]]
-            return _num(value, "a grid position")
+            value = _num(value, "a grid position")
+            if not abs(value) <= MAX_ABS:  # also refuses inf and nan
+                raise ExprError(f"a grid position or spacing must be a number up to {MAX_ABS:g}")
+            return value
         except ExprError as exc:
             self.fail(where, str(exc))
 
