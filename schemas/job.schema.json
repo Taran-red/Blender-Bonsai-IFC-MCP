@@ -64,10 +64,11 @@
     "features": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 256,
+      "maxItems": 5000,
       "items": {
         "$ref": "#/$defs/feature"
-      }
+      },
+      "description": "What to build, in order. repeat and grid features are expanded into ordinary features before the job is checked and hashed; at most 5000 features after expansion."
     },
     "outputs": {
       "type": "object",
@@ -736,6 +737,83 @@
             "element"
           ],
           "additionalProperties": false
+        },
+        {
+          "description": "A loop: the features are made once for every combination of the loop variables (the first variable is the outer loop).",
+          "properties": {
+            "op": {
+              "const": "repeat"
+            },
+            "for": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 4,
+              "propertyNames": {
+                "$ref": "#/$defs/loop_var"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/loop_range"
+              }
+            },
+            "let": {
+              "type": "object",
+              "maxProperties": 16,
+              "propertyNames": {
+                "$ref": "#/$defs/loop_var"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": "Names worked out in every iteration from the loop variables, in order (each may use the ones before it): {\"x\": \"i*bay\"}."
+            },
+            "features": {
+              "$ref": "#/$defs/loop_body"
+            }
+          },
+          "required": [
+            "op",
+            "for",
+            "features"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A grid of points (e.g. columns): a repeat over i along X and j along Y that also defines x and y, each point's position in mm. y defaults to one row at 0.",
+          "properties": {
+            "op": {
+              "const": "grid"
+            },
+            "x": {
+              "$ref": "#/$defs/grid_axis"
+            },
+            "y": {
+              "$ref": "#/$defs/grid_axis"
+            },
+            "let": {
+              "type": "object",
+              "maxProperties": 16,
+              "propertyNames": {
+                "$ref": "#/$defs/loop_var"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": "Names worked out in every iteration from the loop variables, in order (each may use the ones before it): {\"x\": \"i*bay\"}."
+            },
+            "features": {
+              "$ref": "#/$defs/loop_body"
+            }
+          },
+          "required": [
+            "op",
+            "x",
+            "features"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -911,6 +989,176 @@
           "description": "ifc_edit: how many base elements may be removed. Must match the job's remove ops."
         }
       }
+    },
+    "loop_var": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "A loop variable or let name: lowercase, not a function name (min, max, abs, round, floor, ceil, pick, letter), a job parameter or an enclosing loop's variable."
+    },
+    "expr": {
+      "description": "Inside a repeat or grid: arithmetic on loop variables, let names and numeric parameters, e.g. {\"expr\": \"i*6000\"}. Operators + - * / // % and parentheses; functions min, max, abs, round, floor, ceil, pick(i, a, b, ...), letter(i). Replaced by its number when the loop is expanded.",
+      "type": "object",
+      "required": [
+        "expr"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "loop_int": {
+      "description": "A loop bound: an integer, an integer parameter or an expression (evaluated in the enclosing loop).",
+      "oneOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "object",
+          "required": [
+            "param"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "param": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/expr"
+        }
+      ]
+    },
+    "loop_num": {
+      "description": "A number, a numeric parameter or an expression (evaluated in the enclosing loop).",
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "object",
+          "required": [
+            "param"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "param": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/expr"
+        }
+      ]
+    },
+    "loop_range": {
+      "description": "[start, stop] or [start, stop, step]: start, start+step, ... up to but not including stop (like Python's range; [0, 5] is 0..4). Or {\"in\": [values]} for a list of numbers or texts.",
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/loop_int"
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "in"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "in": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5000,
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "loop_body": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "description": "The features made in every iteration. In them, {\"expr\": \"...\"} is replaced by its value and {expression} inside any string by its text (\"C{i+1}\", \"$col_{i}_{j}\"); write {{ and }} for literal braces. An alias (\"as\") must differ per iteration (\"col_{i}_{j}\"). Checked against the feature schema after expansion.",
+      "items": {
+        "type": "object",
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "properties": {
+            "op": {
+              "enum": [
+                "repeat",
+                "grid"
+              ]
+            }
+          }
+        },
+        "then": {
+          "$ref": "#/$defs/feature"
+        }
+      }
+    },
+    "grid_axis": {
+      "description": "Grid lines along one axis: {\"count\": n, \"spacing_mm\": s, \"start_mm\": 0} for equal bays, or {\"at_mm\": [0, 6000, 13500]} for given positions.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "count",
+            "spacing_mm"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/$defs/loop_int"
+            },
+            "spacing_mm": {
+              "$ref": "#/$defs/loop_num"
+            },
+            "start_mm": {
+              "$ref": "#/$defs/loop_num"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "at_mm"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at_mm": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5000,
+              "items": {
+                "$ref": "#/$defs/loop_num"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

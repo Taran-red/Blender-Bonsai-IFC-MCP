@@ -178,3 +178,34 @@ def test_paths_outside_runs_are_refused(runs):
         state.safe(runs.parent / "elsewhere.json")
     with pytest.raises(ValueError):
         state.safe(runs / ".." / "x")
+
+
+def test_loops_are_expanded_before_hashing(runs, monkeypatch):
+    def walls(features):
+        job = minimal()
+        job["job_id"] = "t-loop-r1"
+        job["features"] = job["features"][:1] + features
+        job["validation"] = {"expect_counts": {"IfcWall": 3}}
+        return job
+
+    wall = {"op": "wall", "name": "W{i}", "container": "$g", "start_mm": [{"expr": "i*6000"}, 0],
+            "end_mm": [{"expr": "i*6000 + 5000"}, 0], "height_mm": {"param": "h"}, "thickness_mm": 200, "as": "w_{i}"}
+    fake = FakeBlender()
+    out = run(walls([{"op": "repeat", "for": {"i": [0, 3]}, "features": [wall]}]), fake, monkeypatch)
+    assert out["status"] == "verified"
+    built = json.loads((runs / "t-loop-r1" / "verified" / "job.json").read_text())
+    assert [f["op"] for f in built["features"]] == ["new_project", "wall", "wall", "wall"]  # the worker sees no loop
+    assert built["features"][3]["start_mm"] == [12000, 0] and built["features"][3]["as"] == "w_2"
+    by_hand = walls([{**wall, "name": f"W{i}", "start_mm": [i * 6000, 0], "end_mm": [i * 6000 + 5000, 0], "as": f"w_{i}"}
+                     for i in range(3)])
+    again = run(by_hand, fake, monkeypatch)  # the same features written out: the same hash, so a cache hit
+    assert again["status"] == "verified" and again.get("cache_hit") and fake.calls == ["worker", "verify"]
+
+
+def test_a_loop_error_rejects_before_anything_runs(runs, monkeypatch):
+    job = minimal()
+    job["features"].append({"op": "repeat", "for": {"i": [0, 2]}, "features": [
+        {"op": "pset", "element": "$w", "name": "P", "properties": {"n": {"expr": "i / 0"}}}]})
+    fake = FakeBlender()
+    out = run(job, fake, monkeypatch)
+    assert out["status"] == "rejected" and "division by zero" in out["problems"][0] and fake.calls == []

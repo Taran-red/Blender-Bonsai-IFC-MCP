@@ -7,6 +7,7 @@
 | `blender_mcp/mcp_server.py` | MCP tools and the server's start-up instructions |
 | `blender_mcp/__main__.py` | Command line: `env`, `check`, `run`, `status` |
 | `blender_mcp/schema.py` | Job validation beyond the JSON Schema |
+| `blender_mcp/loops.py` | `repeat`/`grid` expansion and the safe expression parser (runs before validation and hashing) |
 | `blender_mcp/supervisor.py`, `state.py` | Job states, staging, attempts, publishing |
 | `blender_mcp/warm.py` | Blender processes started in advance |
 | `blender_mcp/host.py` | Finding and probing Blender, Bonsai and the STEP reader |
@@ -26,7 +27,7 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (82 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (154 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
 including one that loads IfcOpenShell, as MCP clients do.
 

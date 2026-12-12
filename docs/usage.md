@@ -10,8 +10,9 @@ you ask → agent reads the main skill → writes a job → check_job → run_jo
    missing comes back as a short *To confirm* list.
 2. **The agent writes a job**: a JSON file with `parameters`, `features` (what to build or change), `outputs`
    (model, quantities, drawings, STEP) and `validation` (what must be true).
-3. **`check_job`** rejects malformed jobs before Blender starts: unknown fields, aliases used before they're
-   defined, undeclared parameters, and IfcOpenShell calls that don't exist in the installed version.
+3. **`check_job`** expands any loops (`repeat`, `grid`), then rejects malformed jobs before Blender starts: unknown
+   fields, aliases used before they're defined, undeclared parameters, and IfcOpenShell calls that don't exist in
+   the installed version.
 4. **`run_job`** builds in a headless Blender, then a fresh Blender process re-opens the saved model and runs the
    checks. The result is `verified`, `failed` (with the failed checks and their numbers), `blocked` (Blender
    crashed or timed out twice), or `rejected` (the job itself is invalid).
@@ -55,10 +56,37 @@ files in [samples/](../samples)).
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first
   (`get_skill()` lists them).
+- `repeat`, `grid`: loops. The features inside are written once and made for every iteration (`grid` is a
+  repeat over X and Y points, for column grids). They are expanded into ordinary features before the job is
+  checked, hashed and built, so `check_job` tells you how many features the job really has.
+
+### Loops
+```json
+{"op": "grid", "x": {"count": 5, "spacing_mm": 6000}, "y": {"count": 3, "spacing_mm": 4000}, "features": [
+  {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcColumn", "name": "C-{letter(j)}{i+1}"}, "as": "col_{i}_{j}"},
+  {"op": "place", "element": "$col_{i}_{j}", "location_mm": [{"expr": "x"}, {"expr": "y"}, 0]}
+]}
+```
+- `repeat` takes `"for": {"i": [0, 5], "j": [0, 3]}`: ranges run like Python's `range` (`[0, 5]` is 0 to 4,
+  `[0, 10, 2]` is 0, 2, 4, 6, 8), the first variable outermost. `{"in": [...]}` gives the values directly.
+- `grid` takes `x` (and optionally `y`) as `{"count", "spacing_mm", "start_mm"}` or `{"at_mm": [...]}`, and gives
+  the body `i`, `j`, `x` and `y` (mm).
+- In the body, `{"expr": "i*6000"}` is replaced by its number and `{...}` in any text by its value
+  (`"col_{i}_{j}"`, `"C-{letter(j)}{i+1}"`). Expressions are plain arithmetic (`+ - * / // %`, parentheses,
+  `min max abs round floor ceil pick letter`) on loop variables, `let` names and the job's parameters, read by a
+  small parser of their own, never run as code.
+- Aliases made in a loop must differ per iteration (`col_{i}_{j}`); later features and checks use the expanded
+  names (`$col_4_2`).
+- A job can have at most 5,000 features after expansion. `check_job` returns `features_after_expansion`, and
+  `show_expanded: true` returns the expanded features. A problem in a feature made by a loop names the iteration:
+  `features/8 (grid, i=4, j=2) → features/0/name`.
+- The published `job.json` in `runs/<job_id>/verified/` is the expanded job. Writing the same features out by hand
+  gives the same job hash.
 
 ### Values
 Job numbers are millimetres. Any `*_mm` value can be a number, `{"param": "name"}`, `{"neg": ...}` or
-`{"sum": [...]}`, so related parts move together when a parameter changes. Arguments to `api` calls are in SI
+`{"sum": [...]}`, so related parts move together when a parameter changes. Inside a loop, any value can also be
+`{"expr": "..."}`. Arguments to `api` calls are in SI
 metres, written `{"mm": 3000}`. Raw IFC attributes (the `attributes` of `edit_*` calls) are in the model's own
 unit, written `{"model_mm": 200}`.
 

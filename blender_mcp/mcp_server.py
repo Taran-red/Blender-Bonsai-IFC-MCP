@@ -59,9 +59,11 @@ def blender_environment() -> dict:
 
 
 @server.tool()
-def check_job(job: dict | None = None, job_path: str | None = None) -> dict:
-    """Validate a job without running it (schema + cross-field rules). Cheap; use before run_job."""
-    return {"problems": schema.check(_load(job, job_path))}
+def check_job(job: dict | None = None, job_path: str | None = None, show_expanded: bool = False) -> dict:
+    """Validate a job without running it (schema + cross-field rules). Cheap; use before run_job.
+    Loops (repeat, grid) are expanded first: the result then gives features_after_expansion, and
+    show_expanded=true also returns the expanded features (exactly what run_job will build)."""
+    return schema.report(_load(job, job_path), show_expanded)
 
 
 @server.tool()

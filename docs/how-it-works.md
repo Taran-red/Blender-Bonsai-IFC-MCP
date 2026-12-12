@@ -2,7 +2,7 @@
 
 ```
 MCP client ──stdio──► MCP server (Python 3.12)
-                        │ check_job: JSON Schema + cross-field rules + IfcOpenShell API list
+                        │ check_job: JSON Schema + loop expansion + cross-field rules + IfcOpenShell API list
                         ▼
                       Supervisor ── stages inputs (copied, SHA-256) into runs/<job_id>/partial/attempt-N/
                         │  ├─ STEP reader (same Python: build123d/OpenCASCADE + IfcOpenShell 0.8) → exact geometry + facts
@@ -15,7 +15,10 @@ MCP client ──stdio──► MCP server (Python 3.12)
 
 ## Jobs instead of commands
 The agent describes the whole result and how to prove it in one JSON job. That gives each run a fixed input that can
-be validated before it runs, hashed and cached, replayed, and compared with the next revision. A changed job must get
+be validated before it runs, hashed and cached, replayed, and compared with the next revision. Loops (`repeat`,
+`grid`) are a writing aid only: `blender_mcp/loops.py` expands them into ordinary features first, with a small
+arithmetic parser of its own (never `eval`), and the expanded job is what gets validated, hashed, built and
+verified. The worker and verifier never see a loop. A changed job must get
 a new `job_id`; the same id with different content is refused, so evidence always matches the job it came from.
 
 ## The supervisor

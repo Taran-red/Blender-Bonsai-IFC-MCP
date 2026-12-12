@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-grid-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "A 5 x 3 grid of HEA 200 steel columns (6 m x 4 m bays), written once with a grid feature: 15 columns named C-A1 to C-C5.",
+  "parameters": {"height": 3000, "bay_x": 6000, "bay_y": 4000},
+  "dependencies": {},
+  "outputs": {"model": "demo-grid.ifc", "quantities": true},
+  "features": [
+    {"op": "new_project", "name": "Demo", "storeys": [{"name": "Ground", "elevation_mm": 0, "as": "ground"}]},
+    {"op": "api", "call": "profile.add_parameterized_profile", "args": {"ifc_class": "IfcIShapeProfileDef"}, "as": "hea200"},
+    {"op": "api", "call": "profile.edit_profile", "args": {"profile": "$hea200", "attributes": {
+      "ProfileName": "HEA 200", "OverallWidth": {"model_mm": 200}, "OverallDepth": {"model_mm": 190},
+      "WebThickness": {"model_mm": 6.5}, "FlangeThickness": {"model_mm": 10}, "FilletRadius": {"model_mm": 18}}}},
+    {"op": "api", "call": "material.add_material", "args": {"name": "S355", "category": "steel"}, "as": "steel"},
+    {"op": "api", "call": "material.add_material_set", "args": {"name": "HEA 200", "set_type": "IfcMaterialProfileSet"}, "as": "hea200_set"},
+    {"op": "api", "call": "material.add_profile", "args": {"profile_set": "$hea200_set", "material": "$steel", "profile": "$hea200"}},
+    {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcColumnType", "name": "HEA 200 column"}, "as": "col_type"},
+    {"op": "api", "call": "material.assign_material", "args": {"products": ["$col_type"], "type": "IfcMaterialProfileSet", "material": "$hea200_set"}},
+    {"op": "grid",
+     "x": {"count": 5, "spacing_mm": {"param": "bay_x"}},
+     "y": {"count": 3, "spacing_mm": {"param": "bay_y"}},
+     "features": [
+      {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcColumn", "name": "C-{letter(j)}{i+1}"}, "as": "col_{i}_{j}"},
+      {"op": "api", "call": "type.assign_type", "args": {"related_objects": ["$col_{i}_{j}"], "relating_type": "$col_type"}},
+      {"op": "api", "call": "geometry.add_profile_representation", "args": {"context": "$body", "profile": "$hea200", "depth": {"mm": {"param": "height"}}}, "as": "col_body_{i}_{j}"},
+      {"op": "api", "call": "geometry.assign_representation", "args": {"product": "$col_{i}_{j}", "representation": "$col_body_{i}_{j}"}},
+      {"op": "api", "call": "spatial.assign_container", "args": {"relating_structure": "$ground", "products": ["$col_{i}_{j}"]}},
+      {"op": "place", "element": "$col_{i}_{j}", "location_mm": [{"expr": "x"}, {"expr": "y"}, 0]}
+     ]}
+  ],
+  "validation": {
+    "expect_counts": {"IfcColumn": 15, "IfcColumnType": 1, "IfcIShapeProfileDef": 1},
+    "expect_bbox_mm": [
+      {"element": "$col_0_0", "size": [200, 190, 3000], "min_mm": [-100, -95, 0], "any_orientation": false},
+      {"element": "$col_4_2", "size": [200, 190, 3000], "min_mm": [23900, 7905, 0], "any_orientation": false},
+      {"element": {"query": "IfcColumn, Name=\"C-B3\""}, "size": [200, 190, 3000], "min_mm": [11900, 3905, 0], "any_orientation": false}
+    ],
+    "expect_quantities": [{"element": "$col_4_2", "qto": "Qto_ColumnBaseQuantities", "quantity": "Length", "value": 3.0}]
+  }
+}

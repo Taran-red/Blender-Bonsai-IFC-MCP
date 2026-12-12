@@ -68,6 +68,30 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 - A STEP file's parts are listed after any run that stages it, in `runs/<job_id>/verified/inputs/<dep>.facts.json`
   (or `partial/attempt-N/inputs/`): `label`, `bbox_mm`, `volume_mm3`, `face_types` per solid. Read it to pick
   `solid` indexes; don't guess them from the file name.
+- **Loops** (`repeat`, `grid`) write repeated elements once. They are expanded into ordinary features before the job
+  is checked and hashed, so the worker and verifier only see the expanded job. `check_job` reports
+  `features_after_expansion`; `show_expanded: true` returns exactly what will be built. Example:
+  `jobs/examples/demo-grid-r1.json` (15 typed columns from one grid).
+  - `{"op": "repeat", "for": {"i": [0, 5], "j": [0, 3]}, "let": {"x": "i*bay"}, "features": [...]}`: the features
+    are made for every combination, the first variable outermost. `[start, stop]` or `[start, stop, step]` runs
+    like Python's `range`, so **`[0, 5]` is 0..4**; `{"in": [0, 4500, 9000]}` or `{"in": ["North", "South"]}` takes
+    given values. Bounds can be `{"param": "n"}` or `{"expr": "i + 1"}` (using earlier variables). `let` names are
+    worked out per iteration, in order.
+  - `{"op": "grid", "x": {"count": 5, "spacing_mm": 6000, "start_mm": 0}, "y": {"at_mm": [0, 4000, 9500]},
+    "features": [...]}`: a repeat over `i` (along X) and `j` (along Y) that also gives `x` and `y`, each point's
+    position in mm. `y` is optional (one row at 0). Use it for column grids.
+  - In the body, `{"expr": "i*6000"}` goes wherever a value goes (also inside `{"mm": ...}` and `sum`), and
+    `{...}` inside any string is replaced by its value: `"name": "C-{letter(j)}{i+1}"` (C-A1, C-B1...),
+    `"as": "col_{i}_{j}"`, `"element": "$col_{i}_{j}"`. Write `{{` and `}}` for a literal brace (selector regexes).
+  - Expressions: numbers, loop variables, `let` names and the job's parameters; `+ - * / // %`, parentheses,
+    `min max abs round floor ceil`, `pick(i, a, b, ...)` (the i-th value) and `letter(i)` (0 → A, 26 → AA). Nothing
+    else: no `**`, no comparisons, no Python. `{"expr"}` only works inside a loop.
+  - Every `as` inside a loop must contain the loop variables, so each iteration gets its own alias; later features
+    and `validation` refer to them by their expanded names (`$col_4_2`). Loop variable and `let` names can't reuse a
+    parameter, an enclosing loop's variable or a function name.
+  - Limits: 5,000 features after expansion, 5,000 iterations per loop variable. Errors name the iteration, e.g.
+    `features/8 (grid, i=4, j=2) → features/5`. No conditions (if/else): leave an element out by splitting the loop.
+    Big expansions make long runs; check the timing on a small version first.
 - Outputs besides the model (`outputs`):
   - `quantities: true` (or `{"select": "<selector>"}`): ifc5d base quantities (lengths, areas, volumes) written into
     the model as `Qto_*` sets and to `quantities.csv` in SI units. Use it whenever the user asks how much of something.

@@ -21,7 +21,7 @@ def main(argv):
         for dep in job.get("dependencies", {}).values():  # CLI convenience: paths relative to the job file
             if isinstance(dep, dict) and "path" in dep and not Path(dep["path"]).is_absolute():
                 dep["path"] = str((job_path.parent / dep["path"]).resolve())
-        out = {"problems": schema.check(job)} if cmd == "check" else supervisor.run_job(job)
+        out = schema.report(job) if cmd == "check" else supervisor.run_job(job)
     print(json.dumps(out, indent=1))
     ok = (cmd == "check" and not out["problems"]) or out.get("status") in ("PASS", "verified")
     return 0 if ok else 1

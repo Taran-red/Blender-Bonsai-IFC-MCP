@@ -26,7 +26,7 @@ in step 3 of 20 surfaces only at the end, if ever. This server is built around p
 
 | | Typical Blender MCP | Blender MCP with skills |
 |---|---|---|
-| What the agent sends | Python or commands, one at a time | A whole job: parameters, features, outputs, and the checks that prove it |
+| What the agent sends | Python or commands, one at a time | A whole job: parameters, features (with loops for repeated elements), outputs, and the checks that prove it |
 | Before running | Nothing | Schema check, cross-field rules, and every IfcOpenShell call checked against the installed version, with suggestions |
 | Who says it worked | The script's output | A **fresh Blender process** re-opens the saved file and measures it |
 | Checks available | None built in | Element counts, properties, sizes and positions, exact STEP geometry match, clashes, IDS, quantities, drawings read back, schema validity, "nothing else was deleted" |
@@ -73,11 +73,13 @@ Proven so far: a typed steel column.
 
 **Not supported (yet):**
 - Curved walls, stairs, pitched roofs and ramps as one-step operations (possible only through `api` calls, untested).
-- Loops or conditions inside a job: a 200-column grid means 200 features (the agent generates them).
+- Conditions inside a job (if/else). Loops are supported (`repeat`, and `grid` for column grids), up to **5,000
+  features after expansion**; a job that size hasn't been timed in Blender yet (see the next points).
 - General Blender work (rendering, materials for visualisation, animation, sculpting). This is an IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
 - Drawing dimensions, door swings and title-block templates. The model's TrueNorth is ignored (+Y is north).
-- Very large models: the largest tested is a small two-storey office. Expect each check to take longer on big ones.
+- Very large models: the largest tested is a small two-storey office. Expect each check to take longer on big ones,
+  and expect a loop that expands to thousands of features to make a long run.
 - Faceted (triangulated) parts make large STEP exports (a filleted tank: ~30 MB).
 - Windows only for now: Blender and browser paths, process handling and the stdio fix are Windows-specific.
 
@@ -180,7 +182,7 @@ More in [docs/usage.md](docs/usage.md). The job format is documented in the main
 |---|---|
 | `get_skill` | Lists the skills, or returns one (`get_skill("blender-mcp")` is the main skill) |
 | `blender_environment` | Preflight: Blender, Bonsai, IfcOpenShell and STEP support, warm Blender processes, drawing renderer |
-| `check_job` | Validates a job without running it |
+| `check_job` | Validates a job without running it (and says how many features its loops expand to) |
 | `run_job` | Runs a job: build, verify in a fresh process, publish; can return the preview images |
 | `job_status` | State and evidence of an earlier job |
 | `query_ifc` | Reads an IFC file: elements by selector, with their properties |

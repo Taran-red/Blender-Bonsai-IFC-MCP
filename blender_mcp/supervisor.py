@@ -17,7 +17,7 @@ from pathlib import Path
 from . import host as hostmod
 from . import render, skill_index
 from . import warm
-from .schema import check
+from .schema import prepare
 from . import state as _state
 from .state import ROOT, atomic, classify, digest, exclusive, read, refresh, safe, sha, shorten, snapshot
 
@@ -202,9 +202,10 @@ def inspect(job_id: str) -> dict:
 
 
 def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeout=HARD_TIMEOUT) -> dict:
-    problems = check(job)
+    expanded, problems = prepare(job)  # repeat/grid loops become ordinary features here, before hashing
     if problems:
         return {"job_id": job.get("job_id"), "status": "rejected", "problems": problems}
+    job = expanded
     try:
         pinned, sources = resolve_dependencies(job)
     except Rejected as exc:
