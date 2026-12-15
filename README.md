@@ -1,30 +1,56 @@
-# Blender MCP with skills
+# Blender MCP
 
-An MCP server that lets an AI agent (Claude, or any MCP client) build, edit and check **IFC building models** and
-bring **STEP CAD parts** into them, using headless **Blender + Bonsai**. The agent doesn't drive Blender
-step by step. It writes a *job* (a JSON description of what to build and how to prove it), and the server:
+**Blender MCP** (`blender-mcp`, this repository: *Blender-MCP-with-skills*) is an MCP server that lets an AI agent
+(Claude, or any MCP client) build, edit and check **IFC building models** and bring **STEP CAD parts** into them,
+using headless **Blender + Bonsai**.
+
+The agent doesn't drive Blender step by step. It writes a *job*: a JSON description of what to build and how to
+prove it. The server then:
 
 1. checks the job before anything runs, including every IfcOpenShell call's name and arguments;
 2. builds it in a headless Blender process;
 3. **verifies the result in a separate, fresh Blender process** against the checks the job declared;
-4. returns evidence: pass/fail per check, measured numbers, preview images, and the files.
+4. returns evidence: pass or fail per check, measured numbers, preview images, and the files.
 
-The server also ships **skills**: a main skill on how to write, run and fix jobs, and 13 IFC reference skills
-(profiles, materials, geometry, MEP, relationships...). It serves them to the agent over MCP, so every client
-gets them, including ones that can't read files from disk.
+It also ships **skills**: a main skill on how to write, run and fix jobs, and 13 IFC reference skills (profiles,
+materials, geometry, MEP, relationships...). The server serves them over MCP, so every client gets them, including
+clients that can't read files from disk.
 
-> Status: works and is tested on Windows 11 with Blender 5.2 LTS and Bonsai 0.9. Other operating systems aren't
+> **Status:** works and is tested on Windows 11 with Blender 5.2 LTS and Bonsai 0.9. Other operating systems aren't
 > supported yet (see [Where it stops](#where-it-works-and-where-it-stops)).
+
+**Contents:** [Quick start](#quick-start) · [Why jobs](#why-jobs-instead-of-commands) ·
+[What it has built](#what-it-has-built) · [Where it stops](#where-it-works-and-where-it-stops) ·
+[Install](#installation) · [Connect](#connecting-to-an-mcp-client) · [Use](#using-it) ·
+[Job format](#the-job-format-in-brief) · [Tools and skills](#tools) · [Settings](#settings) ·
+[Safety](#safety) · [Roadmap](#roadmap) · [Docs](#documentation)
 
 ---
 
-## Why it handles harder tasks than a typical Blender MCP
+## Quick start
+
+On Windows 10 or 11, with [Blender 5.2 LTS](https://www.blender.org/download/), the Bonsai extension and
+[uv](https://docs.astral.sh/uv/) installed:
+
+```powershell
+git clone https://github.com/Taran-red/Blender-MCP-with-skills.git
+cd Blender-MCP-with-skills
+uv venv --python 3.12 .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.venv\Scripts\python.exe -m blender_mcp env          # should report "status": "PASS"
+claude mcp add blender-mcp --scope user -e "PYTHONPATH=$PWD" -- "$PWD\.venv\Scripts\python.exe" -m blender_mcp.mcp_server
+```
+
+Then ask your agent: *"Call blender_environment and tell me the status."* The full steps, other clients and
+troubleshooting are below and in [docs/installation.md](docs/installation.md).
+
+## Why jobs instead of commands
 
 Most Blender MCP servers forward code or commands to a running Blender window and report what the script printed.
-That's flexible, but the agent can't tell a model that *looks* finished from one that is *right*, and a mistake
-in step 3 of 20 surfaces only at the end, if ever. This server is built around proving the result:
+That is flexible, but the agent can't tell a model that *looks* finished from one that is *right*, and a mistake in
+step 3 of 20 surfaces only at the end, if ever. Blender MCP is built around proving the result:
 
-| | Typical Blender MCP | Blender MCP with skills |
+| | Typical Blender MCP | Blender MCP |
 |---|---|---|
 | What the agent sends | Python or commands, one at a time | A whole job: parameters, features (with loops for repeated elements), outputs, and the checks that prove it |
 | Before running | Nothing | Schema check, cross-field rules, and every IfcOpenShell call checked against the installed version, with suggestions |
@@ -34,10 +60,16 @@ in step 3 of 20 surfaces only at the end, if ever. This server is built around p
 | Re-running | Starts over | Same job = cached result; a changed job gets a new id; attempts and host faults are bounded |
 | Your files | Often edited in place | Inputs are copied and hashed; results are published atomically to `runs/<job_id>/verified/` |
 | Knowledge | Whatever the model remembers (often old API names) | Skills served by the server, each checked against the installed IfcOpenShell and annotated where they differ |
-| Speed | Depends on the open session | Blender kept started in advance: ~3–10 s per job after the first (~15 s) |
+| Code execution | Usually any Python | No free-form Python: only checked `ifcopenshell.api` calls and a small, safe expression language |
+| Speed | Depends on the open session | Blender started in advance: about 3 to 10 s per job after the first (about 15 s) |
 
-What that buys in practice (every item is a job that ran and passed verification, see
-[docs/capabilities.md](docs/capabilities.md)):
+The checks also catch the agent's own mistakes. Real examples from testing: a part flipped the wrong way (same size,
+wrong corner), a profile 1000 times too small because of a unit mix-up, a selector with an unquoted name, and an
+elevation labelled with the wrong compass direction.
+
+## What it has built
+
+Every item is a job that ran and passed verification (details in [docs/capabilities.md](docs/capabilities.md)):
 
 - A **house shell from 4 parameters**: 4 walls, 2 slabs, a door and 2 windows. Net wall area after the door is
   checked to the m² (24.0 gross, 21.9 net).
@@ -47,39 +79,37 @@ What that buys in practice (every item is a job that ran and passed verification
 - An **8-part pump skid from a STEP assembly**: parts matched to their STEP solids by volume and size (within
   0.05 %), inch and mm units converted, a flange rotated onto a nozzle and proven to sit on it.
 - **Plans, elevations and sections** (SVG, PNG and PDF, at scale). The checker reads them back: every cut wall sits
-  where the model puts it (0 mm off), and room areas printed equal the modelled footprints. A deliberately
+  where the model puts it (0 mm off), and printed room areas equal the modelled footprints. A deliberately
   tampered drawing set failed on all 4 faults.
 - **Clash detection** with a BCF file for BIM tools, and **STEP export** read back by a separate CAD kernel
   (0.0 % volume error).
-- A **typed steel column** (HEA 200, S355 material profile set) written purely from a reference skill, using
-  low-level IfcOpenShell calls.
-
-The checks also catch the agent's own mistakes. Real examples from testing: a part flipped the wrong way (same
-size, wrong corner), a profile 1000× too small because of a unit mix-up, a selector with an unquoted name, and an
-elevation labelled with the wrong compass direction.
+- A **typed steel column** (HEA 200, S355 material profile set) written purely from a reference skill, and a
+  **column grid** of 15 of them written once with a `grid` loop.
 
 ## Where it works, and where it stops
 
 **Reliable (one-step operations, verified many times):** new IFC projects with storeys; straight walls with
 alignment; slabs from any outline; openings with doors and windows (also in other tools' walls); STEP parts and
 assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters and rotations; property sets;
-quantities; clash checks; drawings; STEP export; edits to existing IFC2X3 and IFC4 files.
+quantities; clash checks; drawings; STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
-**Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one
-call per step: columns, beams and members from profiles, materials and material sets, element types, MEP systems,
+**Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one call
+per step: columns, beams and members from profiles, materials and material sets, element types, MEP systems,
 relationships, classifications. The agent writes one feature per call. The server checks names and arguments
-before running, and verification proves the result, but each new kind of element needs its own checks.
-Proven so far: a typed steel column.
+before running, and verification proves the result, but each new kind of element needs its own checks. Proven so
+far: a typed steel column.
 
 **Not supported (yet):**
 - Curved walls, stairs, pitched roofs and ramps as one-step operations (possible only through `api` calls, untested).
-- Conditions inside a job (if/else). Loops are supported (`repeat`, and `grid` for column grids), up to **5,000
-  features after expansion**. Largest run so far: an 800-column grid (4,808 features), about 9 s of build and checks.
-- General Blender work (rendering, materials for visualisation, animation, sculpting). This is an IFC/BIM tool.
+- Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
+  far: an 800-column grid (4,808 features), about 9 s of build and checks.
+- General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
+  IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
 - Drawing dimensions, door swings and title-block templates. The model's TrueNorth is ignored (+Y is north).
-- Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect each check to take longer on big ones.
-- Faceted (triangulated) parts make large STEP exports (a filleted tank: ~30 MB).
+- Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
+  each check to take longer on big ones.
+- Faceted (triangulated) parts make large STEP exports (a filleted tank: about 30 MB).
 - Windows only for now: Blender and browser paths, process handling and the stdio fix are Windows-specific.
 
 ## Requirements
@@ -88,7 +118,7 @@ Proven so far: a typed steel column.
 - [Blender 5.2 LTS](https://www.blender.org/download/)
 - The **Bonsai** extension (installed from Blender's *Get Extensions*)
 - Python **3.12** (the easiest way is [uv](https://docs.astral.sh/uv/))
-- Microsoft Edge or Google Chrome (only for rendering drawings to PNG/PDF; Edge ships with Windows)
+- Microsoft Edge or Google Chrome (only for rendering drawings to PNG and PDF; Edge ships with Windows)
 - About 2 GB of disk space and 1 GB of free RAM while jobs run
 
 ## Installation
@@ -96,8 +126,8 @@ Proven so far: a typed steel column.
 ### For people
 
 1. **Install Blender 5.2 LTS** to its default folder (`C:\Program Files\Blender Foundation\Blender 5.2\`).
-2. **Install Bonsai**: open Blender → *Edit → Preferences → Get Extensions* → allow online access → search
-   **Bonsai** → *Install*. Close Blender.
+2. **Install Bonsai**: open Blender, then *Edit → Preferences → Get Extensions*, allow online access, search
+   **Bonsai** and click *Install*. Close Blender.
 3. **Get the code**:
    ```powershell
    git clone https://github.com/Taran-red/Blender-MCP-with-skills.git
@@ -135,11 +165,11 @@ the repository folder. Replace `C:\path\to\Blender-MCP-with-skills` below with y
 ```powershell
 claude mcp add blender-mcp --scope user -e PYTHONPATH=C:\path\to\Blender-MCP-with-skills -- C:\path\to\Blender-MCP-with-skills\.venv\Scripts\python.exe -m blender_mcp.mcp_server
 ```
-Or copy [`.mcp.json.example`](.mcp.json.example) to `.mcp.json` in the repo and fix the paths: it then works for
-Claude Code opened in this folder.
+Or copy [`.mcp.json.example`](.mcp.json.example) to `.mcp.json` in the repository and fix the paths: it then works
+for Claude Code opened in this folder.
 
-**Claude Desktop**: *Settings → Developer → Edit Config*, add this to `claude_desktop_config.json`, then restart
-Claude Desktop:
+**Claude Desktop**: *Settings → Developer → Edit Config*, add this to `claude_desktop_config.json`, then fully quit
+and restart Claude Desktop:
 ```json
 {
   "mcpServers": {
@@ -170,10 +200,60 @@ Ask for what you want in plain words. The agent reads the main skill and writes 
 > Put the pump skid from `skid.step` on the ground floor at (4000, 2500) and check it doesn't clash with anything.
 
 The agent calls `check_job`, then `run_job`, looks at the preview and reports which checks passed, with the path
-of the verified model. Results go to `runs/<job_id>/verified/`; your input files are never changed.
+of the verified model. Results go to `runs/<job_id>/verified/`; your input files are never changed. You can also run
+a job yourself: `.venv\Scripts\python.exe -m blender_mcp run jobs\examples\demo-house-r1.json`.
 
-More in [docs/usage.md](docs/usage.md). The job format is documented in the main skill:
-[blender_mcp/skills/blender-mcp/SKILL.md](blender_mcp/skills/blender-mcp/SKILL.md).
+More in [docs/usage.md](docs/usage.md).
+
+## The job format in brief
+
+A job is one JSON file: parameters, the features that build the model, the outputs to write, and the checks that
+prove it. Lengths in a job are millimetres. This one (it passes `check_job`) makes a 5 × 4 m room with a door:
+
+```json
+{
+  "schema_version": 1,
+  "job_id": "readme-room-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "A 5 x 4 m room: floor slab, four 200 mm walls, one door.",
+  "parameters": {"len": 5000, "wid": 4000, "ht": 2800, "t": 200},
+  "dependencies": {},
+  "features": [
+    {"op": "new_project", "name": "Room", "storeys": [{"name": "Ground", "elevation_mm": 0, "as": "ground"}]},
+    {"op": "slab", "name": "Floor", "container": "$ground", "depth_mm": 200,
+     "outline_mm": [[0, 0], [{"param": "len"}, 0], [{"param": "len"}, {"param": "wid"}], [0, {"param": "wid"}]]},
+    {"op": "wall", "name": "W-South", "container": "$ground", "align": "left", "as": "south",
+     "start_mm": [0, 0], "end_mm": [{"param": "len"}, 0], "height_mm": {"param": "ht"}, "thickness_mm": {"param": "t"}},
+    {"op": "wall", "name": "W-East", "container": "$ground", "align": "left",
+     "start_mm": [{"param": "len"}, {"param": "t"}], "end_mm": [{"param": "len"}, {"sum": [{"param": "wid"}, {"neg": {"param": "t"}}]}],
+     "height_mm": {"param": "ht"}, "thickness_mm": {"param": "t"}},
+    {"op": "wall", "name": "W-North", "container": "$ground", "align": "left",
+     "start_mm": [{"param": "len"}, {"param": "wid"}], "end_mm": [0, {"param": "wid"}], "height_mm": {"param": "ht"}, "thickness_mm": {"param": "t"}},
+    {"op": "wall", "name": "W-West", "container": "$ground", "align": "left",
+     "start_mm": [0, {"sum": [{"param": "wid"}, {"neg": {"param": "t"}}]}], "end_mm": [0, {"param": "t"}],
+     "height_mm": {"param": "ht"}, "thickness_mm": {"param": "t"}},
+    {"op": "opening", "name": "D1", "host": "$south", "offset_mm": 800, "width_mm": 900, "height_mm": 2100,
+     "fill": {"ifc_class": "IfcDoor", "name": "Door"}}
+  ],
+  "outputs": {"model": "readme-room.ifc", "preview": true},
+  "validation": {
+    "expect_counts": {"IfcWall": 4, "IfcSlab": 1, "IfcDoor": 1},
+    "expect_bbox_mm": [{"element": "$south", "size": [5000, 200, 2800], "min_mm": [0, 0, 0], "any_orientation": false}],
+    "clash": [{"a": "IfcSlab", "b": "IfcWall", "max": 0}]
+  }
+}
+```
+
+| Part | What you can use |
+|---|---|
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF) |
+| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `allow_removed`; schema validity and "Bonsai loads every element" always run |
+
+The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:
+[blender_mcp/skills/blender-mcp/SKILL.md](blender_mcp/skills/blender-mcp/SKILL.md). The schema is
+[schemas/job.schema.json](schemas/job.schema.json), and worked examples are in [jobs/examples/](jobs/examples).
 
 ### Tools
 
@@ -190,7 +270,7 @@ More in [docs/usage.md](docs/usage.md). The job format is documented in the main
 
 | Skill | Covers |
 |---|---|
-| `blender-mcp` | The main skill: job format, units, operations, checks, the run–read–fix loop, reporting |
+| `blender-mcp` | The main skill: job format, units, operations, checks, the run, read, fix loop, reporting |
 | `ifc-api` | The `ifcopenshell.api` modules and calling conventions |
 | `ifc-concepts` | IFC data model: spatial structure, placements, representations, relationships |
 | `ifc-elements` | IFC classes and how to traverse them |
@@ -205,8 +285,41 @@ More in [docs/usage.md](docs/usage.md). The job format is documented in the main
 | `ifc-schema-errors` | IFC2X3 vs IFC4 vs IFC4X3 differences |
 | `ifc-error-patterns` | Common IfcOpenShell errors and fixes |
 
-The reference skills' examples are Python for IfcOpenShell 0.8. When one is served, it comes with a note on
-writing its examples as job features, and a list of any calls in it that don't exist in your installed version.
+The reference skills' examples are Python for IfcOpenShell 0.8. When one is served, it comes with a note on writing
+its examples as job features, and a list of any calls in it that don't exist in your installed version.
+
+## Settings
+
+Set these in your MCP client's `env` block (or the shell) when you need them:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BLENDER_MCP_BLENDER` | `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe` | The Blender executable used for every build and check |
+| `BLENDER_MCP_BROWSER` | Edge, then Chrome, from the usual install folders | The browser that renders drawings to PNG and PDF |
+| `BLENDER_MCP_WARM` | `2` for the MCP server | Blender processes kept started in advance (`0` turns this off) |
+| `BLENDER_MCP_WARM_IDLE` | `600` | Seconds before idle warm processes are closed |
+
+## Safety
+
+- Everything runs on your computer. The server starts Blender (and, for drawings, a headless browser with a
+  throwaway profile) as local processes and talks to your client over stdio only.
+- Jobs can't run free-form Python. An `api` feature can only call an `ifcopenshell.api` function that exists in the
+  installed version, with checked arguments, and loop expressions use a small parser of their own, never `eval`.
+- Your input files are copied and hashed before a job runs and are never written to. Results appear in
+  `runs/<job_id>/verified/` only if every check passed.
+
+## Roadmap
+
+Planned, roughly in this order:
+
+1. **Better previews and layout checks:** a multi-view preview sheet the agent sees by default, a placement check
+   (nothing floating, sunk or outside the building), more loop kinds (around a centre, along a path), and clearer
+   reasons when `check_job` refuses a field.
+2. **Design visuals:** site location and TrueNorth, sun angles and shadow studies, door swings in drawings,
+   presentation renders from named views, and comparing a render with a concept sketch.
+3. **More building elements as one-step operations:** stairs (with riser, going and headroom checks), pitched roofs
+   and curved walls.
+4. **Easier setup and more platforms:** a one-command installer, a package on PyPI, and macOS and Linux support.
 
 ## Documentation
 
@@ -216,6 +329,11 @@ writing its examples as job features, and a list of any calls in it that don't e
 - [docs/how-it-works.md](docs/how-it-works.md): architecture, verification, warm Blender, skills
 - [docs/development.md](docs/development.md): tests, project layout, regenerating the API list, contributing
 - [AGENTS.md](AGENTS.md): setup steps for AI agents
+
+## Contributing
+
+Issues and pull requests are welcome. Please include a job that demonstrates the change (and, for a new check, a
+job that should fail it), and run the test suite. See [docs/development.md](docs/development.md).
 
 ## License
 
