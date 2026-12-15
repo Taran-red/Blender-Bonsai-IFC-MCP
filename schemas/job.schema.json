@@ -357,6 +357,10 @@
             "building": {
               "type": "string"
             },
+            "true_north_deg": {
+              "description": "TrueNorth, written to the model: degrees from +Y to true north, anticlockwise positive (30 = north is up and to the left). Elevations are then named by compass bearing and plans get a north arrow. Leave out for +Y = north.",
+              "$ref": "#/$defs/num"
+            },
             "storeys": {
               "type": "array",
               "items": {
@@ -616,7 +620,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A rectangular opening through a wall, offset_mm along it from its start; fill adds a door or window.",
+          "description": "A rectangular opening through a wall, offset_mm along it from its start; fill adds a door or window, and a door with operation_type gets a swing.",
           "properties": {
             "op": {
               "const": "opening"
@@ -656,7 +660,22 @@
                   "type": "string"
                 },
                 "thickness_mm": {
-                  "$ref": "#/$defs/num"
+                  "$ref": "#/$defs/num",
+                  "description": "Thickness of a plain door or window block (default 60). Not with operation_type."
+                },
+                "operation_type": {
+                  "description": "Makes the door with ifcopenshell.api geometry.add_door_representation (lining, panel, handles) and a door type with this OperationType, so plans draw its swing. LEFT/RIGHT: the hinge is on your left/right as you walk through in the direction it opens (IFC). Doors only.",
+                  "enum": [
+                    "SINGLE_SWING_LEFT",
+                    "SINGLE_SWING_RIGHT"
+                  ]
+                },
+                "opens_to": {
+                  "description": "The side of the wall the door swings into, looking from the wall's start to its end (default left). Needs operation_type.",
+                  "enum": [
+                    "left",
+                    "right"
+                  ]
                 }
               }
             },

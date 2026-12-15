@@ -16,6 +16,7 @@
 | `blender_mcp/skills/` | The skills (`blender-mcp` is the main one) |
 | `blender_mcp/data/ifcopenshell-api.json` | Every `ifcopenshell.api` function and argument in the supported Blender |
 | `blender/` | Scripts that run inside Blender: `worker.py`, `verifier.py`, `elements.py`, `drawings.py`, `standby.py`, `probe.py`, `api_manifest.py` |
+| `blender/drawcheck.py` | The verifier's own drawing geometry (compass names, north arrow, door swing arcs), kept apart from `drawings.py` so the check doesn't repeat the generator's mistakes |
 | `sidecar/` | STEP reading and checking (runs in the server's Python) |
 | `schemas/job.schema.json` | The job format |
 | `jobs/examples/`, `jobs/samples/` | Jobs used as tests and examples |
@@ -27,9 +28,10 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (160 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (169 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
-including one that loads IfcOpenShell, as MCP clients do.
+including one that loads IfcOpenShell, as MCP clients do. `tests/test_drawings_ifc.py` draws real models and measures
+them with the verifier's code; it needs IfcOpenShell 0.9 (the version Bonsai ships) and is skipped on 0.8.
 
 End-to-end checks with Blender: run the example jobs, e.g.
 ```powershell

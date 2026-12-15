@@ -38,6 +38,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   - `opening`: `host` wall, `offset_mm` along it from its start, `sill_mm`, `width_mm`, `height_mm`, through the whole
     thickness; `fill: {"ifc_class": "IfcDoor"|"IfcWindow", "name"}` adds the door/window. Works on walls from other
     tools (it reads the host's own geometry). An opening outside the wall fails with the wall's actual extent.
+    For a door that shows its swing on plans, add `"operation_type": "SINGLE_SWING_LEFT"|"SINGLE_SWING_RIGHT"` to the
+    fill (hinge on the left or right looking the way the door opens) and `"opens_to": "left"|"right"` (which side of the wall's
+    start→end line it opens into, default `left`). That door gets a lining, threshold and panel and a door type (one
+    per operation type); without `operation_type` the door is a plain block as before. Other swing kinds (double,
+    sliding, folding) are not supported. `thickness_mm` can't be combined with `operation_type`.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (columns, beams and other profile members, materials, types, MEP, relationships). Before writing one, read the
   reference skill that covers it: `get_skill()` lists them, `get_skill("ifc-profiles")` serves one with a note on
@@ -101,7 +106,10 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   - `drawings: true` (or `{"views": ["plans", "elevations", "sections"], "scale": 50}`, default all at 1:100): one
     true-scale SVG per view (`drawing-plan-level-1.svg`, `drawing-south-elevation.svg`, ...), `drawings.png` (every
     view on one sheet) and `drawings.pdf` (one page per view, at scale). Plans come per storey with room names and
-    areas; elevations are named for the face they show, with +Y as north (the model's TrueNorth is not applied).
+    areas; elevations are named for the compass side they show (`drawing-north-east-elevation.svg` when the model
+    is turned). The model's TrueNorth is read: set it on a new model with `new_project.true_north_deg` (degrees
+    anticlockwise from +Y to north, e.g. 30). With TrueNorth, plans get a north arrow; without it, +Y is north and
+    there is no arrow. Plans show the swing of doors made with `operation_type`.
     Needs Edge or Chrome (`blender_environment` → `drawings_renderer`).
 - `remove` needs `validation.allow_removed` set to the same count.
 - **Never change IFC objects through plain Blender (bpy) mesh edits**: they don't reach the IFC file.
@@ -115,7 +123,10 @@ STEP solid or assembly, `expect_quantities` (SI: m, m², m³; e.g. a wall's `Net
 by hand first), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching is not a clash), `ids` (an `ids`
 dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `quantities_csv` / `step_export` /
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
-stated scale, elevations the model's size and on the named side, printed room areas equal to the spaces' footprints).
+stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
+angle, each swing door's arc at its own hinge, printed room areas equal to the spaces' footprints). Swing doors from
+the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
+hinge position along the wall).
 
 ## 5. Run, read, fix
 1. `check_job`, then `run_job` (first job of a session ~15 s; later ones ~3-10 s, because the server keeps

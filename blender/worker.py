@@ -51,6 +51,9 @@ def op_new_project(f_):
                                      api.unit.add_si_unit(ifc, unit_type="AREAUNIT"),
                                      api.unit.add_si_unit(ifc, unit_type="VOLUMEUNIT")])
     aliases["body"] = body_context(ifc)
+    if "true_north_deg" in f_:  # anticlockwise from +Y, as IfcOpenShell defines it
+        import ifcopenshell.api.georeference  # noqa: F401  (loads api.georeference)
+        api.georeference.edit_true_north(ifc, true_north=float(res.value(f_["true_north_deg"])))
     aliases["site"] = api.root.create_entity(ifc, ifc_class="IfcSite", name=f_.get("site", "Site"))
     aliases["building"] = api.root.create_entity(ifc, ifc_class="IfcBuilding", name=f_.get("building", "Building"))
     api.aggregate.assign_object(ifc, relating_object=aliases["project"], products=[aliases["site"]])
@@ -307,6 +310,11 @@ def element_op(build):
         el = build(ifc, res, aliases["body"], f_)
         if "as" in f_:
             aliases[f_["as"]] = el
+        fill = f_.get("fill") or {}
+        if fill.get("operation_type"):  # the verifier checks each of these swings in the model and on the plans
+            native.setdefault("door_swings", []).append({"guid": el.GlobalId, "name": el.Name,
+                                                         "operation_type": fill["operation_type"],
+                                                         "opens_to": fill.get("opens_to", "left")})
     return op
 
 

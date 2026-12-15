@@ -174,6 +174,14 @@ def _rules(job) -> list[str]:
             for p in skill_index.check_job_call(f["call"], f.get("args", {})):
                 problems.append(f"{where}: {p} (IfcOpenShell {skill_index.manifest()['ifcopenshell']}; "
                                 f"read get_skill: {', '.join(skill_index.for_call(f['call']))})")
+        if f["op"] == "opening" and isinstance(f.get("fill"), dict):
+            fill = f["fill"]
+            if "operation_type" in fill and fill.get("ifc_class") != "IfcDoor":
+                problems.append(f"{where}: fill.operation_type is for doors; this fill is {fill.get('ifc_class')}")
+            if "opens_to" in fill and "operation_type" not in fill:
+                problems.append(f"{where}: fill.opens_to needs fill.operation_type (the door's swing)")
+            if "thickness_mm" in fill and "operation_type" in fill:
+                problems.append(f"{where}: a swing door's lining is as deep as its wall; leave out fill.thickness_mm")
         if f["op"] == "new_project":
             defined |= {s["as"] for s in f.get("storeys", []) if "as" in s}
         if "as" in f:

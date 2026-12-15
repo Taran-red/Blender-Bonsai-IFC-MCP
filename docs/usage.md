@@ -51,7 +51,9 @@ files in [samples/](../samples)).
 
 ### Operations
 - `new_project` / `open_model`: start a new IFC file, or copy an existing one to edit.
-- `wall`, `slab`, `opening` (with a door or window): one-step building elements.
+- `wall`, `slab`, `opening` (with a door or window; a door can get a single swing that plans draw): one-step
+  building elements. `new_project.true_north_deg` sets the model's TrueNorth, which names elevations and turns the
+  north arrow on plans.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first

@@ -29,7 +29,8 @@ HOST_FAULT_LIMIT = 2
 EXT = {"ifc": ".ifc", "step": ".step", "ids": ".ids"}
 ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"}}
 ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blender/elements.py", "sidecar/step_to_ifc.py",
-          "sidecar/check_step.py", "blender/drawings.py", "blender_mcp/render.py", "blender/standby.py"]
+          "sidecar/check_step.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
+          "blender/standby.py"]
 
 
 class Rejected(ValueError):

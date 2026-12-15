@@ -1,4 +1,5 @@
-"""One-step building elements for the worker: wall, slab, opening (optionally filled by a door or window).
+"""One-step building elements for the worker: wall, slab, opening (optionally filled by a door or window, and a door
+optionally with a swing).
 
 Each replaces the 4-6 raw `api` features a job needed before. Job numbers are mm; positions are absolute in the
 model's XY with heights relative to the container storey. Works in mm or metre models and in IFC2X3 or IFC4.
@@ -9,6 +10,7 @@ import numpy as np
 import ifcopenshell
 import ifcopenshell.api as api
 import ifcopenshell.api.feature
+import ifcopenshell.api.type
 import ifcopenshell.geom
 import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
@@ -17,6 +19,7 @@ import ifcopenshell.util.unit as uu
 from common import matrix_mm
 
 OPENING_PAD_MM = 50  # an opening sticks out this far on both faces so it cuts cleanly
+SWINGS = ("SINGLE_SWING_LEFT", "SINGLE_SWING_RIGHT")  # the operation types ifcopenshell.draw draws a swing for
 
 
 def num(res, v):
@@ -124,12 +127,16 @@ def opening(ifc, res, body, f):
     fill = f.get("fill")
     if not fill:
         return op
-    ft = num(res, fill.get("thickness_mm", 60))
     el = api.root.create_entity(ifc, ifc_class=fill["ifc_class"], name=fill.get("name", f["name"]))
     container = ue.get_container(host)
     if container is None:
         raise ValueError(f"host of opening '{f['name']}' is not in a storey, so the {fill['ifc_class']} has nowhere to go")
     contain(ifc, container, el)
+    if fill.get("operation_type"):
+        swing_door(ifc, body, el, host_m, along, sill, width, height, lo_mm[1], hi_mm[1], fill)
+        api.feature.add_filling(ifc, opening=op, element=el)
+        return el
+    ft = num(res, fill.get("thickness_mm", 60))
     mid = (lo_mm[1] + hi_mm[1]) / 2
     api.geometry.edit_object_placement(ifc, product=el, is_si=True,
                                        matrix=host_m @ matrix_mm([along, mid - ft / 2, sill]))
@@ -138,3 +145,48 @@ def opening(ifc, res, body, f):
     el.OverallWidth, el.OverallHeight = model_units(ifc, width), model_units(ifc, height)
     api.feature.add_filling(ifc, opening=op, element=el)
     return el
+
+
+def door_type(ifc, operation_type):
+    """One door type per operation type, reused: ifcopenshell.draw reads the swing from the type, not the door."""
+    cls = "IfcDoorStyle" if ifc.schema == "IFC2X3" else "IfcDoorType"
+    name = f"Door {operation_type}"
+    for t in ifc.by_type(cls):
+        if t.Name == name and t.OperationType == operation_type:
+            return t
+    t = api.root.create_entity(ifc, ifc_class=cls, name=name)
+    t.OperationType = operation_type
+    if cls == "IfcDoorStyle":  # IFC2X3 requires these
+        t.ConstructionType, t.ParameterTakesPrecedence, t.Sizeable = "NOTDEFINED", False, False
+    else:
+        t.PredefinedType = "DOOR"
+    return t
+
+
+def swing_door(ifc, body, el, host_m, along, sill, width, height, y_lo, y_hi, fill):
+    """A door built by geometry.add_door_representation (lining as deep as the wall, panel flush with the face it opens
+    towards, no casings so the door is exactly the opening's width) and typed with its operation type.
+    opens_to: the side of the wall, looking from its start to its end, the door swings into. The door's local +Y
+    points that way, and SINGLE_SWING_LEFT/RIGHT put the hinge on the left/right looking along local +Y (IFC)."""
+    op_type = fill["operation_type"]
+    if op_type not in SWINGS:
+        raise ValueError(f"door '{el.Name}': operation_type {op_type!r} is not one of {', '.join(SWINGS)}")
+    if el.is_a() != "IfcDoor":
+        raise ValueError(f"'{el.Name}': operation_type is for doors, not {el.is_a()}")
+    depth = y_hi - y_lo
+    u = lambda v: model_units(ifc, v)  # noqa: E731  mm -> the model's unit, as add_door_representation expects
+    rep = api.geometry.add_door_representation(
+        ifc, context=body, overall_width=u(width), overall_height=u(height), operation_type=op_type,
+        lining_properties={"LiningDepth": u(depth), "CasingThickness": 0.0, "ThresholdDepth": u(depth),
+                           "LiningToPanelOffsetY": u(max(depth - 35.0, 0.0))},
+        panel_properties={"PanelDepth": u(min(35.0, depth))})
+    if fill.get("opens_to", "left") == "left":
+        local = matrix_mm([along, y_lo, sill])
+    else:  # turned half a turn: local +Y now points to the wall's right side
+        local = matrix_mm([along + width, y_hi, sill], 180.0)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=host_m @ local)
+    api.geometry.assign_representation(ifc, product=el, representation=rep)
+    el.OverallWidth, el.OverallHeight = model_units(ifc, width), model_units(ifc, height)
+    if hasattr(el, "OperationType"):  # IFC4+: the occurrence says it too
+        el.PredefinedType, el.OperationType = "DOOR", op_type
+    api.type.assign_type(ifc, related_objects=[el], relating_type=door_type(ifc, op_type))

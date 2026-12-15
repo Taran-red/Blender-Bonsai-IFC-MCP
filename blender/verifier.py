@@ -3,6 +3,7 @@
 Always checked: schema validity, every named element present, (ifc_edit) every base element kept unless removed by the
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, ids.
+From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
 """
 import json
 import sys
@@ -310,6 +311,78 @@ def c_step_export():
 DRAWN_IN_PLAN = ("IfcWall", "IfcColumn")  # cut by every floor plan when they span the storey
 FITTED = ("IfcWall", "IfcColumn", "IfcSlab", "IfcBeam", "IfcMember", "IfcPlate")  # prismatic: drawn box = model box
 DRAW_TOL = 0.2  # mm of paper
+SWING_TOL = 2 * DRAW_TOL  # mm of paper: the swing is placed through the fitted plan offset, so allow a little more
+
+
+def placement_mm(el):
+    """Element's world placement as a 4x4 matrix with its translation in mm."""
+    import ifcopenshell.util.placement as up
+    import ifcopenshell.util.unit as uu
+    m = np.array(up.get_local_placement(el.ObjectPlacement), dtype=float)
+    m[:3, 3] *= uu.calculate_unit_scale(ifc) * 1000.0
+    return m
+
+
+def swing_jobs():
+    """(opening feature, its fill) for every door the job gave an operation_type, in job order."""
+    return [(f, f["fill"]) for f in job["features"]
+            if f.get("op") == "opening" and (f.get("fill") or {}).get("operation_type")]
+
+
+def c_door_swings():
+    """Each door the job asked to swing, read from the model on its own: typed with that operation type, as wide as
+    its opening, opening towards the asked side of its wall, hinged on the jamb that the operation type and side
+    give (measured along the wall from its start)."""
+    want, got = swing_jobs(), native.get("door_swings", [])
+    problems, rows = [], []
+    if len(want) != len(got):
+        problems.append(f"the job has {len(want)} swing door(s), the worker recorded {len(got)}")
+    for (f, fill), rec in zip(want, got):
+        name = fill.get("name", f["name"])
+        try:
+            el = ifc.by_guid(rec["guid"])
+        except RuntimeError:
+            problems.append(f"door {name!r} is not in the model")
+            continue
+        row = {"door": name}
+        if el.Name != name or not el.is_a("IfcDoor"):
+            problems.append(f"{rec['guid']} is {el.is_a()}/{el.Name}, expected IfcDoor/{name}")
+        ty = ue.get_type(el)
+        row["type_operation"] = getattr(ty, "OperationType", None)
+        if row["type_operation"] != fill["operation_type"]:
+            problems.append(f"door {name!r}: its type's OperationType is {row['type_operation']}, the job asked for "
+                            f"{fill['operation_type']}")
+        local = shape_mm(el, world=False)[0]
+        lo, hi = local.min(0), local.max(0)
+        width = float(res.value(f["width_mm"]))
+        row["width_mm"] = round(float(hi[0] - lo[0]), 1)
+        if abs(row["width_mm"] - width) > 1:
+            problems.append(f"door {name!r} is {row['width_mm']:.0f} mm wide, its opening {width:.0f} mm")
+        voids = [r.RelatingOpeningElement for r in el.FillsVoids]
+        hosts = [r.RelatingBuildingElement for o in voids for r in o.VoidsElements]
+        if len(hosts) != 1:
+            problems.append(f"door {name!r} fills {len(hosts)} wall(s), expected 1")
+            rows.append(row)
+            continue
+        dm, hm = placement_mm(el), placement_mm(hosts[0])
+        wall_x = hm[:3, 0] / np.linalg.norm(hm[:3, 0])
+        wall_left = np.cross([0.0, 0.0, 1.0], wall_x)
+        open_dir = dm[:3, 1] / np.linalg.norm(dm[:3, 1])
+        side = "left" if open_dir @ wall_left > 0.99 else "right" if open_dir @ wall_left < -0.99 else "neither"
+        row["opens_to"] = side
+        if side != fill.get("opens_to", "left"):
+            problems.append(f"door {name!r} opens to the wall's {side} side, the job asked for {fill.get('opens_to', 'left')}")
+        left = fill["operation_type"] == "SINGLE_SWING_LEFT"
+        hinge_local = np.array([lo[0] if left else hi[0], 0.0, 0.0, 1.0])
+        hinge_along = float((dm @ hinge_local)[:3] @ wall_x - hm[:3, 3] @ wall_x)
+        along = float(res.value(f["offset_mm"]))
+        far = (not left) != (fill.get("opens_to", "left") == "right")  # hinge on the jamb farther from the wall's start
+        expect = along + width if far else along
+        row["hinge_along_wall_mm"] = round(hinge_along, 1)
+        if abs(hinge_along - expect) > 1:
+            problems.append(f"door {name!r}: hinge {hinge_along:.0f} mm along its wall, expected {expect:.0f} mm")
+        rows.append(row)
+    return not problems and bool(want), {"doors": rows, "problems": problems[:12]}
 
 
 def c_drawings():
@@ -318,6 +391,7 @@ def c_drawings():
     import re
     from xml.dom import minidom
     import drawings as dr
+    import drawcheck as dc
     import ifcopenshell.util.placement as up
     import ifcopenshell.util.unit as uu
     spec = job["outputs"]["drawings"]
@@ -342,6 +416,10 @@ def c_drawings():
         return m[:3, 0], m[:3, 1]
 
     drawn = [p for p in ifc.by_type("IfcProduct") if p.Representation and p.is_a() not in NOT_LOADED]
+    north = dc.model_north(ifc)  # read here from the model, not from what the drawings recorded
+    swings = {}  # door GlobalId -> operation type, for the doors the job asked to swing
+    for (f, fill), rec in zip(swing_jobs(), native.get("door_swings", [])):
+        swings[rec["guid"]] = fill["operation_type"]
     # expected views
     if "plans" in wanted:
         storeys = [st for st in ifc.by_type("IfcBuildingStorey")
@@ -349,20 +427,31 @@ def c_drawings():
         have = {x["storey"] for x in views if x["kind"] == "plan"}
         problems += [f"no plan for storey {st.Name!r}" for st in storeys if st.GlobalId not in have]
     if "elevations" in wanted:
-        names = {x["name"] for x in views if x["kind"] == "elevation"}
-        problems += [f"no {n} elevation" for n in dr.FACADE_SIDE if f"{n} elevation" not in names]
+        names = [x["name"] for x in views if x["kind"] == "elevation"]
+        expected = [dc.compass_name(d, north)[0] + " elevation" for d in ((0, 1), (1, 0), (0, -1), (-1, 0))]
+        problems += [f"no {n}" for n in expected if n not in names]
+        if len(names) != len(set(names)):
+            problems.append(f"elevations share a name: {sorted(names)}")
     if "sections" in wanted and not any(x["kind"] == "section" for x in views):
         problems.append("no section")
 
     for view in views:
         doc = minidom.parse(str(folder / view["file"]))
-        group = next((g for g in doc.documentElement.childNodes
-                      if g.nodeType == 1 and g.tagName == "g" and dr.view_info(g) and dr.view_info(g)[1] == view["name"]), None)
-        if group is None:
-            problems.append(f"{view['file']} has no view named {view['name']!r}")
+        tops = [g for g in doc.documentElement.childNodes if g.nodeType == 1 and g.tagName == "g"
+                and g.getAttribute("class") in ("IfcBuildingStorey", "section")]
+        if len(tops) != 1:
+            problems.append(f"{view['file']} holds {len(tops)} views, expected 1")
             continue
+        group = tops[0]
+        titles = [t.firstChild.data for t in doc.getElementsByTagName("text")
+                  if t.getAttribute("class") == "t1" and t.firstChild]
+        if titles != [view["name"]]:
+            problems.append(f"{view['file']}: titled {titles}, recorded as {view['name']!r}")
+        if view["kind"] == "plan" and group.getAttribute("ifc:guid") != view["storey"]:
+            problems.append(f"{view['file']}: drawn for storey {group.getAttribute('ifc:guid')}, recorded {view['storey']}")
         u, w = axes(group)
         row = {"view": view["name"], "file": view["file"]}
+        a = b = None
         if view["kind"] in ("plan", "section"):
             fits = []
             for g in group.getElementsByTagName("g"):
@@ -402,7 +491,32 @@ def c_drawings():
                 if span_err > DRAW_TOL:
                     problems.append(f"{view['name']}: drawn extent differs from the model by {span_err * scale:.0f} mm")
             if view["kind"] == "plan":
+                arrow_problems, arrows = dc.north_arrows(doc.documentElement, u, w, north)
+                problems += [f"{view['name']}: {p_}" for p_ in arrow_problems]
+                if arrows:
+                    row["north_arrow"] = arrows
                 st = ifc.by_guid(view["storey"])
+                doors = [d for d in ue.get_decomposition(st) if d.GlobalId in swings]
+                if doors and a is not None:
+                    point, direction = dc.to_paper(u, w, scale, a, b)
+                    found = []
+                    for d in doors:
+                        groups = [g for g in group.getElementsByTagName("g") if g.getAttribute("ifc:guid") == d.GlobalId]
+                        pts = [q for g in groups for p_ in g.getElementsByTagName("path")
+                               for q in dc.path_vertices(p_.getAttribute("d"))]
+                        local = shape_mm(d, world=False)[0]
+                        hinge, close_dir, open_dir, radius = dc.door_swing(local.min(0), local.max(0), placement_mm(d),
+                                                                            swings[d.GlobalId])
+                        ok, info_ = dc.swing_match(pts, point(hinge), direction(close_dir), direction(open_dir),
+                                                   radius / scale, SWING_TOL)
+                        found.append({"door": d.Name, "ok": ok, **info_})
+                        if not ok:
+                            problems.append(f"{view['name']}: door {d.Name!r} has no {swings[d.GlobalId]} swing at its "
+                                            f"hinge ({info_['points_on_swing']} points on it, tip "
+                                            f"{'found' if info_['tip_found'] else 'missing'})")
+                    row["door_swings"] = found
+                elif doors:
+                    problems.append(f"{view['name']}: door swings not checked: no plan position to measure from")
                 z = up.get_local_placement(st.ObjectPlacement)[2][3] * unit_mm
                 tagged = {g.getAttribute("ifc:guid") for g in group.getElementsByTagName("g")}
                 missing = []
@@ -433,10 +547,13 @@ def c_drawings():
                     row["space_areas"] = areas
         else:  # elevation: no per-element groups; the whole drawing must be the model's size seen from that side
             back = np.array(json.loads(group.getAttribute("ifc:plane")))[:3, 2]  # view axis, pointing back at the camera
-            side = np.array(dr.FACADE_SIDE[view["name"].split()[0]])
-            row["camera_side_ok"] = bool(back @ side > 0.99)
+            # named from where its camera stands, measured against the model's own TrueNorth (+Y without one)
+            face, facing = dc.compass_name(back[:2], north)
+            row["camera_side_ok"] = bool(abs(back[2]) < 0.01 and view["name"] == f"{face} elevation")
+            row["facing_deg"] = round(facing, 2)
             if not row["camera_side_ok"]:
-                problems.append(f"{view['name']}: its camera is not on the {view['name'].split()[0].lower()} side (axis {back.round(2).tolist()})")
+                problems.append(f"{view['name']}: its camera stands on the {face.lower()} side (axis "
+                                f"{back.round(2).tolist()}, bearing {facing:.0f} degrees)")
             pts = []
             for p in group.getElementsByTagName("path"):
                 pts += dr.path_points(p.getAttribute("d")) or []
@@ -530,6 +647,8 @@ try:
         check("quantities_csv", c_quantities_csv)
     if job["outputs"].get("step"):
         check("step_export", c_step_export)
+    if swing_jobs() or native.get("door_swings"):
+        check("door_swings", c_door_swings)
     if job["outputs"].get("drawings"):
         check("drawings", c_drawings)
     progress("verify", "bonsai_and_preview")

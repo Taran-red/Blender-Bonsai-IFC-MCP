@@ -91,7 +91,8 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 **Reliable (one-step operations, verified many times):** new IFC projects with storeys; straight walls with
 alignment; slabs from any outline; openings with doors and windows (also in other tools' walls); STEP parts and
 assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters and rotations; property sets;
-quantities; clash checks; drawings; STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
+quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans);
+STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
 **Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one call
 per step: columns, beams and members from profiles, materials and material sets, element types, MEP systems,
@@ -106,7 +107,8 @@ far: a typed steel column.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
-- Drawing dimensions, door swings and title-block templates. The model's TrueNorth is ignored (+Y is north).
+- Drawing dimensions and title-block templates. Door swings are drawn only for single-swing doors (left or right),
+  not for double, sliding or folding doors.
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
 - Faceted (triangulated) parts make large STEP exports (a filleted tank: about 30 MB).
@@ -248,8 +250,8 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 | Part | What you can use |
 |---|---|
 | Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
-| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF) |
-| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `allow_removed`; schema validity and "Bonsai loads every element" always run |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; elevations named by TrueNorth, a north arrow and door swings on plans) |
+| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors the job makes are checked in the model and on the plans |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:
 [blender_mcp/skills/blender-mcp/SKILL.md](blender_mcp/skills/blender-mcp/SKILL.md). The schema is
@@ -315,7 +317,7 @@ Planned, roughly in this order:
 1. **Better previews and layout checks:** a multi-view preview sheet the agent sees by default, a placement check
    (nothing floating, sunk or outside the building), more loop kinds (around a centre, along a path), and clearer
    reasons when `check_job` refuses a field.
-2. **Design visuals:** site location and TrueNorth, sun angles and shadow studies, door swings in drawings,
+2. **Design visuals:** site location, sun angles and shadow studies, more door kinds in drawings (double, sliding),
    presentation renders from named views, and comparing a render with a concept sketch.
 3. **More building elements as one-step operations:** stairs (with riser, going and headroom checks), pitched roofs
    and curved walls.

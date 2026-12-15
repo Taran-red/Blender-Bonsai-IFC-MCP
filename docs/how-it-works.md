@@ -32,8 +32,10 @@ result; a failed job runs again only if the engine code changed since.
 The worker never grades itself. The verifier is a separate Blender process that opens only the published files and
 measures them: element counts and properties, bounding boxes, exact face types and volumes against the STEP source,
 clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (read back by OpenCASCADE), the drawings
-(SVGs parsed and compared with the model's geometry at the stated scale), schema validity, and whether Bonsai can load
-every element. It also renders previews and fails if they are blank.
+(SVGs parsed and compared with the model's geometry at the stated scale; elevation names and the north arrow worked
+out again from the model's TrueNorth, and each swing door's arc looked for at its own hinge, by `blender/drawcheck.py`,
+which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
+hinge), schema validity, and whether Bonsai can load every element. It also renders previews and fails if they are blank.
 
 ## Warm Blender
 Starting Blender and enabling Bonsai takes 6–12 s; the actual work in a job is usually 1–3 s. The server therefore
