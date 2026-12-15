@@ -43,6 +43,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     start→end line it opens into, default `left`). That door gets a lining, threshold and panel and a door type (one
     per operation type); without `operation_type` the door is a plain block as before. Other swing kinds (double,
     sliding, folding) are not supported. `thickness_mm` can't be combined with `operation_type`.
+    Openings in the same wall must not overlap: add `{"a": "IfcDoor", "b": "IfcWindow", "max": 0}` to `clash` when a
+    wall gets both (a back door placed over a window passed every other check).
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (columns, beams and other profile members, materials, types, MEP, relationships). Before writing one, read the
   reference skill that covers it: `get_skill()` lists them, `get_skill("ifc-profiles")` serves one with a note on
@@ -124,7 +126,7 @@ by hand first), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching i
 dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `quantities_csv` / `step_export` /
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
-angle, each swing door's arc at its own hinge, printed room areas equal to the spaces' footprints). Swing doors from
+angle, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
 the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
 hinge position along the wall).
 

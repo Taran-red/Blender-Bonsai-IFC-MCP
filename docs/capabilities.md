@@ -12,6 +12,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-house-r1`, `-r2` | 4 walls, 2 slabs, a door and 2 windows from 4 parameters. `-r2` adds quantities: south wall 24.0 m² gross, 21.9 m² net after the door, as worked out by hand |
 | `demo-house-r3` | The house exported to STEP and read back by a separate CAD kernel: exact faces, 0.0 % volume error |
 | `demo-house-r4` | 7 drawings at 1:50 (plans, elevations, sections); every cut wall 0 mm from where the model puts it; elevations 8000 × 3400 and 6000 × 3400 mm exactly |
+| `demo-house-r5` | TrueNorth 30°: elevations named North-east, South-east, South-west and North-west, north arrow within 0.001° on the plan; a front door and a back door with their swings drawn at the right hinge, opening inwards, and visible on the rendered sheet |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
 | `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
@@ -51,6 +52,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | One STEP product per triangle (13,724 products, 68 MB) | Reading the STEP file back |
 | A deliberately tampered drawing set (wrong scale, a deleted wall, a wrong room area, a mislabelled façade) | All four found by the drawings check |
 | IFC2X3 records that IfcOpenShell leaves empty (owner history, assembly type) | Schema validation |
+| Door swings present in the drawing file but invisible (the drawing engine's style gives door lines no colour) | The drawings check now looks for the swing in the rendered pixels; it read 0 % before the fix, 100 % after |
+| A back door placed over a window in the same wall | A door/window `clash` check (290 mm overlap) |
 
 ## Timing (Windows 11 desktop)
 

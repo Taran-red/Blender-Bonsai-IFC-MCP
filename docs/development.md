@@ -28,10 +28,12 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (169 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (173 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
 including one that loads IfcOpenShell, as MCP clients do. `tests/test_drawings_ifc.py` draws real models and measures
-them with the verifier's code; it needs IfcOpenShell 0.9 (the version Bonsai ships) and is skipped on 0.8.
+them with the verifier's code; it needs IfcOpenShell 0.9 (the version Bonsai ships) and is skipped on 0.8. Run it in Blender's own Python with
+pytest on its path (`pip install --target <folder> pytest`), e.g. `blender -b --factory-startup --python-exit-code 1
+--python <script that adds that folder to sys.path and calls pytest.main(["tests/test_drawings_ifc.py"])>`.
 
 End-to-end checks with Blender: run the example jobs, e.g.
 ```powershell
