@@ -36,7 +36,7 @@ def compass_name(direction_xy, north_xy=None):
     nx, ny = (0.0, 1.0) if north_xy is None else north_xy
     east = (ny, -nx)  # north turned a quarter clockwise
     dx, dy = direction_xy
-    b = math.degrees(math.atan2(dx * east[0] + dy * east[1], dx * nx + dy * ny)) % 360.0
+    b = round(math.degrees(math.atan2(dx * east[0] + dy * east[1], dx * nx + dy * ny)), 6) % 360.0  # 22.5 is a tie
     return COMPASS[int(math.floor(b / 45.0 + 0.5)) % 8], b
 
 
@@ -180,6 +180,30 @@ def door_swing(local_min, local_max, matrix_mm, operation_type):
     close_dir = m[:3, :3] @ np.array([1.0 if left else -1.0, 0.0, 0.0])
     open_dir = m[:3, :3] @ np.array([0.0, 1.0, 0.0])
     return hinge, close_dir / np.linalg.norm(close_dir), open_dir / np.linalg.norm(open_dir), float(x1 - x0)
+
+
+def swing_ink(gray, to_px, hinge, close_dir, open_dir, radius):
+    """Share of the expected swing that is visible in the rendered sheet, or None when it is too small to measure.
+    The path being in the SVG doesn't make it visible (a stylesheet can leave it without a line), so this looks at
+    pixels: at 11 places 20-70 degrees open, the sheet must be darker on the arc than just inside and outside it.
+    gray: rows from the top, 0 black to 1 white; to_px: paper mm -> (x, y) pixels."""
+    h, c, o = np.asarray(hinge, float), np.asarray(close_dir, float), np.asarray(open_dir, float)
+    px_per_mm = float(np.hypot(*(np.asarray(to_px(h + c)) - np.asarray(to_px(h)))))
+    if radius * px_per_mm < 15:
+        return None
+    off = 5 / px_per_mm  # five pixels inside and outside the arc
+
+    def darkest(p, reach):
+        x, y = (int(math.floor(q)) for q in to_px(p))
+        part = gray[max(y - reach, 0):y + reach + 1, max(x - reach, 0):x + reach + 1]
+        return float(part.min()) if part.size else 1.0
+    hits = 0
+    angles = range(20, 71, 5)
+    for a in angles:
+        ray = math.cos(math.radians(a)) * c + math.sin(math.radians(a)) * o
+        beside = min(darkest(h + (radius - off) * ray, 1), darkest(h + (radius + off) * ray, 1))
+        hits += darkest(h + radius * ray, 1) < beside - 0.15
+    return hits / len(angles)
 
 
 def swing_match(points, hinge, close_dir, open_dir, radius, tol):

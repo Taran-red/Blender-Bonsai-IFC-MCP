@@ -416,6 +416,16 @@ def c_drawings():
         return m[:3, 0], m[:3, 1]
 
     drawn = [p for p in ifc.by_type("IfcProduct") if p.Representation and p.is_a() not in NOT_LOADED]
+    sheet, layout = folder / "drawings.png", folder / "sheet_layout.json"
+    gray, boxes = None, {}
+    if sheet.is_file():
+        import bpy
+        img = bpy.data.images.load(str(sheet))
+        iw, ih = img.size
+        gray = np.array(img.pixels[:]).reshape(ih, iw, -1)[::-1, :, :3].mean(2)  # rows from the top
+        if layout.is_file():
+            at = json.loads(layout.read_text(encoding="utf-8"))
+            boxes = {f_: np.array(bx) * iw / at["sheet_px"][0] for f_, bx in at["views"].items()}
     north = dc.model_north(ifc)  # read here from the model, not from what the drawings recorded
     swings = {}  # door GlobalId -> operation type, for the doors the job asked to swing
     for (f, fill), rec in zip(swing_jobs(), native.get("door_swings", [])):
@@ -509,7 +519,17 @@ def c_drawings():
                                                                             swings[d.GlobalId])
                         ok, info_ = dc.swing_match(pts, point(hinge), direction(close_dir), direction(open_dir),
                                                    radius / scale, SWING_TOL)
-                        found.append({"door": d.Name, "ok": ok, **info_})
+                        ink = None
+                        if gray is not None and view["file"] in boxes:
+                            vx, vy, vw, _ = (float(t) for t in doc.documentElement.getAttribute("viewBox").split())
+                            left, top, wide, _ = boxes[view["file"]]
+                            k = wide / vw
+                            ink = dc.swing_ink(gray, lambda p_: (left + (p_[0] - vx) * k, top + (p_[1] - vy) * k),
+                                               point(hinge), direction(close_dir), direction(open_dir), radius / scale)
+                            if ink is not None and ink < 0.7:
+                                problems.append(f"{view['name']}: door {d.Name!r}: its swing is in the drawing file but "
+                                                f"not visible on the rendered sheet ({ink:.0%} of it shows)")
+                        found.append({"door": d.Name, "ok": ok, "visible": None if ink is None else round(ink, 2), **info_})
                         if not ok:
                             problems.append(f"{view['name']}: door {d.Name!r} has no {swings[d.GlobalId]} swing at its "
                                             f"hinge ({info_['points_on_swing']} points on it, tip "
@@ -570,14 +590,11 @@ def c_drawings():
     render_err = folder / "render_error.json"
     if render_err.is_file():
         problems.append("rendering: " + json.loads(render_err.read_text(encoding="utf-8"))["error"])
-    sheet, pdf = folder / "drawings.png", folder / "drawings.pdf"
+    pdf = folder / "drawings.pdf"
     rendered = {}
-    if sheet.is_file():
-        import bpy
-        img = bpy.data.images.load(str(sheet))
-        px = np.array(img.pixels[:]).reshape(-1, 4)[:, :3]
-        ink = float((px.mean(1) < 0.6).mean())
-        rendered["sheet_px"] = list(img.size)
+    if gray is not None:
+        ink = float((gray < 0.6).mean())
+        rendered["sheet_px"] = [gray.shape[1], gray.shape[0]]
         rendered["sheet_ink"] = round(ink, 4)
         if ink < 0.002:
             problems.append("drawings.png is blank")

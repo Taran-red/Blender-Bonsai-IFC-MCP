@@ -5,7 +5,8 @@ Elevations are named for the face they show (see FACADE: 0.9 swaps North and Sou
 has a TrueNorth: then each face is named by its compass bearing (8 points) and every plan gets a north arrow.
 ifcopenshell.draw writes every view into one SVG at the same page position, so the views are split here. Its cell
 shading pass is off (`cells=False`): in this build it fails on raw SWIG ray hits. The SVG's own stylesheet gives text a
-unitless font size, which browsers ignore (16 px labels); BLENDER_MCP_CSS fixes that. Space areas come out double-escaped
+unitless font size, which browsers ignore (16 px labels), and door paths neither fill nor line, so doors and their swings
+are invisible on plans; BLENDER_MCP_CSS fixes both. Space areas come out double-escaped
 (`&amp;#178;`), fixed before parsing.
 """
 import json
@@ -20,6 +21,7 @@ TITLE_H = 16.0  # mm of paper under a view for its title and scale bar
 BLENDER_MCP_CSS = """
 text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; }
 .IfcSpace text { text-anchor: middle; }
+.IfcDoor path { stroke: #000; stroke-width: 0.25; fill: none; }
 .blender-mcp-title text { text-anchor: start; }
 .blender-mcp-title .t1 { font-size: 4px; font-weight: bold; }
 .blender-mcp-title .t2 { font-size: 2.5px; fill: #333; }
@@ -139,7 +141,7 @@ def true_north(ifc):
 
 def bearing(dx, dy, north_deg):
     """Compass bearing (degrees clockwise from true north, 0-360) of the model direction (dx, dy)."""
-    return (north_deg - math.degrees(math.atan2(-dx, dy))) % 360.0
+    return round(north_deg - math.degrees(math.atan2(-dx, dy)), 6) % 360.0  # rounded: 22.5 is a tie between names
 
 
 def compass(bearing_deg):

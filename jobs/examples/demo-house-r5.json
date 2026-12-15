@@ -240,7 +240,7 @@
    "op": "opening",
    "name": "D2",
    "host": "$north",
-   "offset_mm": 1500,
+   "offset_mm": 5000,
    "width_mm": 900,
    "height_mm": 2100,
    "fill": {
@@ -387,6 +387,11 @@
    {
     "a": "IfcWall",
     "b": "IfcWall",
+    "max": 0
+   },
+   {
+    "a": "IfcDoor",
+    "b": "IfcWindow",
     "max": 0
    },
    {

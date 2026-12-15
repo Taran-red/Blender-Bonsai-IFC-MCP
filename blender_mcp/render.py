@@ -103,4 +103,7 @@ def render(folder: Path, timeout: float = 90) -> dict:
     finally:
         sheet.unlink(missing_ok=True)
         book.unlink(missing_ok=True)
+    # where each view sits on the sheet, so the verifier can look at the rendered pixels of one view
+    (folder / "sheet_layout.json").write_text(json.dumps({"sheet_px": [sheet_w, sheet_h], "views": dict(zip(files, boxes))}),
+                                              encoding="utf-8")
     return {"views": len(files), "sheet_px": [sheet_w, sheet_h]}
