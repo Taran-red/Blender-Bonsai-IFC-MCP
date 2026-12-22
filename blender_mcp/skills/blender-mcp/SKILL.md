@@ -33,6 +33,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     of the start→end line the body lies on, looking along it (`center` default, `left`, `right`). Walking an outline
     counter-clockwise with `align: left` puts every wall inside it. Butt walls (full-length south/north, east/west
     between them), don't overlap corners: overlaps are clashes.
+    `through_mm` bends it: its line becomes the arc from start through that point to end. Openings work on it too:
+    `offset_mm` then runs along the arc, and the hole is straight, square to the wall at its middle.
   - `slab`: `outline_mm` (XY points, any winding), `depth_mm`, `top_mm` (top face above the storey, default 0),
     `predefined_type` (FLOOR, ROOF, ...).
   - `opening`: `host` wall, `offset_mm` along it from its start, `sill_mm`, `width_mm`, `height_mm`, through the whole
@@ -47,19 +49,29 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     already has some (edits), add `{"a": "IfcDoor", "b": "IfcWindow", "max": 0}` to `clash`.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
-  - `stair`: one straight flight. `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,
+  - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,
     90 = +Y), `align` the side of that line it lies on, looking up; `width_mm`, `height_mm` (floor to floor). Optional:
     `risers` (default: the fewest at most 180 mm high), `going_mm` (280), `waist_mm` (150), `base_mm`,
     `min_headroom_mm` (2000). N risers make N-1 treads (the upper floor is the last step), so it is (N-1) x going long
     (3 m up: 17 risers, 16 x 280 = 4,480 mm). Work that out before placing it. Cut the floor above with
     `slab_opening`: the job fails when headroom is short, and says over which stretch of the stair.
+    `landings` (lowest first) `[{"after": 8, "turn": "left"}]`: riser 8 arrives on a landing, then the stair goes on
+    `none` (straight), `left`, `right` (quarter turn), or `half_left`, `half_right` (back beside itself, `gap_mm` between
+    the flights). Each landing takes the place of one tread and is as deep as the stair is wide (`length_mm` changes
+    that, not for quarter turns). Work out where the last flight ends before drawing the stairwell.
   - `roof`: `shape` gable, hip or shed over a rectangle. `corner_mm` and `size_mm` are the walls' **outer faces**,
     `base_mm` the top of the walls above the storey, plus `pitch_deg` and `thickness_mm`. Optional: `overhang_mm`,
     `rotation_z_deg` (about the corner), `ridge` (gable: x or y), `low_side` (shed: -x, +x, -y, +y), and
     `gable_wall_mm` to build the walls between the level wall tops and the roof (without it a gable or shed roof leaves
     those gaps open). Quantities of roof slabs are measured along the slope.
-    Example of all three: `jobs/examples/demo-cottage-r1.json`.
-  Not covered: curved walls, landings, turning stairs, railings, L-shaped roofs, dormers. Say so rather than faking them.
+    `wings` (gable and hip) covers L, T, U and cross plans: `[{"side": "+y", "offset_mm": 0, "width_mm": 4500,
+    "length_mm": 4500}]` is a lower roof at right angles, standing out `length_mm` from the main part's outer face, with the
+    same pitch, thickness and overhang. A wing is at most as wide as the main part's span, and on a gable roof stands on
+    an eaves side. Make the larger rectangle the main part.
+    Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
+    (L-shaped roof, turning stair, curved wall).
+  Not covered: spiral and winding stairs, railings, dormers, roof windows, wings with another pitch or eaves height,
+  curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (columns, beams and other profile members, materials, types, MEP, relationships). Before writing one, read the
   reference skill that covers it: `get_skill()` lists them, `get_skill("ifc-profiles")` serves one with a note on
@@ -128,6 +140,12 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     is turned). The model's TrueNorth is read: set it on a new model with `new_project.true_north_deg` (degrees
     anticlockwise from +Y to north, e.g. 30). With TrueNorth, plans get a north arrow; without it, +Y is north and
     there is no arrow. Plans show the swing of doors made with `operation_type`.
+    Every sheet is dimensioned (`"dimensions": false` turns it off): plans get the openings and set-backs on each
+    side, the walls, and overall sizes; elevations and sections get storey levels, heights and the overall width.
+    Openings in curved or slanting walls, and anything inside the building, get no dimensions.
+    Every sheet has a title block with the project's name, scale, sheet number and date. Fill the rest with
+    `"title_block": {"project", "client", "date", "revision", "status", "drawn_by", "checked_by"}`. Use only what the
+    user told you: never make up a client, a revision or who checked it. Ask, or leave the field out.
     Needs Edge or Chrome (`blender_environment` → `drawings_renderer`).
 - `remove` needs `validation.allow_removed` set to the same count.
 - **Never change IFC objects through plain Blender (bpy) mesh edits**: they don't reach the IFC file.
@@ -136,7 +154,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
 every product with geometry, previews render and aren't blank. Stairs, roofs and slab openings the job makes are measured
-in the finished model (`stairs`, `roofs`, `slab_openings`). The `layout` check looks at what the job made or moved and
+in the finished model (`stairs`, `roofs`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`
 to allow some); do that for whole buildings. The stair limits are rules of thumb, not a building code: say so. Add what proves *this* job did what was asked:
@@ -146,7 +164,8 @@ by hand first), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching i
 dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `quantities_csv` / `step_export` /
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
-angle, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
+angle, every dimension equal to its line and ending at a real edge, no outside door or window left undimensioned, storey
+levels, title block fields, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
 the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
 hinge position along the wall).
 

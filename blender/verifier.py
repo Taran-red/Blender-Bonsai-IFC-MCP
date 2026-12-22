@@ -4,7 +4,7 @@ Always checked: schema validity, every named element present, (ifc_edit) every b
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
-stairs, roofs and slab_openings (every one the job made, measured with elementcheck.py).
+stairs, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
 """
@@ -338,6 +338,17 @@ def swing_jobs():
             if f.get("op") == "opening" and (f.get("fill") or {}).get("operation_type")]
 
 
+def curve_in(wall):
+    """Where a curved wall's centre is along its own Y axis (mm; its line starts at its origin along +X), None for a
+    straight one."""
+    import ifcopenshell.util.unit as uu
+    unit_mm = uu.calculate_unit_scale(ifc) * 1000
+    centres = {tuple(round(float(c) * unit_mm, 2) for c in e.Position.Location.Coordinates[:2])
+               for r in (wall.Representation.Representations if wall.Representation else ()) if r.RepresentationIdentifier == "Body"
+               for e in ifc.traverse(r) if e.is_a("IfcCircle")}
+    return centres.pop()[1] if len(centres) == 1 and abs(next(iter(centres))[0]) < 0.1 else None
+
+
 def c_door_swings():
     """Each door the job asked to swing, read from the model on its own: typed with that operation type, as wide as
     its opening, opening towards the asked side of its wall, hinged on the jamb that the operation type and side
@@ -374,7 +385,15 @@ def c_door_swings():
             rows.append(row)
             continue
         dm, hm = placement_mm(el), placement_mm(hosts[0])
-        wall_x = hm[:3, 0] / np.linalg.norm(hm[:3, 0])
+        along = float(res.value(f["offset_mm"]))
+        wall_x, wall_at = hm[:3, 0] / np.linalg.norm(hm[:3, 0]), hm[:3, 3]
+        bend = curve_in(hosts[0])
+        if bend is not None:  # a curved wall: along it at the middle of the door
+            way, radius = np.sign(bend), abs(bend)
+            turn = way * (along + width / 2) / radius
+            wall_at = (hm @ [radius * np.sin(abs(turn)), way * radius * (1 - np.cos(turn)), 0, 1])[:3]
+            wall_x = hm[:3, :3] @ [np.cos(turn), np.sin(turn), 0]
+            wall_at = wall_at - wall_x * (along + width / 2)
         wall_left = np.cross([0.0, 0.0, 1.0], wall_x)
         open_dir = dm[:3, 1] / np.linalg.norm(dm[:3, 1])
         side = "left" if open_dir @ wall_left > 0.99 else "right" if open_dir @ wall_left < -0.99 else "neither"
@@ -383,8 +402,7 @@ def c_door_swings():
             problems.append(f"door {name!r} opens to the wall's {side} side, the job asked for {fill.get('opens_to', 'left')}")
         left = fill["operation_type"] == "SINGLE_SWING_LEFT"
         hinge_local = np.array([lo[0] if left else hi[0], 0.0, 0.0, 1.0])
-        hinge_along = float((dm @ hinge_local)[:3] @ wall_x - hm[:3, 3] @ wall_x)
-        along = float(res.value(f["offset_mm"]))
+        hinge_along = float((dm @ hinge_local)[:3] @ wall_x - wall_at @ wall_x)
         far = (not left) != (fill.get("opens_to", "left") == "right")  # hinge on the jamb farther from the wall's start
         expect = along + width if far else along
         row["hinge_along_wall_mm"] = round(hinge_along, 1)
@@ -392,6 +410,112 @@ def c_door_swings():
             problems.append(f"door {name!r}: hinge {hinge_along:.0f} mm along its wall, expected {expect:.0f} mm")
         rows.append(row)
     return not problems and bool(want), {"doors": rows, "problems": problems[:12]}
+
+
+def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px, scale):
+    """A sheet's dimension lines and level marks, each number read back: true to its line, both ends at a real edge of what
+    the view shows, the overall sizes there, every door and window in an outside wall there, storeys at their heights, nothing
+    written over anything else, and visible on the rendered sheet. pieces: {wall or column: its cut's ends, mm along u and w};
+    extents: (lowest, highest) shown; place: (u, w) mm -> paper."""
+    import drawcheck as dc
+    found, problems = dc.dims(root), []
+    walls = {g: e for g, e in pieces.items() if ifc.by_guid(g).is_a("IfcWall")}
+    solidly = walls or pieces
+    corners = np.array([place(p) for e in solidly.values() for p in e]) if solidly else np.zeros((0, 2))
+    ways, edges = [], {}
+    for d in found:
+        run = (d["b"] - d["a"]) / max(np.linalg.norm(d["b"] - d["a"]), 1e-9)
+        if not any(abs(run @ np.array(o)) > 0.99999 for o in ways):
+            ways.append(tuple(run))
+    levels = [(st.Name or "Storey", float(placement_mm(st)[2, 3])) for st in ifc.by_type("IfcBuildingStorey")]
+    if kind == "plan":
+        for way in ways:
+            edges[way] = list(corners @ np.array(way))
+            if not walls:  # a grid of columns is dimensioned to its middles
+                edges[way] += [float((np.array([place(p) for p in e]) @ np.array(way)).min() + (np.array([place(p) for p in e]) @ np.array(way)).max()) / 2
+                               for e in pieces.values()]
+            longest = max((d["mm"] or 0 for d in found if abs((d["b"] - d["a"]) @ np.array(way)) > 0.99 * np.linalg.norm(d["b"] - d["a"])), default=0)
+            whole = float(np.ptp(corners @ np.array(way))) * scale
+            if abs(longest - whole) > 1.5:
+                problems.append(f"no overall dimension of {whole:.0f} (the longest is {longest:.0f})")
+        if len(ways) != 2 and len(corners):
+            problems.append(f"dimensioned in {len(ways)} directions, expected 2")
+        missing = []
+        for el, (lo, hi, way) in outside_openings(ifc.by_guid(storey), walls, ways, place, solid):
+            ends = sorted((lo, hi))
+            if not any(np.abs(np.array(sorted((float(d["a"] @ way), float(d["b"] @ way)))) - ends).max() * scale <= 1.5 for d in found
+                       if abs((d["b"] - d["a"]) @ way) > 0.99 * np.linalg.norm(d["b"] - d["a"])):
+                missing.append(el.Name or el.GlobalId)
+        if missing:
+            problems.append(f"no dimension for {', '.join(missing[:6])}")
+    else:
+        up = lambda z: float(place((0, z))[1])  # noqa: E731
+        tops = {round(float(solid(w)[0][:, 2].max()), 1) for w in ifc.by_type("IfcWall") if solid(w)[0] is not None}
+        flat = [float(place((x, 0))[0]) for x in extents[2]] if extents[2] is not None else list(corners[:, 0])
+        for way in ways:
+            edges[way] = [y * way[1] for y in (*(up(z) for _, z in levels), up(extents[0]), up(extents[1]), *(up(z) for z in tops))] \
+                if abs(way[1]) > 0.99 else [x * way[0] for x in flat]
+        for what, axis, whole in (("height", 1, extents[1] - extents[0]), ("width", 0, np.ptp(flat) * scale if len(flat) else 0)):
+            if whole and not any(d["mm"] is not None and abs(d["mm"] - whole) <= 1.5 and abs((d["b"] - d["a"])[axis]) > 1e-6 for d in found):
+                problems.append(f"no overall {what} of {whole:.0f}")
+        marks = dc.level_marks(root)
+        for name, metres, y in marks:
+            if not any(n.startswith(name.rstrip("…")) and abs(z / 1000 - metres) < 0.0006 and abs(up(z) - y) < 0.05 for n, z in levels):
+                problems.append(f"the level mark {metres:+.3f} {name} fits no storey")
+        if not marks and any(extents[0] <= z <= extents[1] for _, z in levels):
+            problems.append("no level marks")
+    problems += dc.dim_problems(found, scale, edges)
+    if gray is not None and found:
+        faint = [d for d in found if np.linalg.norm(d["b"] - d["a"]) > 1.5 and dc.line_ink(gray, px, d["a"], d["b"]) < 0.8]
+        if faint:
+            problems.append(f"{len(faint)} dimension line(s) are in the file but not visible on the rendered sheet")
+    return len(found), problems
+
+
+def outside_openings(storey, walls, ways, place, solid):
+    """Doors and windows that a plan cuts, in straight walls along one of its directions and with nothing between them and
+    the open air on one side: (element, (start, end along the wall on the paper, that direction))."""
+    pieces = {g: np.array([place(p) for p in e]).reshape(-1, 2, 2) for g, e in walls.items()}
+    holes, gaps = [], []  # gaps: every opening the plan cuts, which is still part of its wall when something is behind it
+    for g, cutting in pieces.items():
+        host = ifc.by_guid(g)
+        run = placement_mm(host)[:3, 0]
+        for rel in host.HasOpenings:
+            hole = solid(rel.RelatedOpeningElement)[0]
+            if hole is None or not (hole[:, 2].min() < plan_height[storey.GlobalId] < hole[:, 2].max()):
+                continue
+            spots = np.array([place(p[:2]) for p in hole])
+            gaps.append((rel.RelatedOpeningElement, np.stack([spots, np.roll(spots, -1, axis=0)], 1)))
+            for fill in rel.RelatedOpeningElement.HasFillings:
+                el = fill.RelatedBuildingElement
+                if el is None or curve_in(host) is not None:
+                    continue
+                along = np.array(place(run[:2])) - np.array(place((0, 0)))
+                along /= np.linalg.norm(along)
+                way = next((np.array(o) for o in ways if abs(np.array(o) @ along) > 0.99999), None)
+                if way is None:
+                    continue
+                holes.append((el, rel.RelatedOpeningElement, way, np.array([-way[1], way[0]]), spots, cutting))
+    out = []
+    for el, own, way, across, spots, cutting in holes:
+        lo, hi = float((spots @ way).min()), float((spots @ way).max())
+        mine = cutting.reshape(-1, 2) @ across
+        for side, face in ((1, mine.max()), (-1, mine.min())):
+            clear = True
+            for k in (0.1, 0.5, 0.9):
+                at = lo + (hi - lo) * k
+                for shape in [*pieces.values(), *(s for o, s in gaps if o != own)]:
+                    a, b = shape[:, 0] @ way, shape[:, 1] @ way
+                    beyond = side * (np.maximum(side * (shape[:, 0] @ across), side * (shape[:, 1] @ across)) * side - face) > 0.05
+                    if np.any(beyond & (np.minimum(a, b) < at) & (np.maximum(a, b) > at)):
+                        clear = False
+            if clear:
+                out.append((el, (lo, hi, way)))
+                break
+    return out
+
+
+plan_height = {}  # storey GlobalId -> the height its plan cuts at, mm
 
 
 def c_drawings():
@@ -410,15 +534,18 @@ def c_drawings():
     views = info.get("views", [])
     problems, rows = [], []
     unit_mm = uu.calculate_unit_scale(ifc) * 1000.0
-    shapes = {}
+    solids_ = {}
+
+    def solid(el):
+        if el.id() not in solids_:
+            try:
+                solids_[el.id()] = shape_mm(el)
+            except Exception:
+                solids_[el.id()] = (None, None)
+        return solids_[el.id()]
 
     def shape(el):
-        if el.id() not in shapes:
-            try:
-                shapes[el.id()] = shape_mm(el)[0]
-            except Exception:
-                shapes[el.id()] = None
-        return shapes[el.id()]
+        return solid(el)[0]
 
     def axes(group):
         m = np.array(json.loads(group.getAttribute("ifc:plane")))
@@ -454,7 +581,9 @@ def c_drawings():
     if "sections" in wanted and not any(x["kind"] == "section" for x in views):
         problems.append("no section")
 
-    for view in views:
+    options = spec if isinstance(spec, dict) else {}
+    project = ifc.by_type("IfcProject")[0]
+    for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
         tops = [g for g in doc.documentElement.childNodes if g.nodeType == 1 and g.tagName == "g"
                 and g.getAttribute("class") in ("IfcBuildingStorey", "section")]
@@ -466,11 +595,19 @@ def c_drawings():
                   if t.getAttribute("class") == "t1" and t.firstChild]
         if titles != [view["name"]]:
             problems.append(f"{view['file']}: titled {titles}, recorded as {view['name']!r}")
+        want = {"project": getattr(project, "LongName", None) or project.Name, **options.get("title_block", {}),
+                "scale": f"1:{scale}", "sheet": f"{sheet_no} of {len(views)}"}
+        problems += [f"{view['name']}: {p_}" for p_ in dc.title_problems(doc.documentElement, {k: x for k, x in want.items() if x})]
+        if not options.get("title_block", {}).get("date") and not re.fullmatch(r"\d{4}-\d\d-\d\d", dc.title_fields(doc.documentElement).get("date", "")):
+            problems.append(f"{view['name']}: the title block has no date")
         if view["kind"] == "plan" and group.getAttribute("ifc:guid") != view["storey"]:
             problems.append(f"{view['file']}: drawn for storey {group.getAttribute('ifc:guid')}, recorded {view['storey']}")
         u, w = axes(group)
+        plane = np.array(json.loads(group.getAttribute("ifc:plane")))
         row = {"view": view["name"], "file": view["file"]}
-        a = b = None
+        a, b, pieces = None, None, {}
+        if view["kind"] == "plan":
+            plan_height[view["storey"]] = plane[2, 3] * 1000
         if view["kind"] in ("plan", "section"):
             fits = []
             for g in group.getElementsByTagName("g"):
@@ -478,16 +615,39 @@ def c_drawings():
                 if not guid or not g.getAttribute("class").startswith(FITTED):
                     continue
                 el = ifc.by_guid(guid)
-                pts = []
-                for p in g.getElementsByTagName("path"):
-                    pts += dr.path_points(p.getAttribute("d")) or []
-                verts = shape(el)
-                if not pts or verts is None:
+                paths = [p.getAttribute("d") for p in g.getElementsByTagName("path")]
+                pts = [q for d in paths for q in dc.path_vertices(d)]
+                verts, faces = solid(el)
+                part = dc.cut(verts, faces, plane[:3, 3] * 1000, plane[:3, 2], u, w) if pts and verts is not None else None
+                if part is None:  # drawn, but this view's plane doesn't cut it
                     continue
-                pu, pw = verts @ u / scale, verts @ w / scale  # paper mm, before the view's offset
+                (u0, w0), (u1, w1) = part["lo"] / scale, part["hi"] / scale  # paper mm, before the view's offset
+                if el.is_a("IfcWall") or el.is_a("IfcColumn"):
+                    pieces[guid] = part["ends"]
                 pts = np.array(pts)
-                fits.append((el, pts[:, 0].min(), pts[:, 1].min(), pts[:, 0].max(), pts[:, 1].max(), pu.min(), pu.max(), pw.min(), pw.max()))
-            if not fits:
+                fits.append((el, pts[:, 0].min(), pts[:, 1].min(), pts[:, 0].max(), pts[:, 1].max(), u0, u1, w0, w1))
+                want, got = part["area"] / scale ** 2, dc.drawn_area(paths)
+                if abs(got - want) > max(0.02 * want, 0.5):  # mm2 of paper
+                    problems.append(f"{view['name']}: {el.is_a()}/{el.Name} is drawn with the wrong outline ({got:.1f} mm² of "
+                                    f"paper, its cut is {want:.1f})")
+            def cut_here(el):
+                return solid(el)[0] is not None and dc.cut(*solid(el), plane[:3, 3] * 1000, plane[:3, 2], u, w) is not None
+            if not fits and view["kind"] == "section" and not any(cut_here(e) for c in FITTED for e in ifc.by_type(c)):
+                # it runs between everything, as in a grid of columns: compare what stands beyond it instead
+                beyond = [v for e in ifc.by_type("IfcElement") if not e.is_a("IfcFeatureElement") for v in [solid(e)[0]]
+                          if v is not None and ((v - plane[:3, 3] * 1000) @ plane[:3, 2]).max() < 0]
+                shown = np.array([q for p_ in group.getElementsByTagName("path") for q in dc.path_vertices(p_.getAttribute("d"))])
+                if not beyond or not len(shown):
+                    problems.append(f"{view['name']}: nothing to check")
+                else:
+                    flat = np.concatenate(beyond)
+                    flat = np.stack([flat @ u, flat @ w], 1)
+                    err = float(np.abs(np.ptp(shown, axis=0) * scale - np.ptp(flat, axis=0)).max())
+                    row.update(checked=0, beyond=len(beyond), size_err_mm=round(err, 1))
+                    if err > DRAW_TOL * scale:
+                        problems.append(f"{view['name']}: drawn extent differs from the model by {err:.0f} mm")
+                    a, b = float(shown[:, 0].min() - flat[:, 0].min() / scale), float(shown[:, 1].max() + flat[:, 1].min() / scale)
+            elif not fits:
                 problems.append(f"{view['name']}: no cut wall, column or slab to check")
             else:
                 a = float(np.median([f[1] - f[5] for f in fits]))  # paper x = a + u/scale
@@ -599,6 +759,24 @@ def c_drawings():
             row.update(paper_mm=[round(x, 1) for x in got], model_mm=[round(x * scale) for x in want], size_err_mm=round(err * scale, 1))
             if err > 2 * DRAW_TOL:
                 problems.append(f"{view['name']}: drawn {got[0] * scale:.0f} x {got[1] * scale:.0f} mm, model {want[0] * scale:.0f} x {want[1] * scale:.0f} mm")
+            a, b = float(pts[:, 0].min() - (allv @ u).min() / scale), float(pts[:, 1].max() + (allv @ w).min() / scale)
+        if options.get("dimensions", True) and a is not None:
+            shown = np.array([q for p_ in group.getElementsByTagName("path") for q in dc.path_vertices(p_.getAttribute("d"))])
+            heights, across = ((b - shown[:, 1].max()) * scale, (b - shown[:, 1].min()) * scale), None
+            if view["kind"] == "elevation":
+                flat = [shape(e) @ u for e in ifc.by_type("IfcWall") if e.Representation and shape(e) is not None] or [allv @ u]
+                across = (min(x.min() for x in flat), max(x.max() for x in flat))
+            elif view["kind"] == "section" and not any(ifc.by_guid(g_).is_a("IfcWall") for g_ in pieces):
+                across = ((shown[:, 0].min() - a) * scale, (shown[:, 0].max() - a) * scale)
+            px = None
+            if gray is not None and view["file"] in boxes:
+                vx, vy, vw, _ = (float(t) for t in doc.documentElement.getAttribute("viewBox").split())
+                left, top, wide, _ = boxes[view["file"]]
+                def px(q, k=wide / vw, vx=vx, vy=vy, left=left, top=top): return left + (q[0] - vx) * k, top + (q[1] - vy) * k
+            count, wrong = sheet_dimensions(doc.documentElement, view["kind"], view["storey"], pieces, (*heights, across),
+                                            lambda q, a=a, b=b: (a + q[0] / scale, b - q[1] / scale), solid, gray if px else None, px, scale)
+            row["dimensions"] = count
+            problems += [f"{view['name']}: {p_}" for p_ in wrong]
         rows.append(row)
 
     render_err = folder / "render_error.json"
@@ -682,12 +860,23 @@ def own_ids():
     return own
 
 
+def of_kind(op):
+    """The job's features of this op; "curved_wall" is a wall with through_mm."""
+    return [f for f in job["features"] if f["op"] == op or (op == "curved_wall" and f["op"] == "wall" and "through_mm" in f)]
+
+
 def built(op):
     """(feature, element) for every feature of this op, in job order."""
-    want, got = [f for f in job["features"] if f["op"] == op], native.get("built", {}).get(op, [])
+    want, got = of_kind(op), native.get("built", {}).get(op, [])
     if len(want) != len(got):
         raise ValueError(f"the job has {len(want)} {op} feature(s), the worker recorded {len(got)}")
     return [(f, ifc.by_guid(g)) for f, g in zip(want, got)]
+
+
+def numbers(f, field):
+    """A feature's list of parts (landings, wings) with its *_mm values worked out and named without the unit."""
+    return [{k.removesuffix("_mm"): float(res.value(x)) if k.endswith("_mm") or k == "after" else x for k, x in p.items()}
+            for p in f.get(field, [])]
 
 
 def value(f, key, default=0.0):
@@ -716,8 +905,8 @@ def solids(el, local):
 
 
 def c_stairs():
-    """Each stair as the job describes it: every step's height, its length and width, clear headroom over every tread.
-    Hard-to-walk proportions and a top with no floor are warnings."""
+    """Each stair as the job describes it: every step's and landing's height, length and width, clear headroom over every
+    one of them (the stair's own upper flights count too). Hard-to-walk proportions and a top with no floor are warnings."""
     import elementcheck as ec
     rows, problems, warnings = [], [], []
     for f, el in built("stair"):
@@ -725,32 +914,51 @@ def c_stairs():
         turn, aside = frame(f, "start_mm", "direction_deg"), {"left": width / 2, "right": -width / 2}.get(f.get("align"), 0.0)
         def local(verts, turn=turn, aside=aside): return turn(verts) - [0, aside, 0]
         verts, tri, own = solids(el, local)
-        flight = ue.get_parts(el)[0]
-        risers = getattr(flight, "NumberOfRisers", None) or getattr(flight, "NumberOfRiser", None)
+        flights = [p for p in ue.get_parts(el) if p.is_a("IfcStairFlight")]
+        said = [getattr(p, "NumberOfRisers", None) or getattr(p, "NumberOfRiser", None) or 0 for p in flights]
+        risers, landings = sum(said), numbers(f, "landings")
         asked = int(value(f, "risers")) if "risers" in f else int(np.ceil(height / 180 - 1e-9))
         if risers != asked:
             problems.append(f"{name}: the model says {risers} risers, expected {asked}")
-        m = ec.stair(verts, tri, asked, height, going, width)
+        if landings:
+            m = ec.stair_walk(verts, tri, asked, height, going, width, landings)
+            marks = [0, *(int(p["after"]) for p in landings), asked]
+            if sorted(said) != sorted(b - a for a, b in zip(marks, marks[1:])):
+                problems.append(f"{name}: the model says its flights have {said} risers")
+        else:
+            m = ec.stair(verts, tri, asked, height, going, width)
         problems += [f"{name}: {p}" for p in m.pop("problems")]
-        run, others = (asked - 1) * going, {}
+        points, others = ec.stair_points(asked, height, going, width, landings), {}
+        lo_x, hi_x = min(p["x"] for p in points) - 100, max(p["x"] for p in points) + 100
+        lo_y, hi_y = min(p["y"] for p in points) - 100, max(p["y"] for p in points) + 100
         for e in scene()["elements"]:
             if e.id() not in own:
                 w = local(scene()["mesh"][e.id()][0])
                 lo, hi = w.min(0), w.max(0)
-                if hi[0] > 0 and lo[0] < run + 100 and hi[1] > -width / 2 and lo[1] < width / 2 and hi[2] > 1:
+                if hi[0] > lo_x and lo[0] < hi_x and hi[1] > lo_y and lo[1] < hi_y and hi[2] > 1:
                     others[e.Name or e.GlobalId] = (w, scene()["mesh"][e.id()][1])
-        room, least = ec.headroom(asked, height, going, width, others), value(f, "min_headroom_mm", 2000)
+        over = {**others, f"{name} itself": (verts, tri)} if landings else others
+        room, least = ec.headroom_at(points, over), value(f, "min_headroom_mm", 2000)
         low = ec.too_low(room, least)
         room.pop("by_tread")
         if low:
-            problems.append(f"{name}: less than {least:.0f} mm of headroom over treads {low[0]} to {low[1]} of {asked - 1} "
-                            f"({(low[0] - 1) * going:.0f} to {low[1] * going:.0f} mm along the stair); the least is "
-                            f"{room['min_mm']:.0f} mm, under {room['over']!r}: open it there with slab_opening, or move the stair")
-        floor = ec.arrives(run, height, width, others)
+            along = "" if landings else f" ({(low[0] - 1) * going:.0f} to {low[1] * going:.0f} mm along the stair)"
+            problems.append(f"{name}: less than {least:.0f} mm of headroom over treads {low[0]} to {low[1]} of {asked - 1}"
+                            f"{along}; the least is {room['min_mm']:.0f} mm, under {room['over']!r}: "
+                            + ("move the landings or make the stair longer" if room["over"] == f"{name} itself" else
+                               "open it there with slab_opening, or move the stair"))
+        _, _, end, way = ec.stair_path(asked, going, width, landings)
+        last = {}  # what is around the top, in the last flight's own axes
+        for k, (w, faces) in others.items():
+            q = (w[:, 0] + 1j * w[:, 1] - end) / way
+            last[k] = (np.stack([q.real, q.imag, w[:, 2]], 1), faces)
+        floor = ec.arrives(0.0, height, width, last)
         if floor is None:
-            warnings.append(f"{name}: no floor level with the top of the stair just past its end ({height:.0f} mm up, {run:.0f} mm along)")
+            ends = f"{end.real:.0f} mm along" if not landings else f"{end.real:.0f} mm along and {end.imag:.0f} mm to the left of its start"
+            warnings.append(f"{name}: no floor level with the top of the stair just past its end ({height:.0f} mm up, {ends})")
         warnings += [f"{name}: {w}" for w in ec.comfort(height / asked, going)]
-        rows.append({"stair": name, "risers": risers, **m, "length_mm": round(run, 1), "headroom": room, "arrives_at": floor})
+        rows.append({"stair": name, "risers": risers, **m, **({"landings": len(landings)} if landings else {
+            "length_mm": round((asked - 1) * going, 1)}), "headroom": room, "arrives_at": floor})
     return not problems, {"stairs": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
 
 
@@ -763,7 +971,7 @@ def c_roofs():
         verts, tri, own = solids(el, frame(f, "corner_mm", "rotation_z_deg"))
         length, width = (float(res.value(c)) for c in f["size_mm"])
         m = ec.roof(verts, tri, f["shape"], length, width, value(f, "pitch_deg"), value(f, "thickness_mm"),
-                    value(f, "overhang_mm"), ridge=f.get("ridge"), low_side=f.get("low_side"))
+                    value(f, "overhang_mm"), ridge=f.get("ridge"), low_side=f.get("low_side"), wings=numbers(f, "wings"))
         problems += [f"{f['name']}: {p}" for p in m.pop("problems")]
         mine, rest = [e for e in scene()["elements"] if e.id() in own], [e for e in scene()["elements"] if e.id() not in own]
         hits = scene()["tree"].clash_intersection_many(mine, rest, tolerance=0.001, check_all=True) if rest else []
@@ -778,17 +986,43 @@ def c_roofs():
                 pv, pt = scene()["mesh"][p.id()]
                 n = np.cross(pv[pt[:, 1]] - pv[pt[:, 0]], pv[pt[:, 2]] - pv[pt[:, 0]]) / 2e6
                 size = np.linalg.norm(n, axis=1)
-                want = {"GrossArea": float(size[n[:, 2] > 0.01 * np.maximum(size, 1e-12)].sum())}
+                top = n[:, 2] > 0.01 * np.maximum(size, 1e-12)
+                want = {"GrossArea": float(size[top].sum())}
                 if want["GrossArea"]:
                     want["Depth"] = value(f, "thickness_mm") / 1000
-                    if f["shape"] != "hip":  # a rectangle
-                        want["Perimeter"] = 2 * (qto.get("Length", 0) + qto.get("Width", 0))
+                    want["Perimeter"] = ec.rim(pv, pt[top]) / 1000
+                    if f["shape"] != "hip" and not f.get("wings"):  # a rectangle
                         want["Length"] = want["GrossArea"] / max(qto.get("Width", 0), 1e-9)
                 bad = {k: (round(qto.get(k, 0), 3), round(w, 3)) for k, w in want.items() if abs(qto.get(k, 0) - w) > 0.005 * w}
                 if bad:
                     problems.append(f"{p.Name}: quantities don't fit its sloping surface (stored, measured): {bad}")
         rows.append({"roof": f["name"], "planes": len(own), **m})
     return not problems, {"roofs": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def c_curved_walls():
+    """Each curved wall as the job describes it: both faces' radii, where it starts and stops, its height, and open exactly
+    where the job's openings go; its quantities along the curve."""
+    import elementcheck as ec
+    rows, problems = [], []
+    for f, el in built("curved_wall"):
+        verts, tri = scene()["mesh"][el.id()]
+        verts = verts - [0, 0, placement_mm(res.element(f["container"]))[2, 3] + value(f, "base_mm")]
+        line = [[float(res.value(c)) for c in f[k]] for k in ("start_mm", "through_mm", "end_mm")]
+        size = (value(f, "thickness_mm"), value(f, "height_mm"), f.get("align", "center"))
+        m = ec.curved_wall(verts, *line, *size)
+        holes = [{"name": o["name"], "offset": value(o, "offset_mm"), "width": value(o, "width_mm"), "sill": value(o, "sill_mm"),
+                  "height": value(o, "height_mm")} for o in job["features"] if o["op"] == "opening" and res.element(o["host"]) == el]
+        found = m.pop("problems") + ec.curved_openings(verts, tri, *line, *size, holes)
+        qto = {k: q[0] for k, q in quantities_si(ifc, el).get("Qto_WallBaseQuantities", {}).items()} if job["outputs"].get("quantities") else {}
+        want = {"Length": m["length_mm"] / 1000, "Width": size[0] / 1000, "Height": size[1] / 1000}
+        want["GrossVolume"], want["GrossSideArea"] = want["Length"] * want["Width"] * want["Height"], want["Length"] * want["Height"]
+        bad = {k: (round(qto[k], 3), round(w, 3)) for k, w in want.items() if k in qto and abs(qto[k] - w) > 0.005 * w}
+        if bad:
+            found.append(f"quantities don't follow its curve (stored, measured): {bad}")
+        problems += [f"{f['name']}: {p}" for p in found]
+        rows.append({"wall": f["name"], **m, "openings": len(holes)})
+    return not problems, {"curved_walls": rows, "problems": problems[:12]}
 
 
 def c_slab_openings():
@@ -900,8 +1134,9 @@ try:
         check("step_export", c_step_export)
     if swing_jobs() or native.get("door_swings"):
         check("door_swings", c_door_swings)
-    for op, name, fn in (("stair", "stairs", c_stairs), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings)):
-        if native.get("built", {}).get(op) or any(f["op"] == op for f in job["features"]):
+    for op, name, fn in (("stair", "stairs", c_stairs), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
+                         ("curved_wall", "curved_walls", c_curved_walls)):
+        if native.get("built", {}).get(op) or of_kind(op):
             check(name, fn)
     if job["outputs"].get("drawings"):
         check("drawings", c_drawings)

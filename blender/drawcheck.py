@@ -228,3 +228,166 @@ def swing_match(points, hinge, close_dir, open_dir, radius, tol):
     ok = counts["expected"] >= 3 and tip_found and all(v <= 1 for k, v in counts.items() if k != "expected")
     return ok, {"points_on_swing": counts["expected"], "tip_found": tip_found,
                 "points_on_wrong_swings": {k: v for k, v in counts.items() if k != "expected"}}
+
+
+def cut(verts, faces, origin, normal, u, w):
+    """The cut a plane makes through a solid, in the paper's axes u and w: its corners {"lo", "hi"}, its {"area"} and its
+    outline's pieces, two rows of {"ends"} each, from its triangles. None when the plane misses it."""
+    side = (verts - origin) @ normal
+    side = np.where(np.abs(side) < 1e-6, 1e-6, side)  # a corner on the plane counts as above it
+    up = side[faces] > 0
+    faces = faces[up.any(1) & ~up.all(1)]
+    if not len(faces):
+        return None
+    flat, area, ends = np.stack([verts @ u, verts @ w], 1), 0.0, []
+    out = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
+    way = np.stack([out @ u, out @ w], 1)  # each triangle's outward direction, seen on the paper
+    for tri, o in zip(faces, way):
+        pts = []
+        for i, j in ((0, 1), (1, 2), (2, 0)):
+            a, b = side[tri[i]], side[tri[j]]
+            if (a > 0) != (b > 0):
+                pts.append(flat[tri[i]] + (flat[tri[j]] - flat[tri[i]]) * a / (a - b))
+        p, q = pts
+        if (q[1] - p[1]) * o[0] - (q[0] - p[0]) * o[1] < 0:  # solid on the left of every piece
+            p, q = q, p
+        area += (p[0] * q[1] - q[0] * p[1]) / 2
+        ends += [p, q]
+    ends = np.array(ends)
+    return {"lo": ends.min(0), "hi": ends.max(0), "area": abs(area), "ends": ends}
+
+
+def drawn_area(paths):
+    """The filled area of SVG paths: outlines inside an odd number of others are holes."""
+    rings = []
+    for d in paths:
+        for part in re.split(r"(?=[Mm])", d):
+            pts = np.array(path_vertices(part))
+            if len(pts) >= 3:
+                rings.append(pts)
+    total = 0.0
+    for i, r in enumerate(rings):
+        after = np.roll(r, -1, axis=0)
+        size = abs(float(np.sum(r[:, 0] * after[:, 1] - after[:, 0] * r[:, 1]))) / 2
+        at, depth = (r[0] + r[1]) / 2, 0
+        for j, o in enumerate(rings):
+            if j != i:
+                nxt = np.roll(o, -1, axis=0)
+                span = (o[:, 1] > at[1]) != (nxt[:, 1] > at[1])
+                x = o[span, 0] + (at[1] - o[span, 1]) * (nxt[span, 0] - o[span, 0]) / (nxt[span, 1] - o[span, 1])
+                depth += int(np.sum(x > at[0]) % 2)
+        total += -size if depth % 2 else size
+    return total
+
+
+def _own_text(node):
+    return "".join(c.data for t in node.getElementsByTagName("text") for c in t.childNodes if c.nodeType == 3)
+
+
+def dims(root):
+    """Every dimension on a sheet: the number it prints, its line's two ends, and the box its number takes ({"mm", "a", "b",
+    "box": (middle, half length, half height, unit vector along the text)})."""
+    out = []
+    for g in root.getElementsByTagName("g"):
+        if g.getAttribute("class") != "blender-mcp-dim":
+            continue
+        line = next(p for p in g.getElementsByTagName("path") if p.getAttribute("class") == "line")
+        a, b = (np.array(p) for p in path_vertices(line.getAttribute("d")))
+        t, text = g.getElementsByTagName("text")[0], _own_text(g)
+        turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
+        ang = math.radians(float(turn.group(1))) if turn else 0.0
+        way = np.array([math.cos(ang), math.sin(ang)])
+        foot = np.array([float(t.getAttribute("x")), float(t.getAttribute("y"))])
+        out.append({"mm": float(text) if re.fullmatch(r"\d+", text) else None, "a": a, "b": b,
+                    "box": (foot + np.array([way[1], -way[0]]) * 0.8, 0.61 * len(text), 0.8, way)})
+    return out
+
+
+def _boxes_meet(p, q):
+    """Do two turned text boxes overlap? (separating axes)"""
+    (c, w, h, d), (e, x, i, f) = p, q
+    for axis in (d, np.array([-d[1], d[0]]), f, np.array([-f[1], f[0]])):
+        reach = (w * abs(axis @ d) + h * abs(axis @ [-d[1], d[0]]) + x * abs(axis @ f) + i * abs(axis @ [-f[1], f[0]]))
+        if abs((c - e) @ axis) >= reach:
+            return False
+    return True
+
+
+def dim_problems(found, scale, edges):
+    """What is wrong with a sheet's dimensions: a number that isn't its line's length, an end that isn't at a real edge,
+    numbers on top of each other. edges: {paper direction (x, y): the places along it where something real begins or ends}."""
+    problems = []
+    for d in found:
+        run = d["b"] - d["a"]
+        size = float(np.linalg.norm(run))
+        if d["mm"] is None or abs(size * scale - d["mm"]) > 1:
+            problems.append(f"a dimension says {d['mm']} but its line is {size * scale:.0f} mm long")
+            continue
+        for way, places in edges.items():
+            if abs(abs(run @ np.array(way)) - size) < 1e-3 * size:
+                off = [min((abs(p @ np.array(way) - e) for e in places), default=9e9) * scale for p in (d["a"], d["b"])]
+                if max(off) > 1.5:
+                    problems.append(f"the dimension {d['mm']:.0f} ends {max(off):.0f} mm from any edge in the model")
+                break
+        else:
+            problems.append(f"the dimension {d['mm']:.0f} runs in a direction nothing was measured in")
+    for i, p in enumerate(found):
+        for q in found[i + 1:]:
+            if _boxes_meet(p["box"], q["box"]):
+                problems.append(f"the numbers {p['mm']:.0f} and {q['mm']:.0f} are drawn over each other")
+    return problems
+
+
+def level_marks(root):
+    """[(storey name, metres, paper y)] of the level marks on a sheet."""
+    out = []
+    for g in root.getElementsByTagName("g"):
+        if g.getAttribute("class") == "blender-mcp-level":
+            line = next(p for p in g.getElementsByTagName("path") if p.getAttribute("class") == "line")
+            value, name = ("".join(c.data for c in t.childNodes) for t in g.getElementsByTagName("text"))
+            out.append((name, float(value.replace("±", "")), path_vertices(line.getAttribute("d"))[0][1]))
+    return out
+
+
+def title_fields(root):
+    """What a sheet's title block says, by field."""
+    return {t.getAttribute("data-field"): "".join(c.data for c in t.childNodes) for t in root.getElementsByTagName("text")
+            if t.getAttribute("data-field")}
+
+
+def title_problems(root, want):
+    """Fields that are missing or say something else (words cut short with an ellipsis count as the whole), and words that
+    run into each other or out of the frame."""
+    said, problems = title_fields(root), []
+    for key, value in want.items():
+        got, value = said.get(key), " ".join(str(value).split())
+        if got is None:
+            problems.append(f"the title block has no {key}")
+        elif got != value and not (got.endswith("…") and len(got) > 4 and value.startswith(got[:-1])):
+            problems.append(f"the title block's {key} says {got!r}, expected {value!r}")
+    block = next((g for g in root.getElementsByTagName("g") if g.getAttribute("class") == "blender-mcp-title"), None)
+    if block is None:
+        return problems + ["no title block"]
+    frame = np.array([q for p in block.getElementsByTagName("path") if p.getAttribute("class") == "frame" for q in path_vertices(p.getAttribute("d"))])
+    boxes = []
+    for t in (t for t in block.childNodes if t.nodeName == "text"):
+        words, size = "".join(c.data for c in t.childNodes), float(re.search(r"font-size:\s*([\d.]+)", t.getAttribute("style")).group(1))
+        x, y, wide = float(t.getAttribute("x")), float(t.getAttribute("y")), 0.5 * size * len(words)
+        boxes.append((words, x, y - 0.7 * size, x + wide, y))
+    for i, (words, x0, y0, x1, y1) in enumerate(boxes):
+        if x0 < frame[:, 0].min() or x1 > frame[:, 0].max() or y0 < frame[:, 1].min() or y1 > frame[:, 1].max():
+            problems.append(f"{words!r} runs out of the frame")
+        for other, a0, b0, a1, b1 in boxes[i + 1:]:
+            if x0 < a1 and a0 < x1 and y0 < b1 and b0 < y1:
+                problems.append(f"{words!r} runs into {other!r}")
+    return problems
+
+
+def line_ink(gray, px, a, b, samples=40):
+    """Share of a drawn line that is visible on the rendered sheet. px: paper point -> pixel."""
+    a, b, seen = np.array(px(a), float), np.array(px(b), float), 0
+    for k in range(samples):
+        x, y = (int(round(v)) for v in a + (b - a) * (k + 0.5) / samples)
+        near = gray[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
+        seen += near.size > 0 and near.min() < 0.85
+    return seen / samples

@@ -7,7 +7,7 @@ import pytest
 
 from blender_mcp.state import ROOT
 
-sys.path.insert(0, str(ROOT / "blender"))
+sys.path[:0] = [str(ROOT / "blender"), str(ROOT / "tests")]
 import drawcheck as dc  # noqa: E402
 import drawings  # noqa: E402
 
@@ -65,3 +65,65 @@ def test_generator_and_checker_agree_on_names_at_ties(north):
 def test_doors_have_a_visible_line():
     css = drawings.BLENDER_MCP_CSS.replace(" ", "")
     assert ".IfcDoorpath{stroke:#000;" in css  # ifcopenshell.draw's own style gives door paths no line at all
+
+
+# ---- what a cut through a solid must look like (the verifier) and redrawing a tangled one (the generator)
+
+def ring_prism(points, height=3000):
+    from meshes import prism
+    return prism(points, height)
+
+
+L_SHAPE = [(0, 0), (6000, 0), (6000, 2000), (2000, 2000), (2000, 5000), (0, 5000)]
+
+
+def test_a_cut_is_measured_where_the_plane_is():
+    v, f = ring_prism(L_SHAPE)
+    x, y, z = np.eye(3)
+    cut = dc.cut(v, f, np.array([0, 0, 1200.0]), z, x, y)
+    assert cut["lo"] == pytest.approx([0, 0]) and cut["hi"] == pytest.approx([6000, 5000])
+    assert cut["area"] == pytest.approx(18e6)
+    cut = dc.cut(v, f, np.array([4000.0, 0, 0]), x, y, z)  # past the wing: only the lower leg is there
+    assert cut["lo"] == pytest.approx([0, 0]) and cut["hi"] == pytest.approx([2000, 3000]) and cut["area"] == pytest.approx(6e6)
+    assert dc.cut(v, f, np.array([0, 0, 9000.0]), z, x, y) is None
+
+
+def test_drawn_area_counts_holes_and_catches_a_tangle():
+    square = "M0,0 L10,0 L10,10 L0,10 Z"
+    assert dc.drawn_area([square]) == pytest.approx(100)
+    assert dc.drawn_area([square + " M2,2 L4,2 L4,4 L2,4 Z"]) == pytest.approx(96)
+    assert dc.drawn_area([square + " M20,0 L30,0 L30,10 L20,10 Z"]) == pytest.approx(200)
+    assert abs(dc.drawn_area([ARC_WRONG]) / dc.drawn_area([ARC_RIGHT]) - 1) > 0.5
+
+
+def _arc(r, a0, a1, n=20):
+    return [(50 + r * math.cos(a0 + (a1 - a0) * i / n), 50 + r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+
+def _path(points):
+    return "M" + " L".join(f"{x:.4f},{y:.4f}" for x, y in [*points, points[0]])
+
+
+ARC_RIGHT = _path(_arc(42, 0, 1.3) + _arc(40, 1.3, 0))
+ARC_WRONG = _path(_arc(42, 0, 1.3) + _arc(40, 0, 1.3))  # what the engine draws for a curved wall
+
+
+def test_only_a_tangled_outline_is_tangled():
+    assert drawings.tangled(ARC_WRONG) and not drawings.tangled(ARC_RIGHT)
+    assert not drawings.tangled("M0,0 L10,0 L10,10 L0,10 L0,0 M2,2 L4,2 L4,4 L2,4 L2,2")
+    assert not drawings.tangled("M0,0 A5,5 0 0 1 5,5")
+
+
+def test_a_cut_is_redrawn_from_the_solid():
+    v, f = ring_prism([(1000 * x, 1000 * y) for x, y in _arc(42, 0, 1.3) + _arc(40, 1.3, 0)])
+    plane = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 1.2], [0, 0, 0, 1]]
+    d = drawings.cut_path(v, f, plane, 1000, (100, 200))  # paper = 100 + x/1000, 200 - y/1000
+    assert not drawings.tangled(d)
+    assert dc.drawn_area([d]) == pytest.approx(dc.drawn_area([ARC_RIGHT]), rel=1e-3)
+    pts = np.array(drawings.path_points(d))
+    assert pts.min(0) == pytest.approx([100 + 50 + 40 * math.cos(1.3), 200 - 50 - 42 * math.sin(1.3)], abs=0.01)
+    # the page offset is where the plane's own origin lies, which a section has in the middle of the building
+    moved = drawings.cut_path(v, f, [[1, 0, 0, 5], [0, 1, 0, 0], [0, 0, 1, 1.2], [0, 0, 0, 1]], 1000, (100, 200))
+    assert np.array(drawings.path_points(moved)).min(0) == pytest.approx(pts.min(0) - [5, 0])
+    v2, f2 = ring_prism(L_SHAPE)
+    assert drawings.cut_path(v2, f2, [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 9], [0, 0, 0, 1]], 100, (0, 0)) is None

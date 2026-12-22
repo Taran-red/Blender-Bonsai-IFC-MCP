@@ -125,7 +125,7 @@
           ]
         },
         "drawings": {
-          "description": "Drawings with ifcopenshell.draw (Bonsai's engine): one true-scale SVG per view (drawing-<view>.svg), every view on one sheet (drawings.png) and one page per view (drawings.pdf). true = plans, elevations and sections at 1:100.",
+          "description": "Drawings: one true-scale SVG per view (drawing-<view>.svg) with dimensions and a title block, every view on one sheet (drawings.png) and one page per view (drawings.pdf). true = plans, elevations and sections at 1:100.",
           "oneOf": [
             {
               "type": "boolean"
@@ -151,6 +151,60 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 5000
+                },
+                "dimensions": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Dimension lines and level marks: openings, walls and overall sizes on plans; storey heights and widths on elevations and sections."
+                },
+                "title_block": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "What each sheet's title block says besides the drawing's title, scale and sheet number. Never made up: ask, or leave out.",
+                  "properties": {
+                    "project": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "Default: the model's project name."
+                    },
+                    "client": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "Who it is for."
+                    },
+                    "date": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "Default: the day the job runs."
+                    },
+                    "revision": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "For example A or P02."
+                    },
+                    "status": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "For example Preliminary."
+                    },
+                    "drawn_by": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "Name or initials."
+                    },
+                    "checked_by": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "Name or initials."
+                    }
+                  }
                 }
               }
             }
@@ -520,7 +574,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A wall along start_mm -> end_mm (XY, mm); align = side of that line the body lies on, looking from start to end.",
+          "description": "A wall along start_mm -> end_mm (XY, mm), straight, or curved with through_mm; align = side of that line the body lies on, looking from start to end.",
           "properties": {
             "op": {
               "const": "wall"
@@ -536,6 +590,10 @@
             },
             "end_mm": {
               "$ref": "#/$defs/xy_mm"
+            },
+            "through_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "Bends the wall: its line is the arc from start_mm through this point to end_mm."
             },
             "height_mm": {
               "$ref": "#/$defs/num"
@@ -632,7 +690,8 @@
               "$ref": "#/$defs/ref"
             },
             "offset_mm": {
-              "$ref": "#/$defs/num"
+              "$ref": "#/$defs/num",
+              "description": "From the wall's start to the opening's near side, along the wall (along its curved line for a curved wall)."
             },
             "sill_mm": {
               "$ref": "#/$defs/num"
@@ -726,7 +785,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A straight stair (IfcStair with one IfcStairFlight). N risers and N-1 treads: the floor it arrives at is the last step, so its length is (N-1) x going.",
+          "description": "A stair (IfcStair) of straight flights, with landings where asked. N risers and N-1 treads: the floor it arrives at is the last step, so a straight stair is (N-1) x going long.",
           "properties": {
             "op": {
               "const": "stair"
@@ -772,6 +831,44 @@
               "$ref": "#/$defs/num",
               "description": "Slab thickness under the steps (default 150)."
             },
+            "landings": {
+              "description": "Landings on the way up, lowest first. Each takes the place of one tread, so N risers and L landings make N-1-L treads.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "required": [
+                  "after",
+                  "turn"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "$ref": "#/$defs/num",
+                    "description": "The landing is reached by this riser (the 8th riser: 8). Every flight needs at least 2 risers."
+                  },
+                  "turn": {
+                    "enum": [
+                      "none",
+                      "left",
+                      "right",
+                      "half_left",
+                      "half_right"
+                    ],
+                    "description": "Which way the stair goes on, looking up it: straight on, a quarter turn, or back beside itself (half turn)."
+                  },
+                  "length_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "Depth of the landing along the way in (default the stair's width). Not for quarter turns: those are square."
+                  },
+                  "gap_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "Half turns only: the space between the two flights (default 0)."
+                  }
+                }
+              }
+            },
             "base_mm": {
               "$ref": "#/$defs/num",
               "description": "Foot above the storey (default 0)."
@@ -795,7 +892,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A pitched roof over a rectangle (IfcRoof with one IfcSlab per plane). Its underside starts at the top of the walls' outer faces.",
+          "description": "A pitched roof over a rectangle, with wings for L, T and U plans (IfcRoof with one IfcSlab per plane). Its underside starts at the top of the walls' outer faces.",
           "properties": {
             "op": {
               "const": "roof"
@@ -815,7 +912,7 @@
             },
             "corner_mm": {
               "$ref": "#/$defs/xy_mm",
-              "description": "Corner of the walls' outer faces with the smallest x and y (before rotation_z_deg)."
+              "description": "Corner of the main part's outer wall faces with the smallest x and y (before rotation_z_deg)."
             },
             "size_mm": {
               "$ref": "#/$defs/xy_mm",
@@ -857,9 +954,48 @@
               ],
               "description": "Shed only: the side with the eaves (default -y)."
             },
+            "wings": {
+              "description": "Lower roofs at right angles that run into an eaves side, with the same pitch, thickness and overhang: one makes an L or T, two a U or cross. The wing's walls start at the main part's outer face.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "required": [
+                  "side",
+                  "offset_mm",
+                  "width_mm",
+                  "length_mm"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "side": {
+                    "enum": [
+                      "-x",
+                      "+x",
+                      "-y",
+                      "+y"
+                    ],
+                    "description": "Side of the main part it stands on (gable: an eaves side)."
+                  },
+                  "offset_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "Start of the wing along that side, measured towards +x or +y from corner_mm."
+                  },
+                  "width_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "Outer width, at most the main part's span."
+                  },
+                  "length_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "How far it stands out from the main part's outer face."
+                  }
+                }
+              }
+            },
             "gable_wall_mm": {
               "$ref": "#/$defs/num",
-              "description": "Also build the walls between the level wall tops and the roof (gable triangles, a shed's high side), this thick."
+              "description": "Also build the walls between the level wall tops and the roof (gable triangles, wing gables, a shed's high side), this thick."
             },
             "as": {
               "$ref": "#/$defs/alias"

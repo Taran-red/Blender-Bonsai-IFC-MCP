@@ -107,3 +107,42 @@ def test_circle_functions_work_in_degrees():
         loops.evaluate("sqrt(0-1)", {})
     with pytest.raises(loops.ExprError, match="tan"):
         loops.evaluate("tan(90)", {})
+
+
+# ---- shapes that can't be built are refused before Blender starts
+
+def shape_job(op, **f):
+    base = {"wall": {"start_mm": [0, 0], "end_mm": [0, 4000], "height_mm": 2700, "thickness_mm": 200},
+            "stair": {"start_mm": [0, 0], "width_mm": 1000, "height_mm": 3000},
+            "roof": {"shape": "gable", "corner_mm": [0, 0], "size_mm": [10000, 6000], "base_mm": 2700, "pitch_deg": 35, "thickness_mm": 200}}
+    return room({"op": op, "name": "X", "container": "$g", **base[op], **f}, turn=8)
+
+
+WING = {"side": "+y", "offset_mm": 0, "width_mm": 4000, "length_mm": 3000}
+
+
+@pytest.mark.parametrize("op,fields", [
+    ("wall", {"through_mm": [2000, 2000]}), ("stair", {"landings": [{"after": {"param": "turn"}, "turn": "left"}]}),
+    ("stair", {"landings": [{"after": 9, "turn": "half_left", "gap_mm": 200, "length_mm": 1200}]}), ("roof", {"wings": [WING]})])
+def test_new_shapes_are_accepted(op, fields):
+    assert check(shape_job(op, **fields)) == []
+
+
+@pytest.mark.parametrize("op,fields,says", [
+    ("wall", {"through_mm": [0, 2000]}, "straight line"),
+    ("wall", {"through_mm": [2000, 2000], "end_mm": {"param": "turn"}}, "end_mm"),
+    ("stair", {"landings": [{"after": 16, "turn": "left"}]}, "at least 2 risers"),
+    ("stair", {"landings": [{"after": 8, "turn": "left", "length_mm": 1500}]}, "square"),
+    ("stair", {"landings": [{"after": 8, "turn": "none", "gap_mm": 100}]}, "half turn"),
+    ("stair", {"height_mm": 9000, "risers": 1}, "risers"),
+    ("roof", {"wings": [{**WING, "side": "+x"}]}, "eaves"),
+    ("roof", {"wings": [{**WING, "width_mm": 7000}]}, "wider"),
+    ("roof", {"shape": "shed", "wings": [WING]}, "gable and hip"),
+    ("roof", {"pitch_deg": 88}, "pitch")])
+def test_shapes_that_cannot_be_built(op, fields, says):
+    p = only(check(shape_job(op, **fields)))
+    assert says in p and "eatures" in p
+
+
+def test_wrong_wing_field_is_named():
+    assert "width_mm" in only(check(shape_job("roof", wings=[{k: v for k, v in WING.items() if k != "width_mm"}])))

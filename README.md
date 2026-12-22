@@ -23,7 +23,7 @@ clients that can't read files from disk.
 [What it has built](#what-it-has-built) · [Where it stops](#where-it-works-and-where-it-stops) ·
 [Install](#installation) · [Connect](#connecting-to-an-mcp-client) · [Use](#using-it) ·
 [Job format](#the-job-format-in-brief) · [Tools and skills](#tools) · [Settings](#settings) ·
-[Safety](#safety) · [Roadmap](#roadmap) · [Docs](#documentation)
+[Safety](#safety) · [Docs](#documentation)
 
 ---
 
@@ -76,14 +76,16 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 - A **two-storey cottage** with a stair, its stairwell, a gable roof and gable walls. The checker measures the finished
   mesh: 17 risers of 176.5 mm, 2,094 mm of headroom, the roof's pitch, thickness and cover. The same house without
   the stairwell fails, naming the treads that are too low.
+- An **L-shaped two-storey house** with a roof that turns the corner, a stair with a quarter-turn landing, and a curved
+  hall wall with a door in it. Its 8 drawings carry 96 dimensions, each read back against the model.
 - **Editing a model made by another tool** (IFC2X3, metres, with 5 schema errors of its own): adding a window,
   tagging elements, taking 143 quantities. The edit is judged only on the errors *it* adds, and every original
   element must survive.
 - An **8-part pump skid from a STEP assembly**: parts matched to their STEP solids by volume and size (within
   0.05 %), inch and mm units converted, a flange rotated onto a nozzle and proven to sit on it.
 - **Plans, elevations and sections** (SVG, PNG and PDF, at scale). The checker reads them back: every cut wall sits
-  where the model puts it (0 mm off), and printed room areas equal the modelled footprints. A deliberately
-  tampered drawing set failed on all 4 faults.
+  where the model puts it (0 mm off), printed room areas equal the modelled footprints, and every dimension matches
+  what it measures. Two deliberately tampered drawing sets failed on every planted fault (4, then 5).
 - **Clash detection** with a BCF file for BIM tools, and **STEP export** read back by a separate CAD kernel
   (0.0 % volume error).
 - A **typed steel column** (HEA 200, S355 material profile set) written purely from a reference skill, and a
@@ -94,11 +96,11 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 **Reliable (one-step operations, verified many times):** new IFC projects with storeys; straight walls with
 alignment; slabs from any outline; openings with doors and windows (also in other tools' walls); STEP parts and
 assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters and rotations; property sets;
-quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans);
-STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
+quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
+and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
-**Newer, tested on fewer models:** straight stairs, slab openings, and gable, hip and shed roofs over a rectangle (IFC4
-and IFC2X3, millimetre and metre models, turned to any angle); the layout check for parts that float, sit on the wrong
+**Newer, tested on fewer models:** stairs (straight, or with landings and quarter or half turns), slab openings, curved walls,
+and gable, hip and shed roofs, with wings for L, T, U and cross plans (IFC4 and IFC2X3, millimetre and metre models); the layout check for parts that float, sit on the wrong
 storey or lie outside the building. The stair limits (headroom, riser, going) are common rules of thumb, **not a building
 code check**.
 
@@ -109,15 +111,16 @@ before running, and verification proves the result, but each new kind of element
 far: a typed steel column.
 
 **Not supported (yet):**
-- Curved walls and ramps as one-step operations (possible only through `api` calls, untested). Stairs are single straight
-  flights: no landings, turns, spirals or railings. Roofs cover one rectangle: no L-shapes, dormers or roof windows.
+- Ramps as one-step operations (possible only through `api` calls, untested). No spiral or winding stairs, railings, dormers
+  or roof windows. A roof's wings share its pitch and eaves height.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
-- Drawing dimensions and title-block templates. Door swings are drawn only for single-swing doors (left or right),
-  not for double, sliding or folding doors.
+- Your own title-block template or standard paper sizes: each sheet is as large as its drawing needs. Dimensions cover the
+  outside of plans and the levels and widths of elevations and sections, not room interiors or openings in curved walls.
+- Door swings for double, sliding or folding doors (only single-swing doors are drawn).
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
 - Faceted (triangulated) parts make large STEP exports (a filleted tank: about 30 MB).
@@ -259,8 +262,8 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 | Part | What you can use |
 |---|---|
 | Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `stair`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
-| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; elevations named by TrueNorth, a north arrow and door swings on plans) |
-| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs and slab openings the job makes are measured in the model |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; dimensions and a title block on every sheet; elevations named by TrueNorth, a north arrow and door swings on plans) |
+| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls and slab openings the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:
 [blender_mcp/skills/blender-mcp/SKILL.md](blender_mcp/skills/blender-mcp/SKILL.md). The schema is
@@ -318,16 +321,6 @@ Set these in your MCP client's `env` block (or the shell) when you need them:
   installed version, with checked arguments, and loop expressions use a small parser of their own, never `eval`.
 - Your input files are copied and hashed before a job runs and are never written to. Results appear in
   `runs/<job_id>/verified/` only if every check passed.
-
-## Roadmap
-
-Planned, roughly in this order:
-
-1. **Design visuals:** site location, sun angles and shadow studies, more door kinds in drawings (double, sliding),
-   presentation renders from named views, and comparing a render with a concept sketch.
-2. **More building elements as one-step operations:** curved walls, stairs with landings and turns, roofs over
-   L-shaped plans, and loops along a path.
-3. **Easier setup and more platforms:** a one-command installer, a package on PyPI, and macOS and Linux support.
 
 ## Documentation
 

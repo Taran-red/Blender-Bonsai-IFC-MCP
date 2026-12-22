@@ -55,8 +55,10 @@ files in [samples/](../samples)).
 - `wall`, `slab`, `opening` (with a door or window; a door can get a single swing that plans draw): one-step
   building elements. `new_project.true_north_deg` sets the model's TrueNorth, which names elevations and turns the
   north arrow on plans.
-- `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell), a straight stair, and a gable, hip or shed
-  roof over a rectangle, optionally with the gable walls. See `jobs/examples/demo-cottage-r1.json`.
+- A `wall` with `through_mm` is curved: an arc from its start through that point to its end. Openings work on it too.
+- `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
+  on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
+  T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first
@@ -102,11 +104,12 @@ checked too: schema validity (edits are judged only on errors they add), every a
 kept (edits), Bonsai loads every element, previews render and aren't blank. Outputs get their own checks:
 quantities, STEP export (read back and compared), drawings (read back and measured).
 
-Stairs, roofs and slab openings are measured in the finished model:
-- **Stairs**: number and height of the steps, length, width, and at least 2,000 mm of headroom over every tread (change it
+Stairs, roofs, curved walls and slab openings are measured in the finished model:
+- **Stairs**: number and height of the steps, length, width, landings, and at least 2,000 mm of headroom over every tread (change it
   with `min_headroom_mm`). A steep or shallow step, or no floor at the top, is a warning. These are common rules of
   thumb, not a building code check.
-- **Roofs**: the whole rectangle covered, pitch, thickness and overhang. Anything sticking into the roof is a warning.
+- **Curved walls**: both radii, the ends, the height, and each opening's place.
+- **Roofs**: the whole plan covered, wings included, pitch, thickness and overhang. Anything sticking into the roof is a warning.
 
 The **layout check** looks at every part the job made or moved: does it touch something, stand on its own storey, and lie
 near the building? By default it only warns (`warnings` in the result, and the part is red in the previews).
@@ -114,6 +117,24 @@ near the building? By default it only warns (`warnings` in the result, and the p
 
 ## Outputs
 
+### Drawings
+`"drawings": true` draws plans, elevations and sections at 1:100. The long form chooses:
+
+```json
+"drawings": {
+  "views": ["plans", "sections"],
+  "scale": 50,
+  "dimensions": true,
+  "title_block": {"client": "Example client", "revision": "A", "status": "Preliminary", "drawn_by": "TR"}
+}
+```
+
+- **Dimensions** (on unless `false`): openings, set-backs, walls and overall sizes around each plan; storey levels, heights and
+  the overall width on elevations and sections. In millimetres; levels in metres.
+- **Title block**: the project's name, the drawing's title, scale, sheet number and date are filled in. `project`, `client`,
+  `date`, `revision`, `status`, `drawn_by` and `checked_by` are yours to give; a field you leave out isn't shown.
+
+### Files
 Everything is published to `runs/<job_id>/verified/`:
 
 | File | When |

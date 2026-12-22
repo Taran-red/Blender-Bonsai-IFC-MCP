@@ -1,31 +1,40 @@
 """Drawings: floor plans, elevations and sections from the model with ifcopenshell.draw (the engine behind Bonsai's
-drawings), one true-scale SVG per view (1 SVG unit = 1 mm of paper) with a title and a scale bar.
+drawings), one true-scale SVG per view (1 SVG unit = 1 mm of paper), dimensioned (dimensions.py), framed, with
+a title block and a scale bar.
 
 Elevations are named for the face they show (see FACADE: 0.9 swaps North and South). +Y is north unless the model
 has a TrueNorth: then each face is named by its compass bearing (8 points) and every plan gets a north arrow.
 ifcopenshell.draw writes every view into one SVG at the same page position, so the views are split here. Its cell
 shading pass is off (`cells=False`): in this build it fails on raw SWIG ray hits. The SVG's own stylesheet gives text a
 unitless font size, which browsers ignore (16 px labels), and door paths neither fill nor line, so doors and their swings
-are invisible on plans; BLENDER_MCP_CSS fixes both. Space areas come out double-escaped
+are invisible on plans; BLENDER_MCP_CSS fixes both, and leaves a stair that a plan cuts through white, not black. Space areas come out double-escaped
 (`&amp;#178;`), fixed before parsing.
 """
 import json
 import math
 import re
+from datetime import date
 from xml.dom import minidom
 
+import dimensions
+
 VIEW_FLAGS = {"plans": "auto_floorplan", "elevations": "auto_elevation", "sections": "auto_section"}
-MARGIN = 12.0  # mm of paper around a view
-TITLE_H = 16.0  # mm of paper under a view for its title and scale bar
+MARGIN = 12.0  # mm of paper around a view, inside the frame
+FRAME = 5.0  # mm of paper outside the frame
+TITLE_H = 24.0  # height of the title block along the frame's foot
+SHEET_W = 180.0  # the narrowest sheet: a title block needs the room
 
 BLENDER_MCP_CSS = """
 text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; }
 .IfcSpace text { text-anchor: middle; }
+.blender-mcp-stair path { stroke: #000; stroke-width: 0.18; fill: #fff; }
 .IfcDoor path { stroke: #000; stroke-width: 0.25; fill: none; }
 .blender-mcp-title text { text-anchor: start; }
 .blender-mcp-title .t1 { font-size: 4px; font-weight: bold; }
-.blender-mcp-title .t2 { font-size: 2.5px; fill: #333; }
-.blender-mcp-title path { stroke: #000; stroke-width: 0.35; fill: none; }
+.blender-mcp-title .label { font-size: 1.7px; fill: #555; }
+.blender-mcp-title .t2 { font-size: 2px; fill: #333; }
+.blender-mcp-title path { stroke: #000; stroke-width: 0.2; fill: none; }
+.blender-mcp-title path.frame { stroke-width: 0.5; }
 .blender-mcp-scalebar rect { stroke: #000; stroke-width: 0.2; fill: #fff; }
 .blender-mcp-scalebar rect.f { fill: #000; }
 .blender-mcp-scalebar text { font-size: 2.2px; text-anchor: middle; }
@@ -52,27 +61,72 @@ def path_points(d):
     return list(zip(nums[0::2], nums[1::2]))
 
 
-def extent(node):
-    """Paper bounding box (x0, y0, x1, y1) of the paths and texts under node, or None."""
-    xs, ys = [], []
+def tangled(d):
+    """Does one of a path's outlines cross itself? The engine draws the inner arc of a curved wall the wrong way round,
+    which leaves an outline like an hourglass."""
+    for part in d.split("M")[1:]:
+        ring = path_points("M" + part)
+        if not ring:
+            continue
+        ring = [p for p, q in zip(ring, ring[-1:] + ring[:-1]) if math.dist(p, q) > 1e-6]
+        edges = list(zip(ring, ring[1:] + ring[:1]))
+        for i, (a, b) in enumerate(edges):
+            for c, e in edges[i + 2:len(edges) - (i == 0)]:
+                if max(a[0], b[0]) < min(c[0], e[0]) or max(c[0], e[0]) < min(a[0], b[0]):
+                    continue
+                turn = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])  # noqa: E731
+                if turn(a, b, c) * turn(a, b, e) < -1e-9 and turn(c, e, a) * turn(c, e, b) < -1e-9:
+                    return True
+    return False
+
+
+def cut_path(verts, faces, plane, scale, offset):
+    """The outline a view's plane cuts from a solid (world mm), as a path on that view's paper; None when it misses."""
+    rings = dimensions.cut_rings(verts, faces, plane)
+    return " ".join("M" + " L".join(f"{offset[0] + x / scale:.5f},{offset[1] - y / scale:.5f}" for x, y in r) for r in rings) or None
+
+
+def redraw_tangled(model, group, scale):
+    """Replace the cut outlines the engine drew wrong. Returns the names of the elements it redrew."""
+    plane, page = json.loads(group.getAttribute("ifc:plane")), json.loads(group.getAttribute("ifc:matrix3"))
+    done = []
+    for g in group.getElementsByTagName("g"):
+        paths, guid = g.getElementsByTagName("path"), g.getAttribute("ifc:guid")
+        if not guid or g.getAttribute("class") == "IfcDoor" or not any(tangled(p.getAttribute("d")) for p in paths):
+            continue
+        el = model.ifc.by_guid(guid)
+        d = cut_path(*model.mesh(el), plane, scale, (page[0][2], page[1][2]))
+        if d:
+            paths[0].setAttribute("d", d)
+            for p in paths[1:]:
+                p.parentNode.removeChild(p)
+            done.append(el.Name or guid)
+    return done
+
+
+def paper_points(node):
+    """Every paper point of the paths under node, and the corners of its texts."""
+    out = []
     for p in node.getElementsByTagName("path"):
         pts = path_points(p.getAttribute("d"))
         if pts is None:  # an arc (door swing): take its numbers as points, close enough for cropping
             nums = [float(n) for n in NUM.findall(p.getAttribute("d"))]
             pts = list(zip(nums[0::2], nums[1::2]))
-        xs += [x for x, _ in pts]
-        ys += [y for _, y in pts]
+        out += pts
     for t in node.getElementsByTagName("text"):
         try:
             x, y = float(t.getAttribute("x")), float(t.getAttribute("y"))
         except ValueError:
             continue
         lines = max(1, len(t.getElementsByTagName("tspan")))
-        xs += [x - 8, x + 8]
-        ys += [y - 3 * lines, y + 3 * lines]
-    if not xs:
-        return None
-    return min(xs), min(ys), max(xs), max(ys)
+        out += [(x - 8, y - 3 * lines), (x + 8, y + 3 * lines)]
+    return out
+
+
+def extent(node):
+    """Paper bounding box (x0, y0, x1, y1) of the paths and texts under node, or None."""
+    pts = paper_points(node)
+    return (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)) if pts else None
 
 
 def nice_length_m(paper_mm, scale):
@@ -84,37 +138,98 @@ def nice_length_m(paper_mm, scale):
     return best
 
 
-def title_block(doc, x0, y, width, title, subtitle, scale):
+def fitted(text, size, width, smallest=1.6):
+    """(text, font size) that fits in width mm of paper: smaller first, then cut short. Arial averages about 0.56 of its
+    size per letter; bold a little more."""
+    text = " ".join(str(text).split())
+    size = max(smallest, min(size, width / (0.58 * max(1, len(text)))))
+    room = int(width / (0.58 * size))
+    return (text if len(text) <= room else text[:max(1, room - 1)] + "…"), size
+
+
+def title_fields(ifc, spec, scale, sheet, sheets):
+    """What a title block says, in order: [(key, label, value)], without the empty ones."""
+    given = (spec.get("title_block") or {}) if isinstance(spec, dict) else {}
+    project = next(iter(ifc.by_type("IfcProject")), None)
+    values = {"project": getattr(project, "LongName", None) or getattr(project, "Name", None) or "", "date": date.today().isoformat(),
+              **given, "scale": f"1:{scale}", "sheet": f"{sheet} of {sheets}"}
+    labels = (("project", "Project"), ("client", "Client"), ("scale", "Scale"), ("sheet", "Sheet"), ("date", "Date"),
+              ("revision", "Revision"), ("status", "Status"), ("drawn_by", "Drawn by"), ("checked_by", "Checked by"))
+    return [(k, label, values[k]) for k, label in labels if values.get(k)]
+
+
+def title_block(doc, x0, y0, x1, y1, title, fields, footer, scale):
+    """The sheet's frame (x0, y0, x1, y1) with a title block along its foot: project and client, the drawing's title, the
+    other fields in a grid, and a scale bar."""
     g = doc.createElement("g")
     g.setAttribute("class", "blender-mcp-title")
-    line = doc.createElement("path")
-    line.setAttribute("d", f"M{x0:.2f},{y:.2f} L{x0 + width:.2f},{y:.2f}")
-    g.appendChild(line)
-    for cls, dy, text in (("t1", 6.0, title), ("t2", 11.0, subtitle)):
+
+    def path(d, cls=None):
+        p = doc.createElement("path")
+        p.setAttribute("d", d)
+        if cls:
+            p.setAttribute("class", cls)
+        g.appendChild(p)
+
+    def text(x, y, words, cls, size, width, key=None):
+        words, size = fitted(words, size, width)
         t = doc.createElement("text")
         t.setAttribute("class", cls)
-        t.setAttribute("x", f"{x0:.2f}")
-        t.setAttribute("y", f"{y + dy:.2f}")
-        t.appendChild(doc.createTextNode(text))
+        t.setAttribute("x", f"{x:.2f}")
+        t.setAttribute("y", f"{y:.2f}")
+        t.setAttribute("style", f"font-size: {size:.2f}px")
+        if key:
+            t.setAttribute("data-field", key)
+        t.appendChild(doc.createTextNode(words))
         g.appendChild(t)
+
+    top, wide = y1 - TITLE_H, x1 - x0
+    path(f"M{x0:.2f},{y0:.2f} L{x1:.2f},{y0:.2f} L{x1:.2f},{y1:.2f} L{x0:.2f},{y1:.2f} Z", "frame")
+    path(f"M{x0:.2f},{top:.2f} L{x1:.2f},{top:.2f}", "frame")
+    bar_w = 52.0
+    a, b = x0 + 0.38 * wide, x1 - bar_w  # names | grid | scale bar
+    for x in (a, b):
+        path(f"M{x:.2f},{top:.2f} L{x:.2f},{y1:.2f}")
+    values = {k: v for k, _, v in fields}
+    names = " / ".join(values[k] for k in ("project", "client") if k in values)
+    if names:
+        keys = [(k, values[k]) for k in ("project", "client") if k in values]
+        each = (a - x0 - 4) / len(keys)
+        for i, (k, v) in enumerate(keys):
+            text(x0 + 2 + i * each, top + 3.6, k.capitalize(), "label", 1.7, each - 1)
+            text(x0 + 2 + i * each, top + 7.4, v, "value", 2.8, each - 1, k)
+    path(f"M{x0:.2f},{top + 9.5:.2f} L{a:.2f},{top + 9.5:.2f}")
+    text(x0 + 2, top + 13, "Drawing", "label", 1.7, 40)
+    text(x0 + 2, top + 18.2, title, "t1", 4, a - x0 - 4)
+    text(x0 + 2, y1 - 1.8, footer, "t2", 2, a - x0 - 4)
+    cells = [f for f in fields if f[0] not in ("project", "client")]
+    across = max(2, math.ceil(len(cells) / 2))
+    cw = (b - a) / across
+    path(f"M{a:.2f},{top + TITLE_H / 2:.2f} L{b:.2f},{top + TITLE_H / 2:.2f}")
+    for i in range(1, across):
+        path(f"M{a + i * cw:.2f},{top:.2f} L{a + i * cw:.2f},{y1:.2f}")
+    for i, (k, label, value) in enumerate(cells):
+        x, y = a + (i % across) * cw + 1.5, top + (i // across) * TITLE_H / 2
+        text(x, y + 3.6, label, "label", 1.7, cw - 2.5)
+        text(x, y + 8.6, value, "value", 2.8, cw - 2.5, k)
     bar = doc.createElement("g")
     bar.setAttribute("class", "blender-mcp-scalebar")
-    metres = nice_length_m(min(50.0, width * 0.4), scale)
+    metres = nice_length_m(bar_w - 12, scale)
     seg = metres * 1000 / scale / 4
-    bx = x0 + width - 4 * seg
+    bx = b + (bar_w - 4 * seg) / 2
     for i in range(4):
         r = doc.createElement("rect")
         r.setAttribute("x", f"{bx + i * seg:.3f}")
-        r.setAttribute("y", f"{y + 4:.2f}")
+        r.setAttribute("y", f"{top + 9:.2f}")
         r.setAttribute("width", f"{seg:.3f}")
-        r.setAttribute("height", "1.2")
+        r.setAttribute("height", "1.4")
         if i % 2 == 0:
             r.setAttribute("class", "f")
         bar.appendChild(r)
     for i, label in ((0, "0"), (4, f"{metres:g} m")):
         t = doc.createElement("text")
         t.setAttribute("x", f"{bx + i * seg:.3f}")
-        t.setAttribute("y", f"{y + 8.5:.2f}")
+        t.setAttribute("y", f"{top + 14:.2f}")
         t.appendChild(doc.createTextNode(label))
         bar.appendChild(t)
     g.appendChild(bar)
@@ -263,34 +378,48 @@ def make(ifc, folder, spec, job_id, model_name):
     root = source.documentElement
     groups = [n for n in root.childNodes if n.nodeType == 1 and n.tagName == "g"]
     keep = [n for n in root.childNodes if n.nodeType == 1 and n.tagName in ("defs", "style")]
-    out, used = [], set()
+    out, used, found = [], set(), []
     own_doors = doors_by_storey(ifc) if "plans" in views else {}
+    stairs = {p.GlobalId for st in ifc.by_type("IfcStair") for p in [st, *(q for r in st.IsDecomposedBy for q in r.RelatedObjects)]}
+    model = dimensions.Model(ifc)
     for g in groups:
         info = view_info(g, north)
-        if info and info[0] == "plan":
-            for d in [d for d in g.getElementsByTagName("g") if d.getAttribute("class") == "IfcDoor"]:
-                if d.getAttribute("ifc:guid") not in own_doors.get(info[2], ()):
-                    d.parentNode.removeChild(d)
-        box = extent(g)
-        if not info or not box:
+        if not info:
             continue
-        kind, name, storey = info
-        arrow = None
-        if kind == "plan" and north is not None:
-            d = paper_north(g, north)
-            if d is not None:  # room for the arrow right of the plan's top corner
-                arrow = (box[2] + MARGIN / 2 + NORTH_ARROW_R + 4, box[1] + NORTH_ARROW_R + 4, d)
-                box = (box[0], box[1], arrow[0] + NORTH_ARROW_R + 4, max(box[3], arrow[1] + NORTH_ARROW_R + 4))
+        for part in g.getElementsByTagName("g") if info[0] == "plan" else ():
+            guid = part.getAttribute("ifc:guid")
+            if part.getAttribute("class") == "IfcDoor" and guid not in own_doors.get(info[2], ()):
+                part.parentNode.removeChild(part)
+            elif guid in stairs:
+                part.setAttribute("class", part.getAttribute("class") + " blender-mcp-stair")
+        redrawn = redraw_tangled(model, g, scale) if info[0] != "elevation" else []
+        if paper_points(g):
+            found.append((g, info, redrawn))
+    order = {"plan": 0, "elevation": 1, "section": 2}
+    found.sort(key=lambda f: order[f[1][0]])
+    dimensioned = spec.get("dimensions", True) if isinstance(spec, dict) else True
+    for sheet, (g, (kind, name, storey), redrawn) in enumerate(found, 1):
         file = f"drawing-{slug(name)}.svg"
         n = 2
         while file in used:
             file = f"drawing-{slug(name)}-{n}.svg"
             n += 1
         used.add(file)
-        x0, y0 = box[0] - MARGIN, box[1] - MARGIN
-        w = box[2] - box[0] + 2 * MARGIN
-        h = box[3] - box[1] + 2 * MARGIN + TITLE_H
         doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
+        box, dims = extent(g), dimensions.group(doc)
+        if dimensioned:
+            around = dimensions.add(doc, dims, kind, g, model, paper_points(g), scale)
+            if around:
+                box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
+        arrow = None
+        if kind == "plan" and north is not None:
+            d = paper_north(g, north)
+            if d is not None:  # room for the arrow right of the plan's top corner
+                arrow = (box[2] + MARGIN / 2 + NORTH_ARROW_R + 4, box[1] + NORTH_ARROW_R + 4, d)
+                box = (box[0], box[1], arrow[0] + NORTH_ARROW_R + 4, max(box[3], arrow[1] + NORTH_ARROW_R + 4))
+        w = max(box[2] - box[0] + 2 * (MARGIN + FRAME), SHEET_W)
+        h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
+        x0, y0 = (box[0] + box[2] - w) / 2, box[1] - MARGIN - FRAME
         new = doc.documentElement
         for k, v in root.attributes.items():
             new.setAttribute(k, v)
@@ -300,17 +429,19 @@ def make(ifc, folder, spec, job_id, model_name):
         for n_ in keep:
             new.appendChild(doc.importNode(n_, True))
         style = doc.createElement("style")
-        style.appendChild(doc.createCDATASection(BLENDER_MCP_CSS + (ELEVATION_CSS if kind == "elevation" else "")))
+        style.appendChild(doc.createCDATASection(BLENDER_MCP_CSS + dimensions.CSS + (ELEVATION_CSS if kind == "elevation" else "")))
         new.appendChild(style)
         bg = doc.createElement("rect")
         for k, v in (("x", f"{x0:.3f}"), ("y", f"{y0:.3f}"), ("width", f"{w:.3f}"), ("height", f"{h:.3f}"), ("fill", "#fff")):
             bg.setAttribute(k, v)
         new.appendChild(bg)
         new.appendChild(doc.importNode(g, True))
+        if dims.childNodes:
+            new.appendChild(dims)
         if arrow:
             new.appendChild(north_arrow(doc, arrow[0], arrow[1], arrow[2], north))
-        new.appendChild(title_block(doc, box[0], box[3] + MARGIN - 4, box[2] - box[0], name,
-                                    f"Scale 1:{scale}   {model_name}   job {job_id}", scale))
+        new.appendChild(title_block(doc, x0 + FRAME, y0 + FRAME, x0 + w - FRAME, y0 + h - FRAME, name,
+                                    title_fields(ifc, spec, scale, sheet, len(found)), f"{model_name}   job {job_id}", scale))
         (folder / file).write_text(doc.toxml(), encoding="utf-8")
         tagged = {e.getAttribute("ifc:guid") for e in g.getElementsByTagName("g") if e.getAttribute("ifc:guid")}
         view = {"file": file, "kind": kind, "name": name, "storey": storey, "elements": len(tagged),
@@ -318,11 +449,11 @@ def make(ifc, folder, spec, job_id, model_name):
         if north is not None and kind == "elevation":
             sx, sy, _ = FACADE_SIDE[FACADE[g.getAttribute("ifc:name")]]
             view["facing_deg"] = round(bearing(sx, sy, north), 2)
+        if redrawn:
+            view["redrawn"] = redrawn
         if arrow:
             view["north_arrow"] = True
         out.append(view)
-    order = {"plan": 0, "elevation": 1, "section": 2}
-    out.sort(key=lambda v: order[v["kind"]])
     result = {"scale": scale, "views": out}
     if north is not None:
         result["true_north_deg"] = round(north, 4)

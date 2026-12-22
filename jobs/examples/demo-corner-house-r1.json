@@ -1,0 +1,587 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-corner-house-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "An L-shaped two-storey house: a roof with a wing, a stair with a quarter turn, a curved hall wall with a door in it.",
+  "parameters": {},
+  "dependencies": {},
+  "features": [
+    {
+      "op": "new_project",
+      "name": "Corner house",
+      "storeys": [
+        {
+          "name": "Ground",
+          "elevation_mm": 0,
+          "as": "ground"
+        },
+        {
+          "name": "Upper",
+          "elevation_mm": 3000,
+          "as": "upper"
+        }
+      ]
+    },
+    {
+      "op": "slab",
+      "name": "Ground slab",
+      "container": "$ground",
+      "outline_mm": [
+        [
+          0,
+          0
+        ],
+        [
+          11000,
+          0
+        ],
+        [
+          11000,
+          6500
+        ],
+        [
+          4500,
+          6500
+        ],
+        [
+          4500,
+          11000
+        ],
+        [
+          0,
+          11000
+        ]
+      ],
+      "depth_mm": 200
+    },
+    {
+      "op": "wall",
+      "name": "Ground South",
+      "container": "$ground",
+      "start_mm": [
+        0,
+        0
+      ],
+      "end_mm": [
+        11000,
+        0
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "ground_south"
+    },
+    {
+      "op": "wall",
+      "name": "Ground East",
+      "container": "$ground",
+      "start_mm": [
+        11000,
+        0
+      ],
+      "end_mm": [
+        11000,
+        6500
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "ground_east"
+    },
+    {
+      "op": "wall",
+      "name": "Ground Inner north",
+      "container": "$ground",
+      "start_mm": [
+        11000,
+        6500
+      ],
+      "end_mm": [
+        4500,
+        6500
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "ground_inner_north"
+    },
+    {
+      "op": "wall",
+      "name": "Ground Inner east",
+      "container": "$ground",
+      "start_mm": [
+        4500,
+        6250
+      ],
+      "end_mm": [
+        4500,
+        11000
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "ground_inner_east"
+    },
+    {
+      "op": "wall",
+      "name": "Ground Wing north",
+      "container": "$ground",
+      "start_mm": [
+        4500,
+        11000
+      ],
+      "end_mm": [
+        0,
+        11000
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "ground_wing_north"
+    },
+    {
+      "op": "wall",
+      "name": "Ground West",
+      "container": "$ground",
+      "start_mm": [
+        0,
+        11000
+      ],
+      "end_mm": [
+        0,
+        0
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "ground_west"
+    },
+    {
+      "op": "slab",
+      "name": "Upper floor",
+      "container": "$upper",
+      "outline_mm": [
+        [
+          0,
+          0
+        ],
+        [
+          11000,
+          0
+        ],
+        [
+          11000,
+          6500
+        ],
+        [
+          4500,
+          6500
+        ],
+        [
+          4500,
+          11000
+        ],
+        [
+          0,
+          11000
+        ]
+      ],
+      "depth_mm": 200,
+      "as": "upper_floor"
+    },
+    {
+      "op": "wall",
+      "name": "Upper South",
+      "container": "$upper",
+      "start_mm": [
+        0,
+        0
+      ],
+      "end_mm": [
+        11000,
+        0
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "upper_south"
+    },
+    {
+      "op": "wall",
+      "name": "Upper East",
+      "container": "$upper",
+      "start_mm": [
+        11000,
+        0
+      ],
+      "end_mm": [
+        11000,
+        6500
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "upper_east"
+    },
+    {
+      "op": "wall",
+      "name": "Upper Inner north",
+      "container": "$upper",
+      "start_mm": [
+        11000,
+        6500
+      ],
+      "end_mm": [
+        4500,
+        6500
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "upper_inner_north"
+    },
+    {
+      "op": "wall",
+      "name": "Upper Inner east",
+      "container": "$upper",
+      "start_mm": [
+        4500,
+        6250
+      ],
+      "end_mm": [
+        4500,
+        11000
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "upper_inner_east"
+    },
+    {
+      "op": "wall",
+      "name": "Upper Wing north",
+      "container": "$upper",
+      "start_mm": [
+        4500,
+        11000
+      ],
+      "end_mm": [
+        0,
+        11000
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "upper_wing_north"
+    },
+    {
+      "op": "wall",
+      "name": "Upper West",
+      "container": "$upper",
+      "start_mm": [
+        0,
+        11000
+      ],
+      "end_mm": [
+        0,
+        0
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "upper_west"
+    },
+    {
+      "op": "wall",
+      "name": "Hall curve",
+      "container": "$ground",
+      "start_mm": [
+        7400,
+        250
+      ],
+      "through_mm": [
+        6600,
+        2700
+      ],
+      "end_mm": [
+        4500,
+        4200
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 150,
+      "as": "hall"
+    },
+    {
+      "op": "opening",
+      "name": "Hall door",
+      "host": "$hall",
+      "offset_mm": 2300,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_RIGHT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "stair",
+      "name": "Main stair",
+      "container": "$ground",
+      "start_mm": [
+        2900,
+        5300
+      ],
+      "direction_deg": 180,
+      "width_mm": 1000,
+      "height_mm": 3000,
+      "landings": [
+        {
+          "after": 7,
+          "turn": "right"
+        }
+      ],
+      "as": "stair"
+    },
+    {
+      "op": "slab_opening",
+      "name": "Stairwell",
+      "host": "$upper_floor",
+      "outline_mm": [
+        [
+          240,
+          4800
+        ],
+        [
+          2400,
+          4800
+        ],
+        [
+          2400,
+          5800
+        ],
+        [
+          1240,
+          5800
+        ],
+        [
+          1240,
+          8320
+        ],
+        [
+          240,
+          8320
+        ]
+      ]
+    },
+    {
+      "op": "opening",
+      "name": "Front door",
+      "host": "$ground_south",
+      "offset_mm": 5300,
+      "width_mm": 1000,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Living window",
+      "host": "$ground_south",
+      "offset_mm": 8400,
+      "width_mm": 1800,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Study window",
+      "host": "$ground_south",
+      "offset_mm": 1200,
+      "width_mm": 1200,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "East window",
+      "host": "$ground_east",
+      "offset_mm": 2300,
+      "width_mm": 1600,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Garden window",
+      "host": "$ground_inner_north",
+      "offset_mm": 2300,
+      "width_mm": 1800,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Garden door",
+      "host": "$ground_inner_east",
+      "offset_mm": 1700,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_RIGHT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Wing window",
+      "host": "$ground_wing_north",
+      "offset_mm": 1500,
+      "width_mm": 1500,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bed 1 window",
+      "host": "$upper_south",
+      "offset_mm": 1500,
+      "width_mm": 1200,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Landing window",
+      "host": "$upper_south",
+      "offset_mm": 5000,
+      "width_mm": 1000,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bed 2 window",
+      "host": "$upper_south",
+      "offset_mm": 8400,
+      "width_mm": 1800,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Upper east window",
+      "host": "$upper_east",
+      "offset_mm": 2400,
+      "width_mm": 1500,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Upper garden window",
+      "host": "$upper_inner_north",
+      "offset_mm": 2300,
+      "width_mm": 1500,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Upper wing window",
+      "host": "$upper_wing_north",
+      "offset_mm": 1500,
+      "width_mm": 1500,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "roof",
+      "name": "Roof",
+      "container": "$upper",
+      "shape": "gable",
+      "corner_mm": [
+        0,
+        0
+      ],
+      "size_mm": [
+        11000,
+        6500
+      ],
+      "base_mm": 2800,
+      "pitch_deg": 35,
+      "thickness_mm": 200,
+      "overhang_mm": 400,
+      "gable_wall_mm": 250,
+      "wings": [
+        {
+          "side": "+y",
+          "offset_mm": 0,
+          "width_mm": 4500,
+          "length_mm": 4500
+        }
+      ],
+      "as": "roof"
+    }
+  ],
+  "outputs": {
+    "model": "demo-corner-house.ifc",
+    "quantities": true,
+    "drawings": {
+      "scale": 100,
+      "title_block": {
+        "client": "Example client",
+        "revision": "A",
+        "status": "Preliminary",
+        "drawn_by": "Blender MCP"
+      }
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcStair": 1,
+      "IfcRoof": 1,
+      "IfcStairFlight": 2,
+      "IfcDoor": 3
+    },
+    "layout": {}
+  }
+}

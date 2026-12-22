@@ -14,6 +14,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-house-r4` | 7 drawings at 1:50 (plans, elevations, sections); every cut wall 0 mm from where the model puts it; elevations 8000 × 3400 and 6000 × 3400 mm exactly |
 | `demo-house-r5` | TrueNorth 30°: elevations named North-east, South-east, South-west and North-west, north arrow within 0.001° on the plan; a front door and a back door with their swings drawn at the right hinge, opening inwards, and visible on the rendered sheet |
 | `demo-cottage-r1` | Two storeys, 23 elements: a stair (17 risers of 176.5 mm, 280 mm goings, 2,094 mm of headroom) through a stairwell, a 35° gable roof with gable walls, a swing door, 7 windows, quantities and 8 drawings. No clashes and nothing floating. Roof area 42.7 m² per side, measured along the slope |
+| `demo-corner-house-r1` | L-shaped, two storeys: a gable roof with a wing, a stair with a quarter-turn landing (17 risers of 176.5 mm, 2,447 mm of headroom), a curved hall wall (radii 4,055.9 and 4,205.9 mm) with a swing door, and 8 drawings with 96 dimensions and a title block. No clashes and nothing floating |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
 | `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
@@ -38,6 +39,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | `office-window-r1` | A window cut into the office's metre-unit wall, door/window fill recorded correctly for IFC2X3 |
 | `office-skid-r2`, `-r3` | The skid and an inch-unit flange inserted into the office: mm and inch converted to metres, volumes within 0.05 %, flange 229 × 229 × 60 mm. `-r3` places the skid by parameters and turns the flange −90° about Y onto the nozzle: its corner lands on the nozzle end, with no clash |
 | `office-qto-r1` | 19 elements, 143 quantities written to the model and to CSV |
+| `turned-house-r1` | A house turned 30°: a hip roof with two wings, a curved outer wall with a window, dimensions that follow the walls, every title block field filled. One warning, as intended: the curved wall stands out past the roof |
 | `office-drawings-r1` | 8 drawings at 1:100; every cut element 0 mm off; room areas 32.64 and 26.24 m² as modelled |
 
 ## What the checks caught during development
@@ -59,6 +61,9 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Roof lengths stored 1000× too small in a millimetre model | The roof check now compares the stored sizes with the mesh |
 | Roof areas taken on plan instead of along the slope (35.0 instead of 42.7 m² per side) | Reading the quantities by hand; the roof check now compares them |
 | A door on the ground floor drawn on the upper floor's plan too | Looking at the drawings; the drawings check now looks for doors of another storey |
+| Curved walls drawn as an hourglass on plans (the drawing engine runs the inner arc backwards) | Looking at the drawings; the drawings check now compares each cut's area with the model's own cut |
+| A second tampered drawing set (a false number, a missing window dimension, a wrong level, a wrong scale, a dimension moved off the building) | All five found by the drawings check |
+| A dimension row that ended 152 mm outside the building | The drawings check: both ends must be at a real edge |
 | The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |
 
 ## Timing (Windows 11 desktop)

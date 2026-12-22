@@ -50,7 +50,10 @@ def contain(ifc, container, el):
 
 def wall(ifc, res, body, f):
     """Wall along start_mm -> end_mm. align: which side of that line the wall body lies on, looking from start to
-    end ("center" default, "left", "right"). base_mm lifts the wall above the storey."""
+    end ("center" default, "left", "right"). base_mm lifts the wall above the storey. through_mm bends it: the line is
+    then the arc through that point."""
+    if "through_mm" in f:
+        return curved_wall(ifc, res, body, f)
     (x0, y0), (x1, y1) = ([num(res, c) for c in f["start_mm"]], [num(res, c) for c in f["end_mm"]])
     length = math.hypot(x1 - x0, y1 - y0)
     if length < 1:
@@ -69,6 +72,82 @@ def wall(ifc, res, body, f):
     rep = api.geometry.add_wall_representation(ifc, context=body, length=length / 1000, height=h / 1000, thickness=t / 1000)
     api.geometry.assign_representation(ifc, product=el, representation=rep)
     return el
+
+
+def curved_wall(ifc, res, body, f):
+    """A wall along an arc. Its placement is at the start of its line, local X along the wall there; the profile is two
+    true arcs, so the curve stays exact in the IFC."""
+    start, through, end = ([num(res, c) for c in f[k]] for k in ("start_mm", "through_mm", "end_mm"))
+    t, h = num(res, f["thickness_mm"]), num(res, f["height_mm"])
+    if t <= 0 or h <= 0:
+        raise ValueError(f"wall '{f['name']}': thickness and height must be positive")
+    try:
+        a = shapes.curved_wall(start, through, end, t, f.get("align", "center"))
+    except ValueError as exc:
+        raise ValueError(f"wall '{f['name']}': {exc}") from None
+    container = res.element(f["container"])
+    z = world_si(ifc, container)[2, 3] * 1000 + num(res, f.get("base_mm", 0))
+    way = 1 if a["sweep"] > 0 else -1
+    el = api.root.create_entity(ifc, ifc_class=f.get("ifc_class", "IfcWall"), name=f["name"])
+    contain(ifc, container, el)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=matrix_mm(
+        [*start, z], math.degrees(a["start_angle"]) + way * 90))
+    u = lambda v: float(model_units(ifc, v))  # noqa: E731
+    first, last = -way * math.pi / 2, -way * math.pi / 2 + a["sweep"]  # seen from the centre, in the wall's own axes
+    inner, outer = sorted((a["r_left"], a["r_right"]))
+    centre = (0.0, way * a["radius"])
+    at = lambda r, ang: (centre[0] + r * math.cos(ang), centre[1] + r * math.sin(ang))  # noqa: E731
+    low, high = min(first, last), max(first, last)
+
+    def arc(r, forward):
+        circle = ifc.createIfcCircle(ifc.createIfcAxis2Placement2D(ifc.createIfcCartesianPoint([u(v) for v in centre])), u(r))
+        ends = [(ifc.createIfcCartesianPoint([u(v) for v in at(r, ang)]),) for ang in (low, high)]
+        curve = ifc.createIfcTrimmedCurve(circle, ends[0], ends[1], True, "CARTESIAN")
+        return ifc.createIfcCompositeCurveSegment("CONTINUOUS", forward, curve)
+
+    def line(p, q):
+        curve = ifc.createIfcPolyline([ifc.createIfcCartesianPoint([u(v) for v in r]) for r in (p, q)])
+        return ifc.createIfcCompositeCurveSegment("CONTINUOUS", True, curve)
+    outline = ifc.createIfcCompositeCurve([arc(outer, True), line(at(outer, high), at(inner, high)),
+                                           arc(inner, False), line(at(inner, low), at(outer, low))], False)
+    origin = ifc.createIfcAxis2Placement3D(ifc.createIfcCartesianPoint((0.0, 0.0, 0.0)))
+    solid = ifc.createIfcExtrudedAreaSolid(ifc.createIfcArbitraryClosedProfileDef("AREA", None, outline), origin,
+                                           ifc.createIfcDirection((0.0, 0.0, 1.0)), u(h))
+    api.geometry.assign_representation(ifc, product=el, representation=ifc.createIfcShapeRepresentation(
+        body, body.ContextIdentifier, "SweptSolid", [solid]))
+    return el
+
+
+def curve_of(ifc, host):
+    """A wall that curved_wall() made, read back (mm, in its own axes): the line starts at the origin along +X and bends
+    around (0, centre_y). None for any other element."""
+    reps = host.Representation.Representations if host.Representation else ()
+    body = next((r for r in reps if r.RepresentationIdentifier == "Body"), None)
+    solid = body.Items[0] if body and len(body.Items) == 1 and body.Items[0].is_a("IfcExtrudedAreaSolid") else None
+    outline = getattr(solid.SweptArea, "OuterCurve", None) if solid else None
+    if outline is None or not outline.is_a("IfcCompositeCurve") or len(outline.Segments) != 4:
+        return None
+    arcs = [s.ParentCurve for s in outline.Segments if s.ParentCurve.is_a("IfcTrimmedCurve") and s.ParentCurve.BasisCurve.is_a("IfcCircle")]
+    if len(arcs) != 2:
+        return None
+    mm = uu.calculate_unit_scale(ifc) * 1000
+    (cx, cy), other = ([float(c) * mm for c in a.BasisCurve.Position.Location.Coordinates] for a in arcs)
+    if math.dist((cx, cy), other) > 0.01 or abs(cx) > 0.01 or abs(cy) < 1:
+        return None
+    ends = [np.array(t[0].Coordinates, float) * mm - (cx, cy) for t in (arcs[0].Trim1, arcs[0].Trim2)]
+    turn = (math.atan2(*ends[1][::-1]) - math.atan2(*ends[0][::-1])) % (2 * math.pi)
+    inner, outer = sorted(a.BasisCurve.Radius * mm for a in arcs)
+    return {"centre_y": cy, "radius": abs(cy), "inner": inner, "outer": outer, "length": abs(cy) * turn, "height": solid.Depth * mm}
+
+
+def curved_quantities(ifc, host):
+    """A curved wall's length along the middle of its thickness, its thickness and height in SI (None for other walls):
+    the quantity rules measure a wall's bounding box."""
+    c = curve_of(ifc, host)
+    if c is None:
+        return None
+    return {"length": c["length"] / c["radius"] * (c["inner"] + c["outer"]) / 2000, "thickness": (c["outer"] - c["inner"]) / 1000,
+            "height": c["height"] / 1000}
 
 
 def slab(ifc, res, body, f):
@@ -105,24 +184,38 @@ def host_extent(host):
 def opening(ifc, res, body, f):
     """Rectangular opening in a wall: offset_mm along the wall from its start, sill_mm above its base, through its
     whole thickness. fill: {"ifc_class": "IfcDoor"|"IfcWindow", ...} adds the door/window. Returns the fill (or
-    the opening when there is none)."""
+    the opening when there is none). In a curved wall offset_mm runs along its line and the opening is a straight box,
+    square to the wall in its middle."""
     host = res.element(f["host"])
     along, sill = num(res, f["offset_mm"]), num(res, f.get("sill_mm", 0))
     width, height = num(res, f["width_mm"]), num(res, f["height_mm"])
     lo, hi = host_extent(host)
     lo_mm, hi_mm = lo * 1000, hi * 1000
+    curve = curve_of(ifc, host)
+    if curve:  # below, x runs along the wall's line and y across it, 0 on the line and positive to the left
+        way = 1 if curve["centre_y"] > 0 else -1
+        faces = sorted(way * (curve["radius"] - r) for r in (curve["inner"], curve["outer"]))
+        lo_mm, hi_mm = np.array([0, faces[0], lo_mm[2]]), np.array([curve["length"], faces[1], hi_mm[2]])
     if along < lo_mm[0] - 0.5 or along + width > hi_mm[0] + 0.5:
         raise ValueError(f"opening '{f['name']}' runs {along:.0f}-{along + width:.0f} mm along the host, "
                          f"which is {lo_mm[0]:.0f}-{hi_mm[0]:.0f} mm long")
     if sill < lo_mm[2] - 0.5 or sill + height > hi_mm[2] + 0.5:
         raise ValueError(f"opening '{f['name']}' spans {sill:.0f}-{sill + height:.0f} mm high, "
                          f"the host {lo_mm[2]:.0f}-{hi_mm[2]:.0f} mm")
-    host_m = world_si(ifc, host)
+    host_m, pad = world_si(ifc, host), OPENING_PAD_MM
+    if curve:
+        if width / 2 >= curve["inner"]:
+            raise ValueError(f"opening '{f['name']}' is too wide for its curved wall (inner radius {curve['inner']:.0f} mm)")
+        turn = way * (along + width / 2) / curve["radius"]
+        middle = matrix_mm([curve["radius"] * math.sin(abs(turn)), way * curve["radius"] * (1 - math.cos(turn)), 0], math.degrees(turn))
+        host_m = host_m @ middle @ matrix_mm([-along - width / 2, 0, 0])
+        bend = curve["inner"] - math.sqrt(curve["inner"] ** 2 - width ** 2 / 4)  # the faces curve away from a straight box
+        pad += bend
     op = api.root.create_entity(ifc, ifc_class="IfcOpeningElement", name=f"Opening {f['name']}")
     api.geometry.edit_object_placement(ifc, product=op, is_si=True,
-                                       matrix=host_m @ matrix_mm([along, lo_mm[1] - OPENING_PAD_MM, sill]))
+                                       matrix=host_m @ matrix_mm([along, lo_mm[1] - pad, sill]))
     rep = api.geometry.add_wall_representation(ifc, context=body, length=width / 1000, height=height / 1000,
-                                               thickness=(hi_mm[1] - lo_mm[1] + 2 * OPENING_PAD_MM) / 1000)
+                                               thickness=(hi_mm[1] - lo_mm[1] + 2 * pad) / 1000)
     api.geometry.assign_representation(ifc, product=op, representation=rep)
     api.feature.add_feature(ifc, feature=op, element=host)
     fill = f.get("fill")
@@ -244,15 +337,27 @@ def slab_opening(ifc, res, body, f):
     return op
 
 
+def stair_kind(landings):
+    """IFC's name for the shape a stair's landings give it."""
+    turns = [p["turn"] for p in landings]
+    if not turns:
+        return "STRAIGHT_RUN_STAIR"
+    if len(turns) == 1:
+        return {"none": "TWO_STRAIGHT_RUN_STAIR", "left": "QUARTER_TURN_STAIR", "right": "QUARTER_TURN_STAIR"}.get(turns[0], "HALF_TURN_STAIR")
+    quarters = turns in (["left"] * len(turns), ["right"] * len(turns))
+    return {2: "TWO_QUARTER_TURN_STAIR", 3: "THREE_QUARTER_TURN_STAIR"}.get(len(turns) if quarters else 0, "NOTDEFINED")
+
+
 def stair(ifc, res, body, f):
-    """A straight stair: an IfcStair holding one IfcStairFlight. start_mm is the foot of the first riser on the line
-    the stair follows; direction_deg the way up (0 = +X, anticlockwise); align as for walls."""
+    """A stair: an IfcStair holding an IfcStairFlight per flight and an IfcSlab (LANDING) per landing. start_mm is the foot
+    of the first riser on the line the stair follows; direction_deg the way up (0 = +X, anticlockwise); align as for
+    walls. landings: each `after` a riser, turning none, left, right, half_left or half_right."""
     height, width = num(res, f["height_mm"]), num(res, f["width_mm"])
-    if width <= 0:
-        raise ValueError(f"stair '{f['name']}': width must be positive")
+    landings = [{"after": num(res, p["after"]), "turn": p["turn"],
+                 **{k: num(res, p[k + "_mm"]) for k in ("length", "gap") if k + "_mm" in p}} for p in f.get("landings", [])]
     try:
-        s = shapes.stair(height, num(res, f.get("going_mm", 280)), num(res, f.get("waist_mm", 150)),
-                         num(res, f["risers"]) if "risers" in f else None)
+        s = shapes.stair_flights(height, num(res, f.get("going_mm", 280)), num(res, f.get("waist_mm", 150)), width, landings,
+                                 num(res, f["risers"]) if "risers" in f else None)
     except ValueError as exc:
         raise ValueError(f"stair '{f['name']}': {exc}") from None
     container = res.element(f["container"])
@@ -261,25 +366,32 @@ def stair(ifc, res, body, f):
     aside = {"center": 0.0, "left": width / 2, "right": -width / 2}[f.get("align", "center")]
     m = matrix_mm([x, y, z], num(res, f.get("direction_deg", 0))) @ matrix_mm([0, aside, 0])
     el = api.root.create_entity(ifc, ifc_class="IfcStair", name=f["name"])
-    set_kind(el, "STRAIGHT_RUN_STAIR")
+    set_kind(el, stair_kind(landings))
     contain(ifc, container, el)
     api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
-    # The side profile stands upright (its y is up) and is extruded across the stair, towards local -Y.
-    flight = part_of(ifc, el, "IfcStairFlight", f"{f['name']} Flight", m,
-                     extrusion(ifc, body, s["profile"], width, origin=(0, width / 2, 0), axis=(0, -1, 0)))
-    if hasattr(flight, "PredefinedType"):
-        flight.PredefinedType = "STRAIGHT"
-    setattr(flight, "NumberOfRisers" if hasattr(flight, "NumberOfRisers") else "NumberOfRiser", s["risers"])
-    flight.NumberOfTreads, flight.RiserHeight = s["treads"], model_units(ifc, s["riser"])
-    flight.TreadLength = model_units(ifc, s["going"])
+    for i, run in enumerate(s["flights"], 1):
+        # The side profile stands upright (its y is up) and is extruded across the stair, towards local -Y.
+        flight = part_of(ifc, el, "IfcStairFlight", f"{f['name']} Flight" + (f" {i}" if landings else ""),
+                         m @ matrix_mm([*run["at"], run["base"]], run["heading"]),
+                         extrusion(ifc, body, run["profile"], width, origin=(0, width / 2, 0), axis=(0, -1, 0)))
+        if hasattr(flight, "PredefinedType"):
+            flight.PredefinedType = "STRAIGHT"
+        setattr(flight, "NumberOfRisers" if hasattr(flight, "NumberOfRisers") else "NumberOfRiser", run["risers"])
+        flight.NumberOfTreads, flight.RiserHeight = run["risers"] - 1, model_units(ifc, s["riser"])
+        flight.TreadLength = model_units(ifc, s["going"])
+    for i, p in enumerate(s["landings"], 1):
+        part_of(ifc, el, "IfcSlab", f"{f['name']} Landing {i}", m, extrusion(
+            ifc, body, p["outline"], p["thickness"], origin=(0, 0, p["top"] - p["thickness"])), predefined_type="LANDING")
     return el
 
 
 def roof(ifc, res, body, f):
     """A pitched roof over a rectangle: an IfcRoof holding one IfcSlab (ROOF) per plane. corner_mm and size_mm are the
-    walls' outer faces, base_mm the wall tops above the storey; gable_wall_mm also builds the end walls up to it."""
+    walls' outer faces, base_mm the wall tops above the storey; gable_wall_mm also builds the end walls up to it. wings
+    are lower roofs at right angles that run into an eaves side: L, T, U and cross shapes."""
     length, width = (num(res, c) for c in f["size_mm"])
     pitch, options = num(res, f["pitch_deg"]), {"ridge": f.get("ridge"), "low_side": f.get("low_side")}
+    options["wings"] = [{"side": w["side"], **{k: num(res, w[k + "_mm"]) for k in ("offset", "width", "length")}} for w in f.get("wings", [])]
     try:
         r = shapes.roof(f["shape"], length, width, pitch, num(res, f["thickness_mm"]), num(res, f.get("overhang_mm", 0)), **options)
         ends = shapes.gable_walls(f["shape"], length, width, pitch, num(res, f["gable_wall_mm"]), **options) if "gable_wall_mm" in f else []
@@ -295,7 +407,7 @@ def roof(ifc, res, body, f):
     for p in r["planes"]:
         pts = np.array([(a, b, c) for (a, b), c in zip(p["outline"], p["z"])], float)
         ex = (pts[1] - pts[0]) / np.linalg.norm(pts[1] - pts[0])
-        n = np.cross(ex, pts[2] - pts[0])
+        n = np.cross(pts, np.roll(pts, -1, axis=0)).sum(0)  # summed over the outline, which may have inner corners
         n /= np.linalg.norm(n)
         ey = np.cross(n, ex)
         flat = [((q - pts[0]) @ ex, (q - pts[0]) @ ey) for q in pts]

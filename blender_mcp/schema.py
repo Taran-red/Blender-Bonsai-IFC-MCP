@@ -5,6 +5,7 @@ against the schema, expanded, and the expanded job is checked again and is what 
 Problems in a feature a loop made name where it came from, e.g. `features/2 (repeat, i=1, j=0) → features/0`.
 """
 import difflib
+import importlib.util
 import json
 import re
 from functools import lru_cache
@@ -167,6 +168,43 @@ def _overlapping_openings(features, parameters):
     return problems
 
 
+@lru_cache(maxsize=1)
+def _shapes():
+    """The builder's own geometry (blender/shapes.py: plain numbers, no Blender), to refuse a shape before a run."""
+    spec = importlib.util.spec_from_file_location("blender_mcp_shapes", ROOT / "blender" / "shapes.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _unbuildable(f, parameters):
+    """Why this wall, stair or roof can't be built, or None (also when a number isn't known until the run)."""
+    shapes = _shapes()
+    def n(field, default=None, of=f): return _number(of.get(field, default), parameters)
+    def many(field, *keys): return [{**p, **{k: n(k + "_mm", 0, p) for k in keys if k + "_mm" in p}} for p in f.get(field, [])]
+    try:
+        if f["op"] == "wall" and "through_mm" in f:
+            points = [[_number(c, parameters) for c in f[k]] for k in ("start_mm", "through_mm", "end_mm")]
+            numbers = [c for p in points for c in p] + [n("thickness_mm")]
+            if None not in numbers:
+                shapes.curved_wall(*points, n("thickness_mm"), f.get("align", "center"))
+        elif f["op"] == "stair":
+            landings = [{**p, "after": n("after", None, p)} for p in many("landings", "length", "gap")]
+            numbers = [n("height_mm"), n("going_mm", 280), n("waist_mm", 150), n("width_mm")]
+            risers = n("risers") if "risers" in f else None
+            known = [*numbers, *(v for p in landings for k, v in p.items() if k in ("after", "length", "gap"))]
+            if None not in known and ("risers" in f) == (risers is not None):
+                shapes.stair_flights(*numbers, landings, risers)
+        elif f["op"] == "roof":
+            wings = many("wings", "offset", "width", "length")
+            size = [_number(c, parameters) for c in f["size_mm"]]
+            numbers = [*size, n("pitch_deg"), n("thickness_mm"), n("overhang_mm", 0)]
+            if None not in [*numbers, *(w[k] for w in wings for k in ("offset", "width", "length"))]:
+                shapes.roof(f["shape"], *numbers, ridge=f.get("ridge"), low_side=f.get("low_side"), wings=wings)
+    except ValueError as exc:
+        return str(exc)
+
+
 def _schema_problems(job) -> list[str]:
     problems = []
     for err in sorted(_validator().iter_errors(job), key=lambda e: list(e.absolute_path)):
@@ -280,6 +318,15 @@ def _rules(job) -> list[str]:
                     problems.append(f"{where}: {field} is for {shape} roofs; this one is {f['shape']}")
             if "gable_wall_mm" in f and f["shape"] == "hip":
                 problems.append(f"{where}: a hip roof has no gables; leave out gable_wall_mm")
+        for k, p in enumerate(f.get("landings", []) if f["op"] == "stair" else [], 1):
+            if "length_mm" in p and p["turn"] in ("left", "right"):
+                problems.append(f"{where}: landing {k} turns a quarter, so it is square (the stair's width); leave out length_mm")
+            if "gap_mm" in p and not p["turn"].startswith("half"):
+                problems.append(f"{where}: landing {k}: gap_mm is the space between the flights of a half turn; leave it out")
+        if f["op"] in ("wall", "stair", "roof") and not any(p.startswith(where) for p in problems):
+            why = _unbuildable(f, job["parameters"])
+            if why:
+                problems.append(f"{where}: {why}")
         if f["op"] == "new_project":
             defined |= {s["as"] for s in f.get("storeys", []) if "as" in s}
         if "as" in f:

@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "job_id": "turned-house-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "parameters": {},
+  "dependencies": {},
+  "features": [
+    {
+      "op": "new_project",
+      "name": "Turned house with a project name too long for its box",
+      "storeys": [
+        {
+          "name": "Ground",
+          "elevation_mm": 0,
+          "as": "g"
+        },
+        {
+          "name": "First floor with a long name",
+          "elevation_mm": 3000,
+          "as": "u"
+        }
+      ]
+    },
+    {
+      "op": "slab",
+      "name": "Slab",
+      "container": "$g",
+      "outline_mm": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          10392.305,
+          6000.0
+        ],
+        [
+          6892.305,
+          12062.178
+        ],
+        [
+          -3500.0,
+          6062.178
+        ]
+      ],
+      "depth_mm": 200
+    },
+    {
+      "op": "wall",
+      "name": "S",
+      "container": "$g",
+      "start_mm": [
+        0.0,
+        0.0
+      ],
+      "end_mm": [
+        10392.305,
+        6000.0
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 300,
+      "align": "left",
+      "as": "s"
+    },
+    {
+      "op": "wall",
+      "name": "E",
+      "container": "$g",
+      "start_mm": [
+        10392.305,
+        6000.0
+      ],
+      "end_mm": [
+        6892.305,
+        12062.178
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 300,
+      "align": "left",
+      "as": "e",
+      "through_mm": [
+        9681.535,
+        9631.089
+      ]
+    },
+    {
+      "op": "wall",
+      "name": "N",
+      "container": "$g",
+      "start_mm": [
+        6892.305,
+        12062.178
+      ],
+      "end_mm": [
+        -3500.0,
+        6062.178
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 300,
+      "align": "left",
+      "as": "n"
+    },
+    {
+      "op": "wall",
+      "name": "W",
+      "container": "$g",
+      "start_mm": [
+        -3500.0,
+        6062.178
+      ],
+      "end_mm": [
+        0.0,
+        0.0
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 300,
+      "align": "left",
+      "as": "w"
+    },
+    {
+      "op": "wall",
+      "name": "Mid",
+      "container": "$g",
+      "start_mm": [
+        4180.127,
+        2759.808
+      ],
+      "end_mm": [
+        980.127,
+        8302.37
+      ],
+      "height_mm": 2800,
+      "thickness_mm": 120,
+      "align": "left",
+      "as": "mid"
+    },
+    {
+      "op": "opening",
+      "name": "D1",
+      "host": "$s",
+      "offset_mm": 1500,
+      "width_mm": 1000,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "right"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "W1",
+      "host": "$s",
+      "offset_mm": 7000,
+      "width_mm": 2400,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "W2",
+      "host": "$e",
+      "offset_mm": 3000,
+      "width_mm": 1500,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "W3",
+      "host": "$n",
+      "offset_mm": 2000,
+      "width_mm": 1200,
+      "height_mm": 1300,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "D2",
+      "host": "$mid",
+      "offset_mm": 3000,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "sill_mm": 0,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_RIGHT"
+      }
+    },
+    {
+      "op": "roof",
+      "name": "R",
+      "container": "$g",
+      "shape": "hip",
+      "corner_mm": [
+        0.0,
+        0.0
+      ],
+      "size_mm": [
+        12000,
+        7000
+      ],
+      "rotation_z_deg": 30,
+      "base_mm": 2800,
+      "pitch_deg": 25,
+      "thickness_mm": 200,
+      "overhang_mm": 500,
+      "wings": [
+        {
+          "side": "-y",
+          "offset_mm": 7000,
+          "width_mm": 4000,
+          "length_mm": 2500
+        },
+        {
+          "side": "+y",
+          "offset_mm": 0,
+          "width_mm": 5000,
+          "length_mm": 2000
+        }
+      ]
+    }
+  ],
+  "outputs": {
+    "model": "turned-house.ifc",
+    "quantities": true,
+    "drawings": {
+      "scale": 100,
+      "title_block": {
+        "client": "Example client",
+        "drawn_by": "A",
+        "checked_by": "B",
+        "revision": "P02",
+        "status": "Preliminary"
+      }
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcProject": 1
+    }
+  }
+}

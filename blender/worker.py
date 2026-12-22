@@ -23,7 +23,7 @@ try:
     for mod in ("project", "unit", "context", "root", "aggregate", "spatial", "geometry", "pset"):
         importlib.import_module(f"ifcopenshell.api.{mod}")
     import elements  # noqa: E402  (needs ifcopenshell, so imported here)
-    from elements import sloped_quantities  # noqa: E402
+    from elements import curved_quantities, sloped_quantities  # noqa: E402
     native["ifcopenshell"] = ifcopenshell.version
 except Exception as exc:  # Bonsai/IfcOpenShell missing: the host is not ready
     native["error"] = f"{type(exc).__name__}: {exc}"
@@ -259,6 +259,14 @@ def take_quantities(spec):
                 q, m, m2 = sloped_quantities(ifc, part), uu.calculate_unit_scale(ifc), uu.calculate_unit_scale(ifc, "AREAUNIT")
                 sizes.update(GrossArea=q["area"] / m2, NetArea=q["area"] / m2, Perimeter=q["perimeter"] / m,  # model's units
                              Length=q["length"] / m, Width=q["width"] / m, Depth=q["thickness"] / m)
+    for el, sets in results.items():  # and curved walls along their curve, not by their bounding box
+        sizes = sets.get("Qto_WallBaseQuantities")
+        c = curved_quantities(ifc, el) if sizes else None
+        if c:
+            m, m2, m3 = (uu.calculate_unit_scale(ifc, *k) for k in ((), ("AREAUNIT",), ("VOLUMEUNIT",)))
+            sizes.update(Length=c["length"] / m, Width=c["thickness"] / m, GrossSideArea=c["length"] * c["height"] / m2)
+            if "NetVolume" in sizes:
+                sizes["NetSideArea"] = sizes["NetVolume"] * m3 / c["thickness"] / m2
     qto.edit_qtos(ifc, results)
     rows = 0
     with open(folder / "quantities.csv", "w", newline="", encoding="utf-8") as fh:
@@ -321,6 +329,8 @@ def element_op(build):
             aliases[f_["as"]] = el
         if f_["op"] in ("slab_opening", "stair", "roof"):  # the verifier measures each of these against the job
             native.setdefault("built", {}).setdefault(f_["op"], []).append(el.GlobalId)
+        elif f_["op"] == "wall" and "through_mm" in f_:
+            native.setdefault("built", {}).setdefault("curved_wall", []).append(el.GlobalId)
         fill = f_.get("fill") or {}
         if fill.get("operation_type"):  # the verifier checks each of these swings in the model and on the plans
             native.setdefault("door_swings", []).append({"guid": el.GlobalId, "name": el.Name,
