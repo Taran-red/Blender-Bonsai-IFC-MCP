@@ -169,3 +169,25 @@ def test_railings_are_accepted(fields):
 def test_railings_that_cannot_be_built(fields, says):
     p = only(check(room(STAIR, {"op": "railing", "name": "R", **fields})))
     assert says in p and "features[" in p
+
+
+# ---- columns and beams
+
+COLUMN = {"op": "column", "name": "C", "container": "$g", "at_mm": [1000, 1000], "height_mm": 2700, "profile": "HEA200"}
+BEAM = {"op": "beam", "name": "B", "container": "$g", "start_mm": [0, 1000], "end_mm": [5000, 1000], "top_mm": 3000, "profile": "IPE300"}
+
+
+@pytest.mark.parametrize("feature", [
+    COLUMN, {**COLUMN, "rotation_z_deg": 90, "base_mm": 50, "material": "S355", "as": "c"}, BEAM, {**BEAM, "material": "S355", "as": "b"},
+    {**COLUMN, "profile": {"shape": "rectangle", "width_mm": {"param": "w"}, "depth_mm": 400}}, {**BEAM, "profile": {"shape": "pipe", "diameter_mm": 168.3, "wall_mm": 7.1}}])
+def test_columns_and_beams_are_accepted(feature):
+    assert check(room(feature, w=300)) == []
+
+
+@pytest.mark.parametrize("feature,says", [
+    ({**COLUMN, "profile": "HEA210"}, "HEA200, HEA220"), ({**COLUMN, "height_mm": 0}, "height"), ({**BEAM, "end_mm": [0, 1000]}, "same place"),
+    ({**BEAM, "profile": {"shape": "box", "width_mm": 100, "depth_mm": 100, "wall_mm": 50}}, "no hollow"),
+    ({**BEAM, "profile": {"shape": "rectangle", "width_mm": 100}}, "depth_mm"),
+    ({k: v for k, v in BEAM.items() if k != "top_mm"}, "top_mm")])
+def test_columns_and_beams_that_cannot_be_built(feature, says):
+    assert says in only(check(room(feature)))

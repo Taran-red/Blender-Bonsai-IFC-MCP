@@ -1,6 +1,7 @@
 """Drawings: floor plans, elevations and sections from the model with ifcopenshell.draw (the engine behind Bonsai's
 drawings), one true-scale SVG per view (1 SVG unit = 1 mm of paper), dimensioned (dimensions.py), on a standard sheet
-(paper.py) with a frame, a title block and a scale bar.
+(paper.py) with a frame, a title block and a scale bar. Doors and windows are tagged on the plans and listed on a schedule
+sheet at the end (schedule.py).
 
 Elevations are named for the face they show (see FACADE: 0.9 swaps North and South). +Y is north unless the model
 has a TrueNorth: then each face is named by its compass bearing (8 points) and every plan gets a north arrow.
@@ -18,6 +19,7 @@ from xml.dom import minidom
 
 import dimensions
 import paper as papers
+import schedule
 
 VIEW_FLAGS = {"plans": "auto_floorplan", "elevations": "auto_elevation", "sections": "auto_section"}
 MARGIN = 12.0  # mm of paper around a view, inside the frame, on a sheet cut to its drawing ("paper": "fit")
@@ -40,6 +42,7 @@ text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; 
 .blender-mcp-scalebar rect { stroke: #000; stroke-width: 0.2; fill: #fff; }
 .blender-mcp-scalebar rect.f { fill: #000; }
 .blender-mcp-scalebar text { font-size: 2.2px; text-anchor: middle; }
+.blender-mcp-note { font-size: 2px; fill: #333; text-anchor: start; }
 """
 
 # The engine stands an elevation's plane just outside the walls, so it cuts whatever reaches further (a roof's overhang)
@@ -47,6 +50,10 @@ text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; 
 ELEVATION_CSS = """
 g[class^="Ifc"] path { fill: #fff; stroke: #000; stroke-width: 0.18; }
 """
+
+# Said on every dimensioned plan: the two don't add up unless one knows that the walls lie between them.
+PLAN_NOTE = "Dimensions in mm. Outside: to the outer faces of the walls. Inside rooms: clear, between the inner faces of the walls."
+COLUMNS_NOTE = "Dimensions in mm, between the middles of the columns. Overall: to their outer faces."
 
 NUM = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
@@ -162,7 +169,7 @@ def title_fields(ifc, spec, scale, sheet, sheets):
 
 def title_block(doc, x0, y0, x1, y1, title, fields, footer, scale):
     """The sheet's frame (x0, y0, x1, y1) with a title block in its foot, on the right when the sheet is wide: project and client, the drawing's title, the
-    other fields in a grid, and a scale bar."""
+    other fields in a grid, and a scale bar (none on a sheet without a scale)."""
     g = doc.createElement("g")
     g.setAttribute("class", "blender-mcp-title")
 
@@ -216,6 +223,8 @@ def title_block(doc, x0, y0, x1, y1, title, fields, footer, scale):
         x, y = a + (i % across) * cw + 1.5, top + (i // across) * TITLE_H / 2
         text(x, y + 3.6, label, "label", 1.7, cw - 2.5)
         text(x, y + 8.6, value, "value", 2.8, cw - 2.5, k)
+    if scale is None:
+        return g
     bar = doc.createElement("g")
     bar.setAttribute("class", "blender-mcp-scalebar")
     metres = nice_length_m(bar_w - 12, scale)
@@ -397,10 +406,60 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north):
     return dict(root.attributes.items()), keep, found
 
 
-def lay_out(found, model, scale, north, dimensioned):
-    """What stands around each view: [{"doc", "dims" (group), "arrow", "box" (paper, all of it), "bare" (paper, the view)}]."""
+def pieces_of(path):
+    """A path's straight pieces: [((x, y), (x, y))]."""
     out = []
-    for g, (kind, _, _), _ in found:
+    for part in path.split("M")[1:]:
+        pts = path_points("M" + part)
+        if pts is None:  # the engine draws swings as straight pieces too, so this is rare
+            continue
+        out += list(zip(pts, pts[1:] + (pts[:1] if part.rstrip().endswith(("Z", "z")) else [])))
+    return out
+
+
+def words_on(node, size, letter):
+    """The outlines that the texts under node take: [corners]."""
+    out = []
+    for t in node.getElementsByTagName("text"):
+        said = t.getElementsByTagName("tspan") or [t]
+        x, y = float(t.getAttribute("x")), float(t.getAttribute("y"))
+        half = max(len("".join(c.data for c in s.childNodes if c.nodeType == 3)) for s in said) * letter * size / 2 + 0.2
+        up, down = (size, 0.3) if said == [t] else (1.4 * size * len(said) / 2 + 0.3,) * 2
+        turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
+        a = math.radians(float(turn.group(1))) if turn else 0.0
+        out.append([(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a))
+                    for u, v in ((-half, -up), (half, -up), (half, down), (-half, down))])
+    return out
+
+
+def tag_view(doc, g, storey, dims, listed, scale):
+    """The tags of one plan (a group, or None): one beside every door and window it shows, and beside those in its storey's
+    walls that are above its cut. listed: (rows, items) of the schedule."""
+    marks = {guid: r["mark"] for r in listed[0] for guid in r["guids"]}
+    plane, page = json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3"))
+    shown = {p.getAttribute("ifc:guid") for p in g.getElementsByTagName("g") if p.getElementsByTagName("path")}
+    spot = lambda x, y: (page[0][2] + sum((v - plane[i][3] * 1000) * plane[i][0] for i, v in enumerate((x, y))) / scale,  # noqa: E731
+                         page[1][2] - sum((v - plane[i][3] * 1000) * plane[i][1] for i, v in enumerate((x, y))) / scale)
+    here = [it for it in listed[1] if it["guid"] in shown or it["storey_guid"] == storey and it["in_wall"]]
+    solids, shapes = [], []
+    for part in g.getElementsByTagName("g"):
+        what = part.getAttribute("class")
+        cut = [e for p in part.childNodes if p.nodeName == "path" for e in pieces_of(p.getAttribute("d"))]
+        if what.startswith(("IfcWall", "IfcColumn")):
+            solids.append(cut)
+        elif not what.startswith(("IfcSpace", "IfcSlab", "IfcRoof", "IfcCovering")):
+            shapes += cut
+    lines = [e for p in dims.getElementsByTagName("path") for e in pieces_of(p.getAttribute("d"))]
+    taken = words_on(g, 2.5, 0.6) + words_on(dims, dimensions.TEXT, 0.556)
+    placed = schedule.place([{"mark": marks[it["guid"]], "quad": [spot(*c) for c in it["foot"]]} for it in here], solids, lines, taken, shapes)
+    drawn = [{**t, "mark": marks[it["guid"]], "kind": it["kind"], "high": it["guid"] not in shown} for t, it in zip(placed, here) if t]
+    return schedule.tags(doc, drawn) if drawn else None
+
+
+def lay_out(found, model, scale, north, dimensioned, listed=None):
+    """What stands around each view: [{"doc", "dims" (group), "tags" (group or None), "arrow", "box" (paper, all of it), "bare" (paper, the view)}]."""
+    out = []
+    for g, (kind, _, storey), _ in found:
         doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
         bare = box = extent(g)
         dims = dimensions.group(doc)
@@ -408,12 +467,20 @@ def lay_out(found, model, scale, north, dimensioned):
             around = dimensions.add(doc, dims, kind, g, model, paper_points(g), scale)
             if around:
                 box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
+        marked = tag_view(doc, g, storey, dims, listed, scale) if listed and kind == "plan" and scale <= schedule.FINEST_WITHOUT_TAGS else None
+        if marked:
+            for t in marked.childNodes:
+                around = extent(t)
+                for c in t.getElementsByTagName("circle"):
+                    x, y, r = (float(c.getAttribute(k)) for k in ("cx", "cy", "r"))
+                    around = (x - r, y - r, x + r, y + r)
+                box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
         arrow = None
         d = paper_north(g, north) if kind == "plan" and north is not None else None
         if d is not None:  # room for the arrow right of the plan's top corner
             arrow = (box[2] + MARGIN / 2 + NORTH_ARROW_R + 4, box[1] + NORTH_ARROW_R + 4, d)
             box = (box[0], box[1], arrow[0] + NORTH_ARROW_R + 4, max(box[3], arrow[1] + NORTH_ARROW_R + 4))
-        out.append({"doc": doc, "dims": dims, "arrow": arrow, "box": box, "bare": bare})
+        out.append({"doc": doc, "dims": dims, "tags": marked, "arrow": arrow, "box": box, "bare": bare})
     return out
 
 
@@ -451,6 +518,26 @@ def on_paper(draw_at, spec):
     return first, drawn, laid, None
 
 
+def empty_sheet(doc, attributes, keep, css, x0, y0, w, h):
+    """The document's svg element as a white sheet w x h mm, its top left corner at (x0, y0), with its styles."""
+    new = doc.documentElement
+    for k, v in attributes.items():
+        new.setAttribute(k, v)
+    new.setAttribute("viewBox", f"{x0:.3f} {y0:.3f} {w:.3f} {h:.3f}")
+    new.setAttribute("width", f"{w:.3f}mm")
+    new.setAttribute("height", f"{h:.3f}mm")
+    for n in keep:
+        new.appendChild(doc.importNode(n, True))
+    style = doc.createElement("style")
+    style.appendChild(doc.createCDATASection(BLENDER_MCP_CSS + css))
+    new.appendChild(style)
+    bg = doc.createElement("rect")
+    for k, v in (("x", f"{x0:.3f}"), ("y", f"{y0:.3f}"), ("width", f"{w:.3f}"), ("height", f"{h:.3f}"), ("fill", "#fff")):
+        bg.setAttribute(k, v)
+    new.appendChild(bg)
+    return new
+
+
 def make(ifc, folder, spec, job_id, model_name):
     """Write drawing-<view>.svg files into folder; returns what native.json records about them."""
     spec = spec if isinstance(spec, dict) else {}
@@ -459,13 +546,19 @@ def make(ifc, folder, spec, job_id, model_name):
     own_doors = doors_by_storey(ifc) if "plans" in views else {}
     stairs = {p.GlobalId for st in ifc.by_type("IfcStair") for p in [st, *(q for r in st.IsDecomposedBy for q in r.RelatedObjects)]}
     model = dimensions.Model(ifc)
+    items = schedule.collect(ifc, model) if spec.get("schedule", "plans" in views) else []
+    listed = (schedule.rows(items), items) if items else None
 
     def draw_at(scale):
         drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north)
-        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True))
+        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME
-    out, used = [], set()
+    tables = []
+    if listed:
+        schedule.write_csv(folder / "schedule.csv", listed[0])
+        tables = schedule.pages(listed[0], sheet_size[2] - 2 * (border + papers.PAD) - TITLE_H if sheet_size else math.inf)
+    total, out, used = len(found) + len(tables), [], set()
     for sheet, ((g, (kind, name, storey), redrawn), lay) in enumerate(zip(found, laid), 1):
         file = f"drawing-{slug(name)}.svg"
         n = 2
@@ -482,28 +575,23 @@ def make(ifc, folder, spec, job_id, model_name):
             h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
             y0 = box[1] - MARGIN - FRAME
         x0 = (box[0] + box[2] - w) / 2
-        new = doc.documentElement
-        for k, v in attributes.items():
-            new.setAttribute(k, v)
-        new.setAttribute("viewBox", f"{x0:.3f} {y0:.3f} {w:.3f} {h:.3f}")
-        new.setAttribute("width", f"{w:.3f}mm")
-        new.setAttribute("height", f"{h:.3f}mm")
-        for n_ in keep:
-            new.appendChild(doc.importNode(n_, True))
-        style = doc.createElement("style")
-        style.appendChild(doc.createCDATASection(BLENDER_MCP_CSS + dimensions.CSS + (ELEVATION_CSS if kind == "elevation" else "")))
-        new.appendChild(style)
-        bg = doc.createElement("rect")
-        for k, v in (("x", f"{x0:.3f}"), ("y", f"{y0:.3f}"), ("width", f"{w:.3f}"), ("height", f"{h:.3f}"), ("fill", "#fff")):
-            bg.setAttribute(k, v)
-        new.appendChild(bg)
+        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
         new.appendChild(doc.importNode(g, True))
         if lay["dims"].childNodes:
             new.appendChild(lay["dims"])
+        if lay["tags"]:
+            new.appendChild(lay["tags"])
+        if kind == "plan" and lay["dims"].childNodes:
+            walls = any(n_.getAttribute("class").startswith("IfcWall") for n_ in new.getElementsByTagName("g"))
+            note = doc.createElement("text")
+            for k, v in (("class", "blender-mcp-note"), ("x", f"{x0 + border + 2:.3f}"), ("y", f"{y0 + h - border - TITLE_H - 1.5:.3f}")):
+                note.setAttribute(k, v)
+            note.appendChild(doc.createTextNode(PLAN_NOTE if walls else COLUMNS_NOTE))
+            new.appendChild(note)
         if arrow:
             new.appendChild(north_arrow(doc, arrow[0], arrow[1], arrow[2], north))
         new.appendChild(title_block(doc, x0 + border, y0 + border, x0 + w - border, y0 + h - border, name,
-                                    title_fields(ifc, spec, scale, sheet, len(found)), f"{model_name}   job {job_id}", scale))
+                                    title_fields(ifc, spec, scale, sheet, total), f"{model_name}   job {job_id}", scale))
         (folder / file).write_text(doc.toxml(), encoding="utf-8")
         tagged = {e.getAttribute("ifc:guid") for e in g.getElementsByTagName("g") if e.getAttribute("ifc:guid")}
         view = {"file": file, "kind": kind, "name": name, "storey": storey, "elements": len(tagged),
@@ -516,6 +604,19 @@ def make(ifc, folder, spec, job_id, model_name):
         if arrow:
             view["north_arrow"] = True
         out.append(view)
+    kinds = [k for k in ("door", "window") if listed and any(r["kind"] == k for r in listed[0])]
+    for n, page in enumerate(tables, 1):
+        name = " and ".join(kinds).capitalize() + " schedule" + (f" {n}" if len(tables) > 1 else "")
+        w, h = sheet_size[1:] if sheet_size else (schedule.WIDE + 2 * (MARGIN + FRAME), schedule.tall(page) + 2 * (MARGIN + FRAME) + TITLE_H)
+        pad = papers.PAD if sheet_size else MARGIN
+        doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
+        new = empty_sheet(doc, attributes, [], schedule.CSS, 0.0, 0.0, w, h)
+        new.appendChild(schedule.table(doc, page, border + pad, border + pad))
+        fields = [f for f in title_fields(ifc, spec, scale, len(found) + n, total) if f[0] != "scale"]
+        new.appendChild(title_block(doc, border, border, w - border, h - border, name, fields, f"{model_name}   job {job_id}", None))
+        file = f"drawing-{slug(name)}.svg"
+        (folder / file).write_text(doc.toxml(), encoding="utf-8")
+        out.append({"file": file, "kind": "schedule", "name": name, "storey": None, "elements": 0, "paper_mm": [round(w, 1), round(h, 1)]})
     result = {"scale": scale, "paper": sheet_size[0] if sheet_size else "fit", "views": out}
     if north is not None:
         result["true_north_deg"] = round(north, 4)

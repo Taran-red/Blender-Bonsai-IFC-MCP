@@ -92,8 +92,11 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   what it measures. Every fault planted in deliberately tampered drawing sets was found.
 - **Clash detection** with a BCF file for BIM tools, and **STEP export** read back by a separate CAD kernel
   (0.0 % volume error).
-- A **typed steel column** (HEA 200, S355 material profile set) written purely from a reference skill, and a
-  **column grid** of 15 of them written once with a `grid` loop.
+- A **steel frame** of 9 columns and 16 beams (HEA 200, IPE 300, IPE 200) from one step per member and three loops. The
+  checker measures each one's place, length and cross-section against the published section tables, and says what
+  every beam end rests on.
+- **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the
+  same number in a tag beside every door and window on the plans.
 
 ## Where it works, and where it stops
 
@@ -103,28 +106,30 @@ assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters 
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
 and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
-**Newer, tested on fewer models:** stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
+**Newer, tested on fewer models:** columns and level beams (steel sections by name, or your own rectangle, round, I, box or pipe); door and window schedules with tags on the plans; stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
 and gable, hip and shed roofs, with wings for L, T, U and cross plans (IFC4 and IFC2X3, millimetre and metre models); the layout check for parts that float, sit on the wrong
 storey or lie outside the building. The stair limits (headroom, riser, going) and the railing defaults (1,000 mm high, 100 mm gaps) are common rules of thumb, **not a building
 code check**.
 
 **Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one call
-per step: columns, beams and members from profiles, materials and material sets, element types, MEP systems,
+per step: sloping members and other profiles, materials and material sets, element types, MEP systems,
 relationships, classifications. The agent writes one feature per call. The server checks names and arguments
 before running, and verification proves the result, but each new kind of element needs its own checks. Proven so
 far: a typed steel column.
 
 **Not supported (yet):**
-- Ramps as one-step operations (possible only through `api` calls, untested). No spiral or winding stairs, dormers
+- Ramps and sloping beams as one-step operations (possible only through `api` calls, untested). No spiral or winding stairs, dormers
   or roof windows. Railings come in one style (square posts, a top rail, upright balusters), go on stairs made in the same
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
+- Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
+  name is HEA, HEB and IPE; other series need their sizes.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
 - Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Openings in curved or
-  slanting walls get no dimensions, and neither do spaces too small on paper for a readable number.
+  slanting walls get no dimensions, and neither do spaces too small on paper for a readable number. The schedule's columns and marks (D1, W1) are fixed, and the marks aren't written into the model.
 - Door swings for double, sliding or folding doors (only single-swing doors are drawn).
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
@@ -266,8 +271,8 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 
 | Part | What you can use |
 |---|---|
-| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `stair`, `railing`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
-| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions and a title block; elevations named by TrueNorth, a north arrow and door swings on plans) |
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls and slab openings the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:

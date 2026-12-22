@@ -34,10 +34,12 @@ measures them: element counts and properties, bounding boxes, exact face types a
 clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (read back by OpenCASCADE), the drawings
 (SVGs parsed and compared with the model's geometry at the stated scale; elevation names and the north arrow worked
 out again from the model's TrueNorth; each swing door's arc looked for at its own hinge; every dimension's number, ends
-and visibility checked; the rooms found again from the cut walls, each arm measured both ways, and the doors between them placed; the paper's size, in the PDF
+and visibility checked, and that it doesn't run hidden along another line; the rooms found again from the cut walls, each arm measured both ways, and the doors between them placed; the paper's size, in the PDF
 too, with nothing outside the frame or over the title block), by `blender/drawcheck.py`,
 which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
-hinge), stairs, railings, roofs and curved walls (rays through the finished mesh, in `blender/elementcheck.py` and
+hinge), the door and window schedule (sheet, CSV and tags against the doors and windows as measured, in
+`blender/schedulecheck.py`), columns and beams (place, length and cross-section against its own table of published sections, in
+`blender/framecheck.py`), stairs, railings, roofs and curved walls (rays through the finished mesh, in `blender/elementcheck.py` and
 `blender/railcheck.py`, which share no code with the geometry generators `blender/shapes.py` and `blender/railings.py`), the layout (what touches what, and where each part sits relative to its storey
 and the building), schema validity, and whether Bonsai can load every element. It also renders previews and fails if they are
 blank. Findings that may be intended (a floating part, a steep stair) are warnings: the job still passes, `run_job` lists

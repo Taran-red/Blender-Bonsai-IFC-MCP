@@ -240,3 +240,37 @@ def test_a_room_gets_its_clear_size(tmp_path):
     info = draw(ifc, tmp_path, views=("plans",))
     sizes = [d["mm"] for d in dc.dims(sheets(tmp_path, info)[0])]
     assert sizes.count(5600) == 1 and sizes.count(3600) == 1
+
+
+# ---- the door and window schedule
+
+TWO = [{"name": "A", "offset": 1000, "op": "SINGLE_SWING_LEFT", "side": "left"}, {"name": "B", "offset": 1000, "op": "SINGLE_SWING_LEFT", "side": "left", "host": "$w2"}]
+
+
+def test_doors_are_tagged_and_listed(tmp_path):
+    import schedulecheck as sd
+    ifc, _, made = build(doors=TWO)
+    info = draw(ifc, tmp_path, views=("plans",))
+    assert [v["kind"] for v in info["views"]] == ["plan", "schedule"]
+    plan, table = sheets(tmp_path, info)
+    assert [t["mark"] for t in sd.tags(plan)] == ["D1", "D1"]
+    assert sd.printed([table]) == [("D1", {"mark": "D1", "words": "Single swing, hinged left", "width": "900", "height": "2100",
+                                           "where": "Ground 2", "quantity": "2"})]
+    assert set(sd.read_csv(tmp_path / "schedule.csv")["D1"]["guids"]) == {el.GlobalId for el, _ in made}
+    assert [dc.title_fields(r)["sheet"] for r in (plan, table)] == ["1 of 2", "2 of 2"] and "scale" not in dc.title_fields(table)
+
+
+@pytest.mark.parametrize("spec,doors", [({"views": ["plans"], "schedule": False}, TWO), ({"views": ["elevations"]}, TWO), ({"views": ["plans"]}, ())])
+def test_no_schedule_when_it_is_off_or_there_is_nothing_to_list(tmp_path, spec, doors):
+    ifc, _, _ = build(doors=doors)
+    info = drawings.make(ifc, tmp_path, {**spec, "scale": 50}, "t-r1", "t.ifc")
+    assert all(v["kind"] != "schedule" for v in info["views"]) and not (tmp_path / "schedule.csv").exists()
+
+
+def test_a_schedule_cut_to_size_and_a_plan_note(tmp_path):
+    ifc, _, _ = build(doors=TWO)
+    info = drawings.make(ifc, tmp_path, {"views": ["plans"], "paper": "fit", "scale": 50}, "t-r1", "t.ifc")
+    plan, table = sheets(tmp_path, info)
+    assert dc.sheet_problems(table, None) == []
+    said = [t.firstChild.data for t in plan.getElementsByTagName("text") if t.getAttribute("class") == "blender-mcp-note"]
+    assert said == [drawings.PLAN_NOTE]

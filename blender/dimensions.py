@@ -11,7 +11,7 @@ import rooms
 
 TEXT = 2.2  # mm of paper: size of a dimension's number
 DIGIT = 0.556 * TEXT  # Arial's digit width
-FIRST, ROW, STEP = 7.0, 6.5, 2.6  # paper: drawing to first row, row to row, one label level
+FIRST, ROW, STEP = 8.5, 6.5, 2.6  # paper: drawing to first row (a door's tag fits between), row to row, one label level
 MOST = 60  # no row has more pieces than this
 CSS = """
 .blender-mcp-dims path { stroke: #000; stroke-width: 0.13; fill: none; }

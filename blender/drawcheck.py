@@ -338,6 +338,66 @@ def dim_problems(found, scale, edges):
     return problems
 
 
+HIDDEN = 0.6  # mm of paper: a line this close beside another reads as the same line
+HATCHED = 1.5  # mm of paper: lines this close together leave no clear place between them
+
+
+def drawn_lines(view):
+    """Every straight piece of every outline under a view's group: [(paper point, paper point)]."""
+    out = []
+    for p in view.getElementsByTagName("path"):
+        for part in p.getAttribute("d").split("M")[1:]:
+            pts = [np.array(q, float) for q in path_vertices("M" + part)]
+            if part.rstrip()[-1:] in ("Z", "z") and len(pts) > 2:
+                pts.append(pts[0])
+            out += [(a, b) for a, b in zip(pts, pts[1:]) if np.abs(b - a).max() > 1e-6]
+    return out
+
+
+def _alongside(a, b, p, q, reach):
+    """Lines (p, q: n x 2) that run beside the line a-b: (how far off, where they start and end along it)."""
+    size = float(np.linalg.norm(b - a))
+    run = (b - a) / max(size, 1e-9)
+    side = np.array([-run[1], run[0]])
+    s, e = (p - a) @ run, (q - a) @ run
+    off = ((p + q) / 2 - a) @ side
+    lo, hi = np.clip(np.minimum(s, e), 0, size), np.clip(np.maximum(s, e), 0, size)
+    near = (np.abs((q - p) @ side) < 0.02 * np.abs(e - s)) & (np.abs(off) < reach) & (hi - lo > 1e-3)
+    return off[near], lo[near], hi[near]
+
+
+def _covered(lo, hi):
+    """Length that a set of intervals covers together."""
+    total, end = 0.0, -math.inf
+    for a, b in sorted(zip(lo, hi)):
+        total += max(0.0, b - max(a, end))
+        end = max(end, b)
+    return total
+
+
+def hidden_dims(found, lines):
+    """Dimension lines nobody can tell from another line: one that runs along something drawn, or along another dimension, for a
+    quarter of its length (3 mm at least). Not blamed in hatching so close (a stair's treads at a small scale) that every
+    place is beside a line. found: dims(); lines: drawn_lines()."""
+    problems = []
+    p, q = (np.array([ln[k] for ln in lines], float).reshape(-1, 2) for k in (0, 1))
+    for i, d in enumerate(found):
+        least = max(3.0, 0.25 * float(np.linalg.norm(d["b"] - d["a"])))
+        off, lo, hi = _alongside(d["a"], d["b"], p, q, HIDDEN + 2 * HATCHED)
+        on = np.abs(off) < HIDDEN
+        if _covered(lo[on], hi[on]) >= least:
+            at = float(off[on][np.argmin(np.abs(off[on]))])
+            above, below = off[off > at + 0.05] - at, at - off[off < at - 0.05]
+            if not (len(above) and len(below) and max(above.min(), below.min()) < HATCHED):
+                problems.append(f"the dimension {d['mm'] or 0:.0f} runs along a drawn line, where the two read as one")
+        others = found[i + 1:]
+        if others:
+            off, lo, hi = _alongside(d["a"], d["b"], np.array([o["a"] for o in others]), np.array([o["b"] for o in others]), HIDDEN)
+            if (hi - lo > 1.0).any():
+                problems.append(f"the dimension {d['mm'] or 0:.0f} runs along another dimension's line")
+    return problems
+
+
 def level_marks(root):
     """[(storey name, metres, paper y)] of the level marks on a sheet."""
     out = []

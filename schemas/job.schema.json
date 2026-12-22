@@ -170,6 +170,10 @@
                   "default": true,
                   "description": "Dimension lines and level marks: openings, walls and overall sizes on plans; storey heights and widths on elevations and sections."
                 },
+                "schedule": {
+                  "type": "boolean",
+                  "description": "A door and window schedule: numbered types (D1, W1) with sizes and quantities on a sheet of their own and in schedule.csv, and a tag beside each door and window on the plans. Default: made whenever plans are drawn."
+                },
                 "title_block": {
                   "type": "object",
                   "additionalProperties": false,
@@ -794,6 +798,101 @@
             "name",
             "host",
             "outline_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "An upright column (IfcColumn) with a shared IfcColumnType per section.",
+          "properties": {
+            "op": {
+              "const": "column"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "at_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "The middle of the section, in the model's XY."
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "base_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Its foot above the storey (default 0)."
+            },
+            "rotation_z_deg": {
+              "$ref": "#/$defs/num",
+              "description": "Default 0: the profile's width (an I section's flanges) runs along X, its depth along Y."
+            },
+            "profile": {
+              "$ref": "#/$defs/profile"
+            },
+            "material": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Its material as the user names it, e.g. S355 or C30/37. Leave it out when they don't say."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "at_mm",
+            "height_mm",
+            "profile"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A level beam (IfcBeam) with a shared IfcBeamType per section.",
+          "properties": {
+            "op": {
+              "const": "beam"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "start_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "One end of its middle line, in the model's XY."
+            },
+            "end_mm": {
+              "$ref": "#/$defs/xy_mm"
+            },
+            "top_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The height of its top above the storey. Under a slab: the slab's underside, e.g. -200 on the storey of a 200 mm slab whose top is the floor."
+            },
+            "profile": {
+              "$ref": "#/$defs/profile"
+            },
+            "material": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Its material as the user names it, e.g. S355 or C30/37. Leave it out when they don't say."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "start_mm",
+            "end_mm",
+            "top_mm",
+            "profile"
           ],
           "additionalProperties": false
         },
@@ -1584,6 +1683,54 @@
               }
             }
           }
+        }
+      ]
+    },
+    "profile": {
+      "description": "The cross-section: a European steel section by name (HEA100 to HEA1000, HEB100 to HEB1000, IPE80 to IPE600), or an own shape with its sizes. Width runs across the member, depth is a beam's height.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shape": {
+              "enum": [
+                "rectangle",
+                "circle",
+                "i",
+                "box",
+                "pipe"
+              ]
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "depth_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "diameter_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "web_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "flange_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "radius_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "wall_mm": {
+              "$ref": "#/$defs/num"
+            }
+          },
+          "required": [
+            "shape"
+          ],
+          "additionalProperties": false
         }
       ]
     }

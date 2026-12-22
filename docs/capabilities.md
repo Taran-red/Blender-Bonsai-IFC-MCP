@@ -17,6 +17,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-corner-house-r1` | L-shaped, two storeys: a gable roof with a wing, a stair with a quarter-turn landing (17 risers of 176.5 mm, 2,447 mm of headroom), a curved hall wall (radii 4,055.9 and 4,205.9 mm) with a swing door, and 8 drawings with 104 dimensions and a title block. No clashes and nothing floating |
 | `demo-corner-house-r2` | The same house with railings up both sides of the stair, round its landing, and round the stairwell (6.92, 5.07 and 6.98 m): 1,000 mm high all along, widest gap 97 mm, every post and baluster on a step or the floor, touching nothing else. A bedroom behind an inner wall, its door placed from the nearer corner; 115 dimensions |
 | `demo-flat-r1` | A flat of five rooms and a hall on A3, with no scale given: 1:50 chosen, 7 sheets of exactly 420 × 297 mm (SVG and PDF), 80 dimensions, each of the 6 rooms measured both ways between its wall faces, the 5 inner doors placed from the nearest corner, 6 swing doors |
+| `demo-frame-r1` | A steel frame of 9 HEA 200 columns, 6 IPE 300 and 10 IPE 200 beams in S355, one step each inside three loops: 3 shared types, every member's place, length and cross-section measured (53.9, 53.9 and 28.5 cm²), every beam end resting on a column or a beam |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
 | `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
@@ -71,6 +72,10 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A dimension line drawn along the edge of a stair, where the two read as one line | Looking at the drawings; lines now keep off the edges of what is drawn where there is space |
 | Railings missing from the quantities (the default rules leave their length empty) | Reading `quantities.csv`; the railings check now compares the length with the mesh |
 | Tampered railings (lifted 60 mm, lowered 50 mm, balusters removed) and a plan with an inner door's width and a room size removed and a false number | All six found by the railings and drawings checks |
+| A door's tag drawn over its own swing (64 % of the arc still visible) | The drawings check; tags now keep 2 mm of paper off swings and stairs where there is space |
+| A tampered schedule (a false width, a false quantity, a false sill, a wrong tag, a missing tag, a tag without a visible outline) | All six found by the schedule check |
+| A tampered steel frame (a column moved, one turned a quarter, one lowered, a beam lowered, one too long, a web too thick) | All six found by the columns and beams checks |
+| Outside and room dimensions that don't seem to add up (4,500 against 4,000) | A user reading the plan. Both were right, 250 mm walls apart; plans now say what each runs between |
 | The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |
 
 ## Timing (Windows 11 desktop)

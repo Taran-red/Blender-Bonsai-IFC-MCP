@@ -59,6 +59,15 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     `none` (straight), `left`, `right` (quarter turn), or `half_left`, `half_right` (back beside itself, `gap_mm` between
     the flights). Each landing takes the place of one tread and is as deep as the stair is wide (`length_mm` changes
     that, not for quarter turns). Work out where the last flight ends before drawing the stairwell.
+  - `column`: `at_mm` (middle of the section), `height_mm`, `profile`, optional `base_mm`, `rotation_z_deg`, `material`. Unturned, an
+    I section's flanges run along X and its web along Y. `beam`: level, from `start_mm` to `end_mm` (its middle line), `top_mm` its
+    top above the storey, `profile`, optional `material`. `profile` is a name (HEA100-1000, HEB100-1000, IPE80-600) or
+    `{"shape": "rectangle", "width_mm", "depth_mm"}`, `circle` (`diameter_mm`), `i` (`width_mm`, `depth_mm`, `web_mm`, `flange_mm`,
+    `radius_mm`), `box` (`width_mm`, `depth_mm`, `wall_mm`), `pipe` (`diameter_mm`, `wall_mm`); a beam's depth is its height. Work the levels out
+    first: beams on top of columns mean column height = beam top - beam depth, and a beam under a slab has its top at the slab's
+    underside. Ends that aren't on a column or wall are listed in the evidence (`beams.free_ends`): tell the user. Don't pick sections
+    or materials as if they were designed: use the user's, or say that yours are placeholders an engineer must check. Many alike: put one
+    in a `grid` or `repeat`. Example: `jobs/examples/demo-frame-r1.json`.
   - `railing`: posts, top rail and balusters, in one of two forms. Beside a stair: `"on": "$stair", "side": "left"|"right"`
     (looking up it; one railing per side; the stair must be made earlier in the same job). Along a floor's edge:
     `container` (the storey) and `path_mm`, its middle line, with `closed` and `base_mm` if needed. Optional: `height_mm`
@@ -77,10 +86,10 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     an eaves side. Make the larger rectangle the main part.
     Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
     (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings).
-  Not covered: spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
+  Not covered: sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
-  (columns, beams and other profile members, materials, types, MEP, relationships). Before writing one, read the
+  (sloping members, other profiles, material layers, types, MEP, relationships). Before writing one, read the
   reference skill that covers it: `get_skill()` lists them, `get_skill("ifc-profiles")` serves one with a note on
   how to write its Python as job features and which of its calls don't exist in 0.9 (their examples are 0.8:
   `void` is now `feature`, `product=` is now `products=`). `check_job` checks every call's name and arguments
@@ -151,7 +160,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     side, the walls, and overall sizes; elevations and sections get storey levels, heights and the overall width.
     Every room gets its clear sizes both ways, wall face to wall face, both arms of an L included (rooms are found from the
     walls; no IfcSpace is needed), and a door between two rooms its width and its distance from the nearer corner. Openings
-    in curved or slanting walls get no dimensions.
+    in curved or slanting walls get no dimensions. Outside dimensions run to the outer faces of the walls, room sizes between
+    the inner faces: when a user finds that they don't add up, the wall thicknesses are the difference (a note on the plan says so).
+    With plans comes a door and window schedule: one mark per size and kind (D1, W1), a tag beside each on the plans, a last sheet
+    with sizes, sills, storeys and quantities, and `schedule.csv`. `"schedule": false` leaves it out. The marks aren't written
+    into the model.
     Sheets are standard paper, one size for the whole set: by default the smallest of A4 to A0 that holds every view at
     the scale. `"paper": "A3"` names one: leave `scale` out and the finest usual scale that fits is chosen (good when the
     user only says "on A3"); give both and the job fails with what would fit if it doesn't. `"paper": "fit"` cuts each
@@ -166,8 +179,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 ## 4. Validation (always write one)
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
-every product with geometry, previews render and aren't blank. Stairs, railings, roofs and slab openings the job makes are measured
-in the finished model (`stairs`, `railings`, `roofs`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
+every product with geometry, previews render and aren't blank. Columns, beams, stairs, railings, roofs and slab openings the job makes are measured
+in the finished model (`columns`, `beams`, `stairs`, `railings`, `roofs`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`
 to allow some); do that for whole buildings. The stair limits are rules of thumb, not a building code: say so. Add what proves *this* job did what was asked:
@@ -177,8 +190,8 @@ by hand first), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching i
 dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `quantities_csv` / `step_export` /
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
-angle, every dimension equal to its line and ending at a real edge, no outside door or window left undimensioned, storey
-levels, title block fields, every room measured both ways, doors between rooms placed, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
+angle, every dimension equal to its line and ending at a real edge and not hidden along another line, no outside door or window left undimensioned, storey
+levels, title block fields, every room measured both ways, doors between rooms placed, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints), and `schedule` (every door and window listed once with its measured size, sill and storey, the sheet, the CSV and the tags agreeing, each tag visible beside its own opening). Swing doors from
 the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
 hinge position along the wall).
 

@@ -127,3 +127,46 @@ def test_a_cut_is_redrawn_from_the_solid():
     assert np.array(drawings.path_points(moved)).min(0) == pytest.approx(pts.min(0) - [5, 0])
     v2, f2 = ring_prism(L_SHAPE)
     assert drawings.cut_path(v2, f2, [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 9], [0, 0, 0, 1]], 100, (0, 0)) is None
+
+
+# ---- dimension lines that run along something drawn, where the two read as one line
+
+def _dim(a, b):
+    return {"mm": 100.0 * float(np.linalg.norm(np.subtract(b, a))), "a": np.array(a, float), "b": np.array(b, float)}
+
+
+def test_a_dimension_line_along_a_drawn_edge_is_hidden():
+    stair_edge = [(np.array([20.0, 5.0]), np.array([20.0, 45.0]))]
+    assert dc.hidden_dims([_dim((20.3, 0), (20.3, 100))], stair_edge)
+    assert dc.hidden_dims([_dim((20.3, 100), (20.3, 0))], stair_edge)  # whichever way it was drawn
+    assert not dc.hidden_dims([_dim((22.0, 0), (22.0, 100))], stair_edge)
+
+
+def test_an_edge_in_pieces_hides_a_line_too():
+    pieces = [(np.array([20.0, 2.8 * i]), np.array([20.0, 2.8 * (i + 1)])) for i in range(14)]
+    assert dc.hidden_dims([_dim((20.2, 0), (20.2, 100))], pieces)
+
+
+def test_crossing_or_barely_meeting_an_edge_hides_nothing():
+    across = [(np.array([10.0, 50.0]), np.array([30.0, 50.0]))]
+    stub = [(np.array([20.0, 0.0]), np.array([20.0, 2.0]))]
+    assert not dc.hidden_dims([_dim((20, 0), (20, 100))], across + stub)
+
+
+def test_a_line_through_close_hatching_is_not_blamed():
+    """Treads 1 mm of paper apart: there is no clear place between them."""
+    treads = [(np.array([float(x), 0.0]), np.array([float(x), 40.0])) for x in range(10, 31)]
+    assert not dc.hidden_dims([_dim((20.1, 0), (20.1, 40))], treads)
+
+
+def test_two_dimension_lines_on_top_of_each_other():
+    two = [_dim((0, 0), (0, 50)), _dim((0.2, 20), (0.2, 70))]
+    assert dc.hidden_dims(two, [])
+    assert not dc.hidden_dims([_dim((0, 0), (0, 50)), _dim((0, 50), (0, 90))], [])  # a row, end to end
+
+
+def test_drawn_lines_are_read_per_outline():
+    from xml.dom import minidom
+    g = minidom.parseString('<g><g class="IfcStair"><path d="M0,0 L10,0 L10,5 Z M40,40 L50,40"/></g></g>').documentElement
+    got = {tuple(map(float, (*p, *q))) for p, q in dc.drawn_lines(g)}
+    assert got == {(0, 0, 10, 0), (10, 0, 10, 5), (10, 5, 0, 0), (40, 40, 50, 40)}

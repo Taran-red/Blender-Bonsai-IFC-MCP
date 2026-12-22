@@ -330,7 +330,7 @@ def element_op(build):
         el = build(ifc, res, aliases["body"], f_)
         if "as" in f_:
             aliases[f_["as"]] = el
-        if f_["op"] in ("slab_opening", "stair", "railing", "roof"):  # the verifier measures each of these against the job
+        if f_["op"] in ("slab_opening", "column", "beam", "stair", "railing", "roof"):  # the verifier measures each of these against the job
             native.setdefault("built", {}).setdefault(f_["op"], []).append(el.GlobalId)
         elif f_["op"] == "wall" and "through_mm" in f_:
             native.setdefault("built", {}).setdefault("curved_wall", []).append(el.GlobalId)
@@ -345,6 +345,7 @@ def element_op(build):
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
        "slab_opening": element_op(elements.slab_opening), "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
+       "column": element_op(elements.column), "beam": element_op(elements.beam),
        "new_project": op_new_project, "open_model": op_open_model, "api": op_api, "place": op_place,
        "pset": op_pset, "insert_step": op_insert_step, "insert_assembly": op_insert_assembly, "remove": op_remove}
 

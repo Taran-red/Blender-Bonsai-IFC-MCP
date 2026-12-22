@@ -170,7 +170,7 @@ def _overlapping_openings(features, parameters):
 
 @lru_cache(maxsize=None)
 def _shapes(name="shapes"):
-    """The builder's own geometry (blender/shapes.py, railings.py: plain numbers, no Blender), to refuse a shape before a run."""
+    """The builder's own geometry (blender/shapes.py, railings.py, framing.py: plain numbers, no Blender), to refuse a shape before a run."""
     spec = importlib.util.spec_from_file_location(f"blender_mcp_{name}", ROOT / "blender" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -178,7 +178,7 @@ def _shapes(name="shapes"):
 
 
 def _unbuildable(f, parameters, stair=None):
-    """Why this wall, stair, railing or roof can't be built, or None (also when a number isn't known until the run). stair:
+    """Why this wall, column, beam, stair, railing or roof can't be built, or None (also when a number isn't known until the run). stair:
     the feature a railing goes on."""
     shapes = _shapes()
     def n(field, default=None, of=f): return _number(of.get(field, default), parameters)
@@ -189,6 +189,17 @@ def _unbuildable(f, parameters, stair=None):
             numbers = [c for p in points for c in p] + [n("thickness_mm")]
             if None not in numbers:
                 shapes.curved_wall(*points, n("thickness_mm"), f.get("align", "center"))
+        elif f["op"] in ("column", "beam"):
+            said = f["profile"]
+            if not isinstance(said, str):
+                said = {k.removesuffix("_mm"): v if k == "shape" else _number(v, parameters) for k, v in said.items()}
+            if isinstance(said, str) or None not in said.values():
+                _shapes("framing").section(said)
+            if f["op"] == "column" and n("height_mm") is not None and n("height_mm") <= 0:
+                return "height_mm must be more than 0"
+            ends = [[_number(c, parameters) for c in f[k]] for k in ("start_mm", "end_mm") if k in f]
+            if ends and None not in ends[0] + ends[1] and ends[0] == ends[1]:
+                return "start_mm and end_mm are the same place"
         elif f["op"] in ("stair", "railing"):
             of = stair or f
             landings = [{"turn": p["turn"], "after": n("after", None, p), **{k: n(k + "_mm", 0, p) for k in ("length", "gap") if k + "_mm" in p}}
@@ -360,7 +371,7 @@ def _rules(job) -> list[str]:
             problems += [f"{where}: {p}" for p in _railing_fields(f, stairs)]
         if f["op"] == "stair" and "as" in f:
             stairs[f["as"]] = f
-        if f["op"] in ("wall", "stair", "railing", "roof") and not any(p.startswith(where) for p in problems):
+        if f["op"] in ("wall", "column", "beam", "stair", "railing", "roof") and not any(p.startswith(where) for p in problems):
             why = _unbuildable(f, job["parameters"], stairs.get(str(f.get("on"))[1:]))
             if why:
                 problems.append(f"{where}: {why}")

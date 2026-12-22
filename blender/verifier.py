@@ -4,7 +4,8 @@ Always checked: schema validity, every named element present, (ifc_edit) every b
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
-stairs, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py and railcheck.py).
+columns, beams, stairs, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
+and railcheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
 """
@@ -412,10 +413,10 @@ def c_door_swings():
     return not problems and bool(want), {"doors": rows, "problems": problems[:12]}
 
 
-def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px, scale, holes_cut=()):
+def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px, scale, holes_cut=(), lines=()):
     """A sheet's dimension lines and level marks, each number read back: true to its line, both ends at a real edge of what
     the view shows, the overall sizes there, every door and window in an outside wall there, every room's clear size, storeys at their heights, nothing
-    written over anything else, and visible on the rendered sheet. pieces: {wall or column: its cut's ends, mm along u and w};
+    written over anything else, no line lost beside another, and visible on the rendered sheet. lines: what the view draws (paper); pieces: {wall or column: its cut's ends, mm along u and w};
     holes_cut: the same for a plan's openings; extents: (lowest, highest) shown; place: (u, w) mm -> paper."""
     import drawcheck as dc
     found, problems, rooms = dc.dims(root), [], None
@@ -468,7 +469,7 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
                 problems.append(f"the level mark {metres:+.3f} {name} fits no storey")
         if not marks and any(extents[0] <= z <= extents[1] for _, z in levels):
             problems.append("no level marks")
-    problems += dc.dim_problems(found, scale, edges)
+    problems += dc.dim_problems(found, scale, edges) + dc.hidden_dims(found, lines)
     if gray is not None and found:
         faint = [d for d in found if np.linalg.norm(d["b"] - d["a"]) > 1.5 and dc.line_ink(gray, px, d["a"], d["b"]) < 0.8]
         if faint:
@@ -592,25 +593,42 @@ def c_drawings():
         problems.append("no section")
 
     project, pages_mm = ifc.by_type("IfcProject")[0], []
+
+    def titled(root, view, sheet_no, scaled=True):
+        said = {"project": getattr(project, "LongName", None) or project.Name, **options.get("title_block", {}),
+                "sheet": f"{sheet_no} of {len(views)}", **({"scale": f"1:{scale}"} if scaled else {})}
+        wrong = dc.sheet_problems(root, None if paper == "fit" else paper) + dc.title_problems(root, {k: x for k, x in said.items() if x})
+        names = [t.firstChild.data for t in root.getElementsByTagName("text") if t.getAttribute("class") == "t1" and t.firstChild]
+        if names != [view["name"]]:
+            wrong.append(f"titled {names}, recorded as {view['name']!r}")
+        if not options.get("title_block", {}).get("date") and not re.fullmatch(r"\d{4}-\d\d-\d\d", dc.title_fields(root).get("date", "")):
+            wrong.append("the title block has no date")
+        pages_mm.append(dc.sheet_mm(root))
+        return [f"{view['name']}: {p_}" for p_ in wrong]
+
+    def pixel(root, file):
+        """A paper point of a sheet -> its pixel on the rendered picture, or None."""
+        if gray is None or file not in boxes:
+            return None
+        vx, vy, vw, _ = (float(t) for t in root.getAttribute("viewBox").split())
+        left, top, wide, _ = boxes[file]
+        return lambda q: (left + (q[0] - vx) * wide / vw, top + (q[1] - vy) * wide / vw)
+
+    sheets.update(gray=gray, plans=[], schedules=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
     for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
+        if view["kind"] == "schedule":  # a table: c_schedule compares it with the model
+            problems += titled(doc.documentElement, view, sheet_no, scaled=False)
+            sheets["schedules"].append(doc.documentElement)
+            rows.append({"view": view["name"], "file": view["file"]})
+            continue
         tops = [g for g in doc.documentElement.childNodes if g.nodeType == 1 and g.tagName == "g"
                 and g.getAttribute("class") in ("IfcBuildingStorey", "section")]
         if len(tops) != 1:
             problems.append(f"{view['file']} holds {len(tops)} views, expected 1")
             continue
         group = tops[0]
-        problems += [f"{view['name']}: {p_}" for p_ in dc.sheet_problems(doc.documentElement, None if paper == "fit" else paper)]
-        pages_mm.append(dc.sheet_mm(doc.documentElement))
-        titles = [t.firstChild.data for t in doc.getElementsByTagName("text")
-                  if t.getAttribute("class") == "t1" and t.firstChild]
-        if titles != [view["name"]]:
-            problems.append(f"{view['file']}: titled {titles}, recorded as {view['name']!r}")
-        want = {"project": getattr(project, "LongName", None) or project.Name, **options.get("title_block", {}),
-                "scale": f"1:{scale}", "sheet": f"{sheet_no} of {len(views)}"}
-        problems += [f"{view['name']}: {p_}" for p_ in dc.title_problems(doc.documentElement, {k: x for k, x in want.items() if x})]
-        if not options.get("title_block", {}).get("date") and not re.fullmatch(r"\d{4}-\d\d-\d\d", dc.title_fields(doc.documentElement).get("date", "")):
-            problems.append(f"{view['name']}: the title block has no date")
+        problems += titled(doc.documentElement, view, sheet_no)
         if view["kind"] == "plan" and group.getAttribute("ifc:guid") != view["storey"]:
             problems.append(f"{view['file']}: drawn for storey {group.getAttribute('ifc:guid')}, recorded {view['storey']}")
         u, w = axes(group)
@@ -771,6 +789,10 @@ def c_drawings():
             if err > 2 * DRAW_TOL:
                 problems.append(f"{view['name']}: drawn {got[0] * scale:.0f} x {got[1] * scale:.0f} mm, model {want[0] * scale:.0f} x {want[1] * scale:.0f} mm")
             a, b = float(pts[:, 0].min() - (allv @ u).min() / scale), float(pts[:, 1].max() + (allv @ w).min() / scale)
+        if view["kind"] == "plan" and a is not None:
+            sheets["plans"].append({"name": view["name"], "storey": view["storey"], "root": doc.documentElement, "group": group,
+                                    "px": pixel(doc.documentElement, view["file"]), "cut": plane[2, 3] * 1000,
+                                    "place": lambda q, a=a, b=b, u=u, w=w: np.array([a + q @ u / scale, b - q @ w / scale])})
         if options.get("dimensions", True) and a is not None:
             shown = np.array([q for p_ in group.getElementsByTagName("path") for q in dc.path_vertices(p_.getAttribute("d"))])
             heights, across = ((b - shown[:, 1].max()) * scale, (b - shown[:, 1].min()) * scale), None
@@ -792,7 +814,7 @@ def c_drawings():
                     if part is not None:
                         holes_cut.append(part["ends"])
             count, rooms, wrong = sheet_dimensions(doc.documentElement, view["kind"], view["storey"], pieces, (*heights, across),
-                                            lambda q, a=a, b=b: (a + q[0] / scale, b - q[1] / scale), solid, gray if px else None, px, scale, holes_cut)
+                                            lambda q, a=a, b=b: (a + q[0] / scale, b - q[1] / scale), solid, gray if px else None, px, scale, holes_cut, dc.drawn_lines(group))
             row["dimensions"] = count
             if rooms is not None:
                 row["rooms"] = rooms
@@ -825,6 +847,58 @@ def c_drawings():
         problems.append("no drawings.pdf")
     return not problems and bool(views), {"scale": f"1:{scale}", "paper": paper, "views": len(views), "problems": problems[:12],
                                           "rendered": rendered, "rows": rows}
+
+
+sheets = {}  # what c_drawings read, for c_schedule
+
+
+def c_schedule():
+    """The door and window schedule against the model: every door and window listed once under a mark with its measured size,
+    sill and storey, the sheet saying what schedule.csv says, and the same mark in a tag beside each one on the plans."""
+    import drawcheck as dc
+    import schedulecheck as sd
+    els = {}
+    for cls, kind in (("IfcDoor", "door"), ("IfcWindow", "window")):
+        for el in ifc.by_type(cls):
+            if el.Representation and len(shape_mm(el, world=False)[0]):
+                els[el.GlobalId] = (kind, el)
+    listed_at, wanted = folder / "schedule.csv", bool(sheets["expected"] and els)
+    if not wanted:
+        extra = bool(sheets["schedules"] or listed_at.is_file())
+        return not extra, {"doors_and_windows": len(els), "problems": ["there is a schedule, but nothing to list"] if extra else []}
+    if not sheets["schedules"] or not listed_at.is_file():
+        return False, {"doors_and_windows": len(els), "problems": ["no schedule sheet" if listed_at.is_file() else "no schedule.csv"]}
+    import ifcopenshell.util.unit as uu
+    unit_mm, own, model, corners, spans = uu.calculate_unit_scale(ifc) * 1000.0, own_ids(), {}, {}, {}
+    for guid, (kind, el) in els.items():
+        (lo, hi), at = (f(shape_mm(el, world=False)[0], axis=0) for f in (np.min, np.max)), placement_mm(el)
+        sizes = [(hi[0] - lo[0], hi[2] - lo[2])]
+        if own is not None and el.id() not in own and el.OverallWidth and el.OverallHeight:
+            sizes.insert(0, (el.OverallWidth * unit_mm, el.OverallHeight * unit_mm))  # an imported one may have casings
+        host = next((v_.RelatingBuildingElement for r in el.FillsVoids for v_ in r.RelatingOpeningElement.VoidsElements), None)
+        st = storey_of(el) or (storey_of(host) if host else None)
+        world = shape_mm(el)[0]
+        spans[guid] = (world[:, 2].min(), world[:, 2].max())
+        model[guid] = {"kind": kind, "sizes": sizes, "sill": spans[guid][0] - (placement_mm(st)[2, 3] if st else 0),
+                       "storey": (st.Name or "Storey") if st else "-", "storey_guid": st.GlobalId if st else None,
+                       "in_wall": bool(host and host.is_a("IfcWall"))}
+        corners[guid] = [at[:3, :3] @ [x, y, lo[2]] + at[:3, 3] for x, y in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]
+    listed = sd.read_csv(listed_at)
+    problems = sd.schedule_problems(sd.printed(sheets["schedules"]), listed, model)
+    marks, count = {g: m for m, r in listed.items() for g in r["guids"]}, 0
+    for plan in sheets["plans"] if sheets["scale"] <= 200 else ():  # no room for tags at a smaller scale
+        drawn = {g.getAttribute("ifc:guid") for g in plan["group"].getElementsByTagName("g") if g.getElementsByTagName("path")}
+        here = {g: (marks.get(g, "?"), np.array([plan["place"](c) for c in corners[g]])) for g, m in model.items()
+                if g in drawn or m["storey_guid"] == plan["storey"] and m["in_wall"]}
+        found = sd.tags(plan["root"])
+        wrong, _ = sd.tag_problems(found, here, [d["box"] for d in dc.dims(plan["root"])] + dc.room_labels(plan["group"]))
+        count += len(found)
+        faint = [t["mark"] for t in found if plan["px"] and sd.ring_ink(sheets["gray"], plan["px"], t) < (0.4 if t["high"] else 0.8)]
+        if faint:
+            wrong.append(f"the tags {', '.join(faint[:6])} are in the file but not visible on the rendered sheet")
+        problems += [f"{plan['name']}: {p_}" for p_ in wrong]
+    return not problems, {"doors_and_windows": len(model), "marks": len(listed), "tags": count, "sheets": len(sheets["schedules"]),
+                          "problems": problems[:12]}
 
 
 def c_ids():
@@ -984,6 +1058,55 @@ def c_stairs():
         rows.append({"stair": name, "risers": risers, **m, **({"landings": len(landings)} if landings else {
             "length_mm": round((asked - 1) * going, 1)}), "headroom": room, "arrives_at": floor})
     return not problems, {"stairs": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def c_columns():
+    """Each column as the job describes it: where it stands, its height, its section and which way it is turned."""
+    return members("column", lambda f: (frame(f, "at_mm", "rotation_z_deg"), value(f, "height_mm"), None))
+
+
+def c_beams():
+    """Each beam as the job describes it: its line, the height of its top, its section, and what its ends rest on (told, not
+    judged: a cantilever's end is free)."""
+    def where(f):
+        a, b = (np.array([*(float(res.value(c)) for c in f[k]), 0.0]) for k in ("start_mm", "end_mm"))
+        a[2] = placement_mm(res.element(f["container"]))[2, 3] + value(f, "top_mm")
+        long = float(np.hypot(*(b - a)[:2]))
+        x, y = (b - a)[:2] / long
+        turned = np.array([[-y, 0, x], [x, 0, y], [0, 1, 0]])  # to the beam's left, up, along
+        return (lambda verts: (verts - a) @ turned), long, {"start": a, "along": np.array([x, y, 0.0]), "length": long}
+    return members("beam", where)
+
+
+def members(op, where):
+    import framecheck as fc
+    rows, problems, loose = [], [], []
+    made = built(op)
+    boxes = {i: (m[0].min(0), m[0].max(0)) for i, m in scene()["mesh"].items()} if op == "beam" else {}
+    for f, el in made:
+        verts, tri = scene()["mesh"][el.id()]
+        said = f["profile"] if isinstance(f["profile"], str) else {k.removesuffix("_mm"): x if k == "shape" else float(res.value(x))
+                                                                    for k, x in f["profile"].items()}
+        local, long, line = where(f)
+        depth = fc.expected(said)[1]
+        m = fc.member(local(verts) + ([0, depth / 2, 0] if line else [0, 0, 0]), tri, said, long)
+        if "material" in f and f["material"] not in [x.Name for x in ue.get_materials(el) if x]:
+            m["problems"].append(f"isn't of {f['material']}")
+        if job["outputs"].get("quantities"):
+            stored = quantities_si(ifc, el).get(f"Qto_{op.capitalize()}BaseQuantities", {}).get("Length")
+            if stored and abs(stored[0] * 1000 - m["length_mm"]) > 1:
+                m["problems"].append(f"its length is stored as {stored[0]:.3f} m, measured {m['length_mm'] / 1000:.3f} m")
+        if line:
+            lo, hi = (g(axis=0) for g in (verts.min, verts.max))
+            near = {i: scene()["mesh"][i] for i, (a, b) in boxes.items()
+                    if i != el.id() and np.all(a <= hi + 20) and np.all(b >= lo - 20)}
+            held = [ifc.by_id(i).Name or ifc.by_id(i).is_a() if i is not None else None
+                    for i in fc.ends({**line, "width": fc.expected(said)[0], "depth": depth}, near)]
+            m["rests_on"] = held
+            loose += [f"{f['name']} ({end})" for end, h in zip(("start", "end"), held) if h is None]
+        problems += [f"{f['name']} {p}" for p in m.pop("problems")]
+        rows.append({op: f["name"], "profile": f["profile"], **m})
+    return not problems, {f"{op}s": rows[:60], "checked": len(made), "problems": problems[:12], **({"free_ends": loose[:20]} if loose else {})}
 
 
 def c_railings():
@@ -1193,12 +1316,14 @@ try:
         check("step_export", c_step_export)
     if swing_jobs() or native.get("door_swings"):
         check("door_swings", c_door_swings)
-    for op, name, fn in (("stair", "stairs", c_stairs), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
+    for op, name, fn in (("column", "columns", c_columns), ("beam", "beams", c_beams), ("stair", "stairs", c_stairs), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
                          ("curved_wall", "curved_walls", c_curved_walls)):
         if native.get("built", {}).get(op) or of_kind(op):
             check(name, fn)
     if job["outputs"].get("drawings"):
         check("drawings", c_drawings)
+        if sheets:
+            check("schedule", c_schedule)
     check("layout", c_layout)
     progress("verify", "bonsai_and_preview")
     try:

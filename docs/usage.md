@@ -56,6 +56,10 @@ files in [samples/](../samples)).
   building elements. `new_project.true_north_deg` sets the model's TrueNorth, which names elevations and turns the
   north arrow on plans.
 - A `wall` with `through_mm` is curved: an arc from its start through that point to its end. Openings work on it too.
+- `column`, `beam`: `profile` is a steel section by name (`"HEA200"`, `"IPE 300"`; HEA, HEB and IPE) or an own shape, e.g.
+  `{"shape": "rectangle", "width_mm": 300, "depth_mm": 500}` (also `circle`, `i`, `box`, `pipe`). A column stands at `at_mm` and is
+  `height_mm` tall; a beam runs level from `start_mm` to `end_mm` with its top at `top_mm` above the storey. `material` is
+  optional. Members of one section and material share a type. See `jobs/examples/demo-frame-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
@@ -74,8 +78,8 @@ files in [samples/](../samples)).
 ### Loops
 ```json
 {"op": "grid", "x": {"count": 5, "spacing_mm": 6000}, "y": {"count": 3, "spacing_mm": 4000}, "features": [
-  {"op": "api", "call": "root.create_entity", "args": {"ifc_class": "IfcColumn", "name": "C-{letter(j)}{i+1}"}, "as": "col_{i}_{j}"},
-  {"op": "place", "element": "$col_{i}_{j}", "location_mm": [{"expr": "x"}, {"expr": "y"}, 0]}
+  {"op": "column", "name": "C-{letter(j)}{i+1}", "container": "$ground", "at_mm": [{"expr": "x"}, {"expr": "y"}],
+   "height_mm": 3000, "profile": "HEA200", "as": "col_{i}_{j}"}
 ]}
 ```
 - `repeat` takes `"for": {"i": [0, 5], "j": [0, 3]}`: ranges run like Python's `range` (`[0, 5]` is 0 to 4,
@@ -108,7 +112,10 @@ checked too: schema validity (edits are judged only on errors they add), every a
 kept (edits), Bonsai loads every element, previews render and aren't blank. Outputs get their own checks:
 quantities, STEP export (read back and compared), drawings (read back and measured).
 
-Stairs, railings, roofs, curved walls and slab openings are measured in the finished model:
+Columns, beams, stairs, railings, roofs, curved walls and slab openings are measured in the finished model:
+- **Columns and beams**: the line they stand or lie on, length, which way they are turned, size across, and the area of the
+  cross-section (for named sections, against the published tables). `rests_on` in the evidence names what holds each beam end,
+  and `free_ends` lists those that rest on nothing. This is geometry, not a structural design.
 - **Stairs**: number and height of the steps, length, width, landings, and at least 2,000 mm of headroom over every tread (change it
   with `min_headroom_mm`). A steep or shallow step, or no floor at the top, is a warning. These are common rules of
   thumb, not a building code check.
@@ -132,6 +139,7 @@ near the building? By default it only warns (`warnings` in the result, and the p
   "paper": "A3",
   "scale": 50,
   "dimensions": true,
+  "schedule": true,
   "title_block": {"client": "Example client", "revision": "A", "status": "Preliminary", "drawn_by": "TR"}
 }
 ```
@@ -142,7 +150,13 @@ near the building? By default it only warns (`warnings` in the result, and the p
   each sheet to its drawing. Print `drawings.pdf` at 100 % ("actual size") to keep the scale.
 - **Dimensions** (on unless `false`): openings, set-backs, walls and overall sizes around each plan, every room's
   clear sizes inside it (both arms of an L-shaped room), and the width and place of doors between rooms; storey levels, heights and
-  the overall width on elevations and sections. In millimetres; levels in metres.
+  the overall width on elevations and sections. In millimetres; levels in metres. Outside dimensions run to the outer faces
+  of the walls and room sizes between the inner ones, so a 4,500 mm wide wing with 250 mm walls has a 4,000 mm room; a note on
+  each plan says so.
+- **Schedule** (made whenever plans are drawn, unless `false`): doors and windows of the same size and kind get one mark (D1, W1),
+  listed with sizes, sill heights, storeys and quantities on a last sheet and in `schedule.csv`. The mark stands beside each one
+  on the plans: a circle for doors, a hexagon for windows, dashed for a window above the plan's cut. Plans at scales smaller
+  than 1:200 have no room for tags. The model itself isn't changed.
 - **Title block**: the project's name, the drawing's title, scale, sheet number and date are filled in. `project`, `client`,
   `date`, `revision`, `status`, `drawn_by` and `checked_by` are yours to give; a field you leave out isn't shown.
 
@@ -158,6 +172,7 @@ Everything is published to `runs/<job_id>/verified/`:
 | `quantities.csv` | `outputs.quantities` |
 | `<name>.step` | `outputs.step` |
 | `drawing-*.svg`, `drawings.png`, `drawings.pdf` | `outputs.drawings` |
+| `schedule.csv` | With drawings, when the model has doors or windows |
 | `clashes.bcf` | Any clash found (open it in a BIM tool) |
 | `worker.log`, `verify.log` | Always |
 

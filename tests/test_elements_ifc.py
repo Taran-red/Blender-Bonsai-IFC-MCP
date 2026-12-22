@@ -164,5 +164,52 @@ def test_an_upper_plan_leaves_out_the_door_below(tmp_path):
              fill={"ifc_class": "IfcDoor", "operation_type": "SINGLE_SWING_LEFT"})
     out = drawings.make(ifc, tmp_path, {"views": ["plans"], "scale": 50}, "t-r1", "t.ifc")
     drawn = {v["name"]: {g.getAttribute("ifc:name") for g in minidom.parse(str(tmp_path / v["file"])).getElementsByTagName("g")
-                         if g.getAttribute("class") == "IfcDoor"} for v in out["views"]}
+                         if g.getAttribute("class") == "IfcDoor"} for v in out["views"] if v["kind"] == "plan"}
     assert drawn == {"Plan Ground": {"Below"}, "Plan Upper": {"Above"}}
+
+
+# ---- columns and beams
+
+@pytest.mark.parametrize("version,prefix", MODELS)
+def test_columns_and_beams_measure_right(version, prefix):
+    import framecheck as fc
+    ifc, make = model(version, prefix)
+    c = make("column", container="$u", at_mm=[1000, 2000], base_mm=100, height_mm=2600, rotation_z_deg=30, profile="HEA 200", material="S355")
+    v, f = mesh(c)
+    assert fc.member(local(v, [1000, 2000, 3100], 30), f, "HEA200", 2600)["problems"] == []
+    b = make("beam", container="$u", start_mm=[0, 0], end_mm=[3000, 4000], top_mm=2800, profile={"shape": "rectangle", "width_mm": 200, "depth_mm": 400})
+    v, f = mesh(b)
+    own = (v - [0, 0, 3000 + 2800 - 200]) @ np.array([[-0.8, 0, 0.6], [0.6, 0, 0.8], [0, 1, 0]])
+    assert fc.member(own, f, {"shape": "rectangle", "width": 200, "depth": 400}, 5000)["problems"] == []
+    assert (c.is_a(), b.is_a()) == ("IfcColumn", "IfcBeam") and ue.get_container(b).Name == "Upper"
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+@pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])
+def test_a_plan_says_what_its_dimensions_run_between(version, tmp_path):
+    pytest.importorskip("ifcopenshell.draw")
+    import drawings
+    ifc, make = model(version)
+    for i in range(2):
+        make("column", container="$g", at_mm=[5000 * i, 0], height_mm=3000, profile="HEA200")
+    make("wall", container="$u", start_mm=[0, 0], end_mm=[5000, 0], thickness_mm=200, height_mm=2700)
+    said = {}
+    for v in drawings.make(ifc, tmp_path, {"views": ["plans"]}, "t-r1", "t.ifc")["views"]:
+        said[v["name"]] = [t.firstChild.data for t in minidom.parse(str(tmp_path / v["file"])).getElementsByTagName("text")
+                           if t.getAttribute("class") == "blender-mcp-note"]
+    assert said == {"Plan Ground": [drawings.COLUMNS_NOTE], "Plan Upper": [drawings.PLAN_NOTE]}
+
+
+@pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])
+def test_the_same_member_shares_one_type(version):
+    ifc, make = model(version)
+    same = [make("column", container="$g", at_mm=[1000 * i, 0], height_mm=3000 + i, profile="HEA200", material="S355") for i in range(3)]
+    other = make("column", container="$g", at_mm=[9000, 0], height_mm=3000, profile="HEA200", material="S235")
+    bare = make("beam", container="$g", start_mm=[0, 0], end_mm=[3000, 0], top_mm=3000, profile="HEA200")
+    types = [ue.get_type(e) for e in (*same, other, bare)]
+    assert len(set(types[:3])) == 1 and len(set(types)) == 3 and types[0].Name == "HEA200"
+    assert [m.Name for m in ue.get_materials(same[1])] == ["S355"] and not any(ue.get_materials(bare))  # none given, none made up
+    if version == "IFC4":
+        assert ue.get_material(same[0], should_skip_usage=True).is_a("IfcMaterialProfileSet")

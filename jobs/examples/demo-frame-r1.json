@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-frame-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "A one-storey steel frame, 12 x 8 m: HEA 200 columns on a 6 x 4 m grid, IPE 300 main beams over them and IPE 200 secondary beams between those, all their tops at 3.2 m. One step per column and beam.",
+  "parameters": {"bay_x": 6000, "bay_y": 4000, "steel_top": 3200},
+  "dependencies": {},
+  "outputs": {"model": "demo-frame.ifc", "quantities": true, "drawings": {"views": ["plans", "elevations", "sections"], "title_block": {"client": "Example client", "status": "Preliminary"}}},
+  "features": [
+    {"op": "new_project", "name": "Steel frame", "storeys": [{"name": "Ground", "elevation_mm": 0, "as": "ground"}]},
+    {"op": "slab", "name": "Ground slab", "container": "$ground", "outline_mm": [[-500, -500], [12500, -500], [12500, 8500], [-500, 8500]], "depth_mm": 200, "top_mm": 0},
+    {"op": "grid", "x": {"count": 3, "spacing_mm": {"param": "bay_x"}}, "y": {"count": 3, "spacing_mm": {"param": "bay_y"}}, "features": [
+      {"op": "column", "name": "C-{letter(j)}{i+1}", "container": "$ground", "at_mm": [{"expr": "x"}, {"expr": "y"}], "height_mm": 2900, "rotation_z_deg": 90, "profile": "HEA200", "material": "S355", "as": "col_{i}_{j}"}
+    ]},
+    {"op": "repeat", "for": {"i": [0, 2], "j": [0, 3]}, "features": [
+      {"op": "beam", "name": "B-{letter(j)}{i+1}", "container": "$ground", "start_mm": [{"expr": "i*bay_x"}, {"expr": "j*bay_y"}], "end_mm": [{"expr": "(i+1)*bay_x"}, {"expr": "j*bay_y"}], "top_mm": {"param": "steel_top"}, "profile": "IPE300", "material": "S355", "as": "main_{i}_{j}"}
+    ]},
+    {"op": "repeat", "for": {"i": [0, 5], "j": [0, 2]}, "features": [
+      {"op": "beam", "name": "S-{letter(j)}{i+1}", "container": "$ground", "start_mm": [{"expr": "i*bay_x/2"}, {"expr": "j*bay_y+3.55"}], "end_mm": [{"expr": "i*bay_x/2"}, {"expr": "(j+1)*bay_y-3.55"}], "top_mm": {"param": "steel_top"}, "profile": "IPE200", "material": "S355", "as": "second_{i}_{j}"}
+    ]}
+  ],
+  "validation": {
+    "expect_counts": {"IfcColumn": 9, "IfcBeam": 16, "IfcColumnType": 1, "IfcBeamType": 2, "IfcMaterial": 1},
+    "expect_quantities": [{"element": "$col_0_0", "qto": "Qto_ColumnBaseQuantities", "quantity": "Length", "value": 2.9}, {"element": "$main_0_0", "qto": "Qto_BeamBaseQuantities", "quantity": "Length", "value": 6.0}]
+  }
+}
