@@ -15,7 +15,8 @@ from pathlib import Path
 from . import host as hostmod
 
 PX_PER_MM = 3.0
-SHEET_MAX_W = 1800  # px
+SHEET_MAX_W = 1840  # px: two A4 sheets side by side
+PICTURE_MAX = 7000  # px, either way: what headless browsers draw reliably
 GAP = 16  # px
 
 
@@ -59,18 +60,32 @@ def svg_size_mm(path: Path) -> tuple[float, float]:
     return float(w.group(1)), float(h.group(1))
 
 
-def sheet_layout(sizes: list[tuple[float, float]]) -> tuple[list[tuple[int, int, int, int]], int, int]:
-    """Shelf packing at PX_PER_MM: (left, top, width, height) per view, and the sheet's width and height."""
+def _shelves(sizes, px, max_w):
     boxes, x, y, row_h, width = [], GAP, GAP, 0, 0
     for w_mm, h_mm in sizes:
-        w, h = round(w_mm * PX_PER_MM), round(h_mm * PX_PER_MM)
-        if x > GAP and x + w + GAP > SHEET_MAX_W:
+        w, h = round(w_mm * px), round(h_mm * px)
+        if x > GAP and x + w + GAP > max_w:
             x, y, row_h = GAP, y + row_h + GAP, 0
         boxes.append((x, y, w, h))
         x += w + GAP
         row_h = max(row_h, h)
         width = max(width, x)
     return boxes, max(width, 200), y + row_h + GAP
+
+
+def sheet_layout(sizes: list[tuple[float, float]]) -> tuple[list[tuple[int, int, int, int]], int, int]:
+    """Shelf packing at PX_PER_MM: (left, top, width, height) per view, and the picture's width and height. Large sheets get
+    a wider picture rather than one long column, and fewer pixels if it would outgrow PICTURE_MAX."""
+    px = PX_PER_MM
+    while True:
+        max_w = SHEET_MAX_W
+        boxes, w, h = _shelves(sizes, px, max_w)
+        while h > 1.8 * max(w, max_w) and max_w < PICTURE_MAX:
+            max_w = min(PICTURE_MAX, round(max_w * 1.2))
+            boxes, w, h = _shelves(sizes, px, max_w)
+        if max(w, h) <= PICTURE_MAX or px < 0.3:
+            return boxes, w, h
+        px *= 0.9
 
 
 def render(folder: Path, timeout: float = 90) -> dict:

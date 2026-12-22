@@ -147,10 +147,23 @@
                   }
                 },
                 "scale": {
-                  "description": "Drawing scale denominator: 100 = 1:100.",
+                  "description": "Drawing scale denominator: 100 = 1:100. Left out with a named paper size, the finest usual scale that fits is chosen.",
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 5000
+                },
+                "paper": {
+                  "enum": [
+                    "auto",
+                    "A4",
+                    "A3",
+                    "A2",
+                    "A1",
+                    "A0",
+                    "fit"
+                  ],
+                  "default": "auto",
+                  "description": "Sheet size, one for the whole set. auto = the smallest of A4 to A0 that holds every view at the scale; fit = each sheet cut to its drawing."
                 },
                 "dimensions": {
                   "type": "boolean",

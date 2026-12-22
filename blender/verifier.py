@@ -412,13 +412,13 @@ def c_door_swings():
     return not problems and bool(want), {"doors": rows, "problems": problems[:12]}
 
 
-def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px, scale):
+def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px, scale, holes_cut=()):
     """A sheet's dimension lines and level marks, each number read back: true to its line, both ends at a real edge of what
-    the view shows, the overall sizes there, every door and window in an outside wall there, storeys at their heights, nothing
+    the view shows, the overall sizes there, every door and window in an outside wall there, every room's clear size, storeys at their heights, nothing
     written over anything else, and visible on the rendered sheet. pieces: {wall or column: its cut's ends, mm along u and w};
-    extents: (lowest, highest) shown; place: (u, w) mm -> paper."""
+    holes_cut: the same for a plan's openings; extents: (lowest, highest) shown; place: (u, w) mm -> paper."""
     import drawcheck as dc
-    found, problems = dc.dims(root), []
+    found, problems, rooms = dc.dims(root), [], None
     walls = {g: e for g, e in pieces.items() if ifc.by_guid(g).is_a("IfcWall")}
     solidly = walls or pieces
     corners = np.array([place(p) for e in solidly.values() for p in e]) if solidly else np.zeros((0, 2))
@@ -448,6 +448,10 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
                 missing.append(el.Name or el.GlobalId)
         if missing:
             problems.append(f"no dimension for {', '.join(missing[:6])}")
+        if walls and len(ways) == 2 and abs(np.array(ways[0]) @ np.array(ways[1])) < 1e-6:
+            on = lambda e: np.array([place(p) for p in e]).reshape(-1, 2, 2)  # noqa: E731
+            rooms, wrong = dc.room_problems(found, [on(e) for e in walls.values()], [on(e) for e in holes_cut], ways, scale, dc.room_labels(root))
+            problems += wrong
     else:
         up = lambda z: float(place((0, z))[1])  # noqa: E731
         tops = {round(float(solid(w)[0][:, 2].max()), 1) for w in ifc.by_type("IfcWall") if solid(w)[0] is not None}
@@ -469,7 +473,7 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
         faint = [d for d in found if np.linalg.norm(d["b"] - d["a"]) > 1.5 and dc.line_ink(gray, px, d["a"], d["b"]) < 0.8]
         if faint:
             problems.append(f"{len(faint)} dimension line(s) are in the file but not visible on the rendered sheet")
-    return len(found), problems
+    return len(found), rooms, problems
 
 
 def outside_openings(storey, walls, ways, place, solid):
@@ -533,6 +537,12 @@ def c_drawings():
     scale = info.get("scale") or (spec.get("scale", 100) if isinstance(spec, dict) else 100)
     views = info.get("views", [])
     problems, rows = [], []
+    options = spec if isinstance(spec, dict) else {}
+    if options.get("scale", scale) != scale:
+        problems.append(f"drawn at 1:{scale}, the job asked for 1:{options['scale']}")
+    paper, paper_asked = info.get("paper"), options.get("paper", "auto")
+    if paper_asked not in ("auto", paper):
+        problems.append(f"drawn on {paper}, the job asked for {paper_asked}")
     unit_mm = uu.calculate_unit_scale(ifc) * 1000.0
     solids_ = {}
 
@@ -581,8 +591,7 @@ def c_drawings():
     if "sections" in wanted and not any(x["kind"] == "section" for x in views):
         problems.append("no section")
 
-    options = spec if isinstance(spec, dict) else {}
-    project = ifc.by_type("IfcProject")[0]
+    project, pages_mm = ifc.by_type("IfcProject")[0], []
     for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
         tops = [g for g in doc.documentElement.childNodes if g.nodeType == 1 and g.tagName == "g"
@@ -591,6 +600,8 @@ def c_drawings():
             problems.append(f"{view['file']} holds {len(tops)} views, expected 1")
             continue
         group = tops[0]
+        problems += [f"{view['name']}: {p_}" for p_ in dc.sheet_problems(doc.documentElement, None if paper == "fit" else paper)]
+        pages_mm.append(dc.sheet_mm(doc.documentElement))
         titles = [t.firstChild.data for t in doc.getElementsByTagName("text")
                   if t.getAttribute("class") == "t1" and t.firstChild]
         if titles != [view["name"]]:
@@ -773,9 +784,18 @@ def c_drawings():
                 vx, vy, vw, _ = (float(t) for t in doc.documentElement.getAttribute("viewBox").split())
                 left, top, wide, _ = boxes[view["file"]]
                 def px(q, k=wide / vw, vx=vx, vy=vy, left=left, top=top): return left + (q[0] - vx) * k, top + (q[1] - vy) * k
-            count, wrong = sheet_dimensions(doc.documentElement, view["kind"], view["storey"], pieces, (*heights, across),
-                                            lambda q, a=a, b=b: (a + q[0] / scale, b - q[1] / scale), solid, gray if px else None, px, scale)
+            holes_cut = []
+            for guid in pieces if view["kind"] == "plan" else ():
+                for rel in getattr(ifc.by_guid(guid), "HasOpenings", None) or ():
+                    verts, faces = solid(rel.RelatedOpeningElement)
+                    part = None if verts is None else dc.cut(verts, faces, plane[:3, 3] * 1000, plane[:3, 2], u, w)
+                    if part is not None:
+                        holes_cut.append(part["ends"])
+            count, rooms, wrong = sheet_dimensions(doc.documentElement, view["kind"], view["storey"], pieces, (*heights, across),
+                                            lambda q, a=a, b=b: (a + q[0] / scale, b - q[1] / scale), solid, gray if px else None, px, scale, holes_cut)
             row["dimensions"] = count
+            if rooms is not None:
+                row["rooms"] = rooms
             problems += [f"{view['name']}: {p_}" for p_ in wrong]
         rows.append(row)
 
@@ -797,9 +817,13 @@ def c_drawings():
         rendered["pdf_pages"] = pages
         if pages != len(views):
             problems.append(f"drawings.pdf has {pages} pages for {len(views)} views")
+        printed = dc.pdf_pages_mm(pdf.read_bytes())
+        if len(printed) == len(pages_mm) and any(abs(p_ - q) > 0.6 for a_, b_ in zip(printed, pages_mm) for p_, q in zip(a_, b_)):
+            problems.append(f"drawings.pdf pages are {[tuple(round(x) for x in p_) for p_ in printed][:3]} mm, the sheets {pages_mm[:3]}")
+        rendered["pdf_page_mm"] = [round(x) for x in printed[0]] if printed else None
     else:
         problems.append("no drawings.pdf")
-    return not problems and bool(views), {"scale": f"1:{scale}", "views": len(views), "problems": problems[:12],
+    return not problems and bool(views), {"scale": f"1:{scale}", "paper": paper, "views": len(views), "problems": problems[:12],
                                           "rendered": rendered, "rows": rows}
 
 

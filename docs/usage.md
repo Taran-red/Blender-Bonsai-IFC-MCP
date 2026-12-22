@@ -123,13 +123,19 @@ near the building? By default it only warns (`warnings` in the result, and the p
 ```json
 "drawings": {
   "views": ["plans", "sections"],
+  "paper": "A3",
   "scale": 50,
   "dimensions": true,
   "title_block": {"client": "Example client", "revision": "A", "status": "Preliminary", "drawn_by": "TR"}
 }
 ```
 
-- **Dimensions** (on unless `false`): openings, set-backs, walls and overall sizes around each plan; storey levels, heights and
+- **Paper**: one size for the whole set. `"auto"` (the default) takes the smallest of A4, A3, A2, A1 and A0 that holds every
+  view at the scale. Name a size and leave `scale` out, and the finest usual scale that fits is chosen (1:50, 1:100, ...).
+  Give both and they are kept; if the drawings don't fit, the job fails and says which size or scale would. `"fit"` cuts
+  each sheet to its drawing. Print `drawings.pdf` at 100 % ("actual size") to keep the scale.
+- **Dimensions** (on unless `false`): openings, set-backs, walls and overall sizes around each plan, and every room's
+  clear size both ways inside it; storey levels, heights and
   the overall width on elevations and sections. In millimetres; levels in metres.
 - **Title block**: the project's name, the drawing's title, scale, sheet number and date are filled in. `project`, `client`,
   `date`, `revision`, `status`, `drawn_by` and `checked_by` are yours to give; a field you leave out isn't shown.

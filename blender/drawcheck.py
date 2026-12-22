@@ -391,3 +391,181 @@ def line_ink(gray, px, a, b, samples=40):
         near = gray[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
         seen += near.size > 0 and near.min() < 0.85
     return seen / samples
+
+
+PAPER = {"A4": (210, 297), "A3": (297, 420), "A2": (420, 594), "A1": (594, 841), "A0": (841, 1189)}  # ISO 216, mm
+
+
+def sheet_mm(root):
+    return tuple(float(root.getAttribute(k).removesuffix("mm")) for k in ("width", "height"))
+
+
+def paper_name(root):
+    """The ISO size of a sheet, either way up, or None."""
+    size = sorted(sheet_mm(root))
+    return next((n for n, s in PAPER.items() if max(abs(a - b) for a, b in zip(size, s)) < 0.05), None)
+
+
+def sheet_problems(root, paper):
+    """What is wrong with a sheet: not the paper it should be (None: any size), drawn at another scale than its page, or lines
+    outside its frame or over its title block."""
+    problems, size = [], sheet_mm(root)
+    x, y, w, h = (float(v) for v in root.getAttribute("viewBox").split())
+    if paper and paper_name(root) != paper:
+        problems.append(f"the sheet is {size[0]:.0f} x {size[1]:.0f} mm, not {paper}")
+    if abs(w - size[0]) > 0.01 or abs(h - size[1]) > 0.01:
+        problems.append(f"the page isn't at its scale ({w:.0f} x {h:.0f} drawn on {size[0]:.0f} x {size[1]:.0f} mm)")
+    frame, ink = [], []
+    for g in (n for n in root.childNodes if n.nodeName == "g"):
+        title = g.getAttribute("class") == "blender-mcp-title"
+        for p in g.getElementsByTagName("path"):
+            if title and p.getAttribute("class") == "frame":
+                frame.append(np.array(path_vertices(p.getAttribute("d"))))
+            elif not title:
+                ink += path_vertices(p.getAttribute("d"))
+    if len(frame) != 2 or not ink:
+        return problems + ["no frame" if len(frame) != 2 else "nothing is drawn"]
+    ink = np.array(ink)
+    (x0, y0), (x1, y1) = frame[0].min(0), frame[0].max(0)
+    if x0 < x + 4.9 or y0 < y + 4.9 or x1 > x + w - 4.9 or y1 > y + h - 4.9:
+        problems.append("the frame is too close to the paper's edge to print")
+    if ink[:, 0].min() < x0 or ink[:, 0].max() > x1 or ink[:, 1].min() < y0 or ink[:, 1].max() > y1:
+        problems.append("the drawing runs out of the frame")
+    elif ink[:, 1].max() > frame[1][:, 1].min():
+        problems.append("the drawing runs into the title block")
+    return problems
+
+
+def pdf_pages_mm(raw):
+    """(width, height) in mm of every page of a PDF, from its page boxes."""
+    boxes = re.findall(rb"/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]", raw)
+    return [tuple((float(b[i + 2]) - float(b[i])) * 25.4 / 72 for i in (0, 1)) for b in boxes]
+
+
+def room_labels(view):
+    """The boxes (as in dims) that a plan's room names take."""
+    out = []
+    for g in view.getElementsByTagName("g"):
+        for t in g.getElementsByTagName("text") if g.getAttribute("class") == "IfcSpace" else ():
+            rows = ["".join(c.data for c in r.childNodes if c.nodeType == 3) for r in t.getElementsByTagName("tspan")]
+            if rows:
+                at = np.array([float(t.getAttribute("x")), float(t.getAttribute("y"))])
+                out.append((at, 0.25 * 2.5 * max(map(len, rows)), 1.1 * len(rows), np.array([1.0, 0.0])))
+    return out
+
+
+def _met(pieces, at, k):
+    """Where the line at `at` crosses outlines, sorted. pieces: n x 2 points x 2; k: 0 along the first axis, 1 the second."""
+    p, q = pieces[:, 0], pieces[:, 1]
+    hit = (p[:, 1 - k] > at) != (q[:, 1 - k] > at)
+    p, q = p[hit], q[hit]
+    return np.sort(p[:, k] + (q[:, k] - p[:, k]) * (at - p[:, 1 - k]) / (q[:, 1 - k] - p[:, 1 - k]))
+
+
+def _enclosed(shapes, lo, cell, size):
+    """The spaces that outlines close off: a grid of numbers, 0 where it is solid or open to the outside. Every cell an outline
+    passes through counts as solid, so a thin wall never leaks."""
+    solid = np.zeros(size, bool)
+    for s in shapes:
+        for j in range(size[1]):
+            x = _met(s, lo[1] + (j + 0.5) * cell, 0)
+            for a, b in zip(x[::2], x[1::2]):
+                solid[max(0, math.ceil((a - lo[0]) / cell - 0.5)):max(0, math.floor((b - lo[0]) / cell - 0.5) + 1), j] = True
+        for a, b in s:
+            n = int(np.abs(b - a).max() / cell * 2) + 2
+            i = ((a + (b - a) * np.linspace(0, 1, n)[:, None] - lo) / cell).astype(int)
+            solid[np.clip(i[:, 0], 0, size[0] - 1), np.clip(i[:, 1], 0, size[1] - 1)] = True
+    room, free, n = np.zeros(size, int), ~solid, 0
+    w, h = size
+    for start in zip(*np.nonzero(free)):
+        if room[start]:
+            continue
+        n += 1
+        room[start], todo = n, [start]
+        while todo:
+            i, j = todo.pop()
+            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if 0 <= a < w and 0 <= b < h and free[a, b] and not room[a, b]:
+                    room[a, b] = n
+                    todo.append((a, b))
+    room[room == room[0, 0]] = 0  # the grid has a free edge all round
+    return room
+
+
+def room_problems(found, walls, holes, ways, scale, labels):
+    """The dimensions inside a plan's rooms: (rooms, what is wrong). The rooms are found here from the cut walls with their
+    openings closed. Each needs its longest clear size both ways, unless that ends at a curved or slanting face or is too
+    short to print; no such dimension runs through a wall, and its number is on no room label or other line.
+    walls, holes: outlines as pieces on the paper, n x 2 points x 2; labels: boxes as in dims."""
+    if not walls:
+        return 0, []
+    axes = np.array(ways, float).T  # paper -> along each way
+    walls, holes = [np.asarray(s, float) @ axes * scale for s in walls], [np.asarray(s, float) @ axes * scale for s in holes]
+    corners = np.concatenate([s.reshape(-1, 2) for s in walls])
+    cell = max(40.0, float(np.ptp(corners, axis=0).max()) / 400)
+    lo = corners.min(0) - 2.5 * cell
+    room = _enclosed([*walls, *holes], lo, cell, tuple((np.ptp(corners, axis=0) / cell).astype(int) + 6))
+    everything, problems, inside = np.concatenate(walls), [], {}
+    for d in found:
+        a, b = d["a"] @ axes * scale, d["b"] @ axes * scale
+        k = 0 if abs(a[0] - b[0]) > abs(a[1] - b[1]) else 1
+        spot = ((a + b) / 2 - lo) / cell
+        i, j = (int(v) for v in spot)
+        own = {n for n in room[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2].flat if n} if 0 <= i < room.shape[0] and 0 <= j < room.shape[1] else set()
+        ends = sorted((a[k], b[k]))
+        between = _met(everything, a[1 - k], k)
+        crossed = bool(np.any((between > ends[0] + 2) & (between < ends[1] - 2)))
+        within = own or bool(len(between) and ends[0] > between[0] + 2 and ends[1] < between[-1] - 2)
+        if not within:
+            continue
+        if crossed:
+            problems.append(f"the dimension {d['mm']:.0f} in a room runs through a wall")
+        sides = [_met(everything, v, 1 - k) for v in np.linspace(ends[0], ends[1], 23)[1:-1]]
+        if np.mean([len(s) > 0 and np.abs(s - a[1 - k]).min() < 1.5 * scale for s in sides]) > 0.4:
+            problems.append(f"the dimension {d['mm']:.0f} in a room runs along a wall, where it can't be read")
+        for n in own:
+            inside.setdefault((n, k), []).append(d)
+        if any(_boxes_meet(d["box"], t) for t in labels):
+            problems.append(f"the number {d['mm']:.0f} is drawn over a room label")
+        c, w, h, way = d["box"]
+        for o in found:
+            run = o["b"] - o["a"]
+            near = o["a"] + run * np.clip((c - o["a"]) @ run / max(run @ run, 1e-9), 0, 1) - c
+            if o is d or near @ near > (w + h) ** 2:
+                continue
+            along = o["a"] + run * np.linspace(0, 1, 400)[:, None] - c
+            if np.any((np.abs(along @ way) < w) & (np.abs(along @ np.array([-way[1], way[0]])) < 0.8 * h)):
+                problems.append(f"a dimension line runs through the number {d['mm']:.0f}")
+    count, rows_met = 0, {}
+    spots_of = np.argwhere(room)
+    numbers = room[tuple(spots_of.T)]
+    spots_of = spots_of[np.argsort(numbers, kind="stable")]
+    starts = np.searchsorted(np.sort(numbers), np.arange(1, int(room.max(initial=0)) + 2))
+    for n, (first, last) in enumerate(zip(starts, starts[1:]), 1):
+        spots = spots_of[first:last]
+        if len(spots) * cell ** 2 < 1.5e6:
+            continue
+        count += 1
+        tight = bool(labels) and np.ptp(spots, axis=0).min() * cell / scale < 20
+        for k in (0, 1):
+            clear = []
+            for row in np.unique(spots[:, 1 - k]):
+                own = np.sort(spots[spots[:, 1 - k] == row][:, k])
+                at, best = lo[1 - k] + (row + 0.5) * cell, 0.0
+                if (row, k) not in rows_met:
+                    rows_met[row, k] = _met(everything, at, k)
+                met = rows_met[row, k]
+                for part in np.split(own, np.nonzero(np.diff(own) > 1)[0] + 1):
+                    mid = lo[k] + (part[len(part) // 2] + 0.5) * cell
+                    after = int(np.searchsorted(met, mid))
+                    if 0 < after < len(met) and met[after] - met[after - 1] < (len(part) + 4) * cell:  # else it ends in a doorway
+                        best = max(best, float(met[after] - met[after - 1]))
+                clear.append(best)
+            most = max(clear)
+            same = "".join("1" if abs(c - most) < 0.5 else " " for c in clear)
+            steady = max(map(len, same.split())) * cell  # how wide a strip has that size
+            if steady < max(600, 7 * scale) or tight or most / scale < 8:
+                continue
+            if not any(d["mm"] is not None and d["mm"] > most - 1.5 for d in inside.get((n, k), ())):
+                problems.append(f"a room has no dimension of {most:.0f}")
+    return count, problems

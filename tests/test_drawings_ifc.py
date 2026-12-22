@@ -198,3 +198,45 @@ def test_plain_doors_are_unchanged(tmp_path):
     lo, hi = local_box(el)
     assert hi - lo == pytest.approx([900, 60, 2100], abs=0.01)
     assert ifcopenshell.util.element.get_type(el) is None and el.OperationType is None
+
+
+# ---- paper and rooms
+
+def sheets(tmp_path, info):
+    return [minidom.parse(str(tmp_path / v["file"])).documentElement for v in info["views"]]
+
+
+def test_the_set_goes_on_one_standard_size(tmp_path):
+    ifc, _, _ = build()
+    info = drawings.make(ifc, tmp_path, True, "t-r1", "t.ifc")
+    assert (info["scale"], info["paper"]) == (100, "A4")
+    assert all(dc.sheet_problems(root, "A4") == [] for root in sheets(tmp_path, info))
+
+
+@pytest.mark.parametrize("paper,scale", [("A4", 50), ("A2", 20)])
+def test_a_named_size_picks_its_scale(tmp_path, paper, scale):
+    ifc, _, _ = build()
+    info = drawings.make(ifc, tmp_path, {"paper": paper}, "t-r1", "t.ifc")
+    assert (info["scale"], info["paper"]) == (scale, paper)
+    for root in sheets(tmp_path, info):
+        assert dc.sheet_problems(root, paper) == [] and dc.title_fields(root)["scale"] == f"1:{scale}"
+
+
+def test_a_scale_that_does_not_fit_is_refused_with_a_way_out(tmp_path):
+    ifc, _, _ = build()
+    with pytest.raises(ValueError, match="A4 at 1:10.*paper A"):
+        drawings.make(ifc, tmp_path, {"paper": "A4", "scale": 10, "views": ["plans"]}, "t-r1", "t.ifc")
+
+
+def test_fit_still_cuts_the_sheet_to_the_drawing(tmp_path):
+    ifc, _, _ = build()
+    info = drawings.make(ifc, tmp_path, {"paper": "fit", "views": ["plans"]}, "t-r1", "t.ifc")
+    root, = sheets(tmp_path, info)
+    assert info["paper"] == "fit" and dc.paper_name(root) is None and dc.sheet_problems(root, None) == []
+
+
+def test_a_room_gets_its_clear_size(tmp_path):
+    ifc, _, _ = build(doors=[{"name": "D", "offset": 1000, "op": "SINGLE_SWING_LEFT", "side": "left"}])
+    info = draw(ifc, tmp_path, views=("plans",))
+    sizes = [d["mm"] for d in dc.dims(sheets(tmp_path, info)[0])]
+    assert sizes.count(5600) == 1 and sizes.count(3600) == 1

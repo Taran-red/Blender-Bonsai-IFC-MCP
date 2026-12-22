@@ -1,0 +1,368 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-flat-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "A single-storey flat of five rooms and a hall, drawn on A3: every room dimensioned, the scale chosen to fill the sheet.",
+  "parameters": {},
+  "dependencies": {},
+  "features": [
+    {
+      "op": "new_project",
+      "name": "Garden flat",
+      "storeys": [
+        {
+          "name": "Ground",
+          "elevation_mm": 0,
+          "as": "ground"
+        }
+      ]
+    },
+    {
+      "op": "slab",
+      "name": "Ground slab",
+      "container": "$ground",
+      "outline_mm": [
+        [
+          0,
+          0
+        ],
+        [
+          12000,
+          0
+        ],
+        [
+          12000,
+          8000
+        ],
+        [
+          0,
+          8000
+        ]
+      ],
+      "depth_mm": 200
+    },
+    {
+      "op": "wall",
+      "name": "South",
+      "container": "$ground",
+      "start_mm": [
+        0,
+        0
+      ],
+      "end_mm": [
+        12000,
+        0
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "south"
+    },
+    {
+      "op": "wall",
+      "name": "East",
+      "container": "$ground",
+      "start_mm": [
+        12000,
+        0
+      ],
+      "end_mm": [
+        12000,
+        8000
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "east"
+    },
+    {
+      "op": "wall",
+      "name": "North",
+      "container": "$ground",
+      "start_mm": [
+        12000,
+        8000
+      ],
+      "end_mm": [
+        0,
+        8000
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "north"
+    },
+    {
+      "op": "wall",
+      "name": "West",
+      "container": "$ground",
+      "start_mm": [
+        0,
+        8000
+      ],
+      "end_mm": [
+        0,
+        0
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "west"
+    },
+    {
+      "op": "wall",
+      "name": "Living wall",
+      "container": "$ground",
+      "start_mm": [
+        5000,
+        250
+      ],
+      "end_mm": [
+        5000,
+        7750
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 100,
+      "as": "living"
+    },
+    {
+      "op": "wall",
+      "name": "Hall north",
+      "container": "$ground",
+      "start_mm": [
+        5050,
+        4000
+      ],
+      "end_mm": [
+        11750,
+        4000
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 100,
+      "as": "hall_n"
+    },
+    {
+      "op": "wall",
+      "name": "Hall south",
+      "container": "$ground",
+      "start_mm": [
+        5050,
+        2700
+      ],
+      "end_mm": [
+        11750,
+        2700
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 100,
+      "as": "hall_s"
+    },
+    {
+      "op": "wall",
+      "name": "Bath wall",
+      "container": "$ground",
+      "start_mm": [
+        7300,
+        250
+      ],
+      "end_mm": [
+        7300,
+        2650
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 100,
+      "as": "bath"
+    },
+    {
+      "op": "wall",
+      "name": "Bedroom wall",
+      "container": "$ground",
+      "start_mm": [
+        8400,
+        4050
+      ],
+      "end_mm": [
+        8400,
+        7750
+      ],
+      "height_mm": 2700,
+      "thickness_mm": 100,
+      "as": "bed"
+    },
+    {
+      "op": "opening",
+      "name": "Front door",
+      "host": "$east",
+      "offset_mm": 2850,
+      "width_mm": 1000,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Living door",
+      "host": "$living",
+      "offset_mm": 2650,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_RIGHT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bedroom 1 door",
+      "host": "$hall_n",
+      "offset_mm": 600,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bedroom 2 door",
+      "host": "$hall_n",
+      "offset_mm": 4000,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bath door",
+      "host": "$hall_s",
+      "offset_mm": 600,
+      "width_mm": 800,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_RIGHT",
+        "opens_to": "right"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Kitchen door",
+      "host": "$hall_s",
+      "offset_mm": 2900,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_RIGHT",
+        "opens_to": "right"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Living window south",
+      "host": "$south",
+      "offset_mm": 1200,
+      "width_mm": 2400,
+      "height_mm": 1200,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Living window west",
+      "host": "$west",
+      "offset_mm": 2800,
+      "width_mm": 2400,
+      "height_mm": 1200,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bath window",
+      "host": "$south",
+      "offset_mm": 5900,
+      "width_mm": 600,
+      "height_mm": 600,
+      "sill_mm": 1500,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Kitchen window",
+      "host": "$south",
+      "offset_mm": 8800,
+      "width_mm": 1500,
+      "height_mm": 1200,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bedroom 2 window",
+      "host": "$north",
+      "offset_mm": 1000,
+      "width_mm": 1500,
+      "height_mm": 1200,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Bedroom 1 window",
+      "host": "$north",
+      "offset_mm": 4400,
+      "width_mm": 1500,
+      "height_mm": 1200,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    }
+  ],
+  "validation": {
+    "expect_counts": {
+      "IfcWall": 9,
+      "IfcDoor": 6,
+      "IfcWindow": 6
+    },
+    "layout": {}
+  },
+  "outputs": {
+    "model": "demo-flat.ifc",
+    "drawings": {
+      "paper": "A3",
+      "views": [
+        "plans",
+        "elevations",
+        "sections"
+      ],
+      "title_block": {
+        "client": "Example client",
+        "status": "Preliminary",
+        "drawn_by": "Blender MCP"
+      }
+    }
+  }
+}

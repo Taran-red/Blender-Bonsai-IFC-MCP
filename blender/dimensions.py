@@ -1,11 +1,13 @@
 """Dimension lines and level marks for the drawings: what to measure (from what a view's plane cuts) and how to draw it.
 
 Plans get, outside each side of the building, a row over its openings and set-backs, a row over the walls that cross it
-(two sides), and the overall size. Elevations and sections get storey heights, the overall height and the width over the
+(two sides), and the overall size, and inside each room its clear size both ways (rooms.py). Elevations and sections get storey heights, the overall height and the width over the
 walls, and a level mark per storey. Walls cut at an angle or on a curve are left out: a row would show the cut, not the wall. Numbers are millimetres, levels metres. The verifier reads every number back
 (drawcheck.py), so nothing here is taken on trust.
 """
 import math
+
+import rooms
 
 TEXT = 2.2  # mm of paper: size of a dimension's number
 DIGIT = 0.556 * TEXT  # Arial's digit width
@@ -201,11 +203,8 @@ def row(doc, g, breaks, origin, along, out, at, scale, start=None):
         _path(doc, g, [p(x, min(first, at - 1.0)), p(x, at + 1.2)])
         cx, cy = p(x, at)
         _path(doc, g, [(cx - 0.7, cy + 0.7), (cx + 0.7, cy - 0.7)], "tick")
-    angle = math.degrees(math.atan2(ay, ax))
-    if angle > 90 - 1e-6 or angle <= -90 - 1e-6:  # keep numbers upright; upright rows read from the right
-        angle += -180 if angle > 0 else 180
-    rad = math.radians(angle)
-    up = (math.sin(rad), -math.cos(rad))  # the text's own "up" on the paper
+    angle = _upright(along)
+    up = _above(angle)  # the text's own "up" on the paper
     inward = up[0] * ux + up[1] * uy < 0
     for (a, _), (b, _), level in zip(breaks, breaks[1:], levels([x for x, _ in breaks], scale)):
         d = doc.createElement("g")
@@ -216,6 +215,35 @@ def row(doc, g, breaks, origin, along, out, at, scale, start=None):
         if level and inward:  # the raised numbers go away from the building
             lift = -(lift + TEXT * 0.72)
         _text(doc, d, x + up[0] * lift, y + up[1] * lift, f"{b - a:.0f}", angle)
+        g.appendChild(d)
+
+
+def _upright(along):
+    """The angle that numbers along a paper direction are turned by, so that they read from below or from the right."""
+    angle = math.degrees(math.atan2(along[1], along[0]))
+    if angle > 90 - 1e-6 or angle <= -90 - 1e-6:
+        angle += -180 if angle > 0 else 180
+    return angle
+
+
+def _above(angle):
+    return math.sin(math.radians(angle)), -math.cos(math.radians(angle))
+
+
+def inside(doc, g, found, origin, ex, ey, scale):
+    """Draw the dimensions inside rooms (rooms.dimension). ex, ey: the paper directions of the walls' frame."""
+    p = lambda x, y: tuple(origin[i] + (ex[i] * x + ey[i] * y) / scale for i in (0, 1))  # noqa: E731
+    for f in found:
+        at = (lambda v, f=f: p(v, f["at"])) if f["way"] == "x" else (lambda v, f=f: p(f["at"], v))
+        d = doc.createElement("g")
+        d.setAttribute("class", "blender-mcp-dim")
+        _path(doc, d, [at(f["a"]), at(f["b"])], "line")
+        for v in (f["a"], f["b"]):
+            x, y = at(v)
+            _path(doc, d, [(x - 0.7, y + 0.7), (x + 0.7, y - 0.7)], "tick")
+        angle = _upright(ex if f["way"] == "x" else ey)
+        up, (x, y) = _above(angle), at(f["mid"])
+        _text(doc, d, x + up[0] * 0.7, y + up[1] * 0.7, f"{f['b'] - f['a']:.0f}", angle)
         g.appendChild(d)
 
 
@@ -333,25 +361,27 @@ def _openings(model, walls, plane, turn):
             dx, dy = _turn([(float(m[0][0]), float(m[1][0]))], -turn)[0]
             # an opening's own x need not run along its wall: go by the shape's box, if it is square to the frame
             square = min(abs(dx), abs(dy)) < 2e-4  # else its box is wider than it is
-            out.append({"square": square, "box": _bounds(pts), "host": wall})
+            ring = [] if square else [_turn(r, -turn) for r in cut_rings(verts, model.mesh(hole)[1], plane)]
+            out.append({"square": square, "box": _bounds(pts), "host": wall, "edges": _edges(ring)})
     return out
 
 
 def _plan_rows(model, walls, columns, plane):
-    """({side: [breaks, ...]}, turn): the rows outside each side of a plan, nearest first, in the walls' own frame."""
+    """({side: [breaks, ...]}, turn, (walls' edges, openings)): the rows outside each side of a plan, nearest first, in the
+    walls' own frame, and what the rooms are found from."""
     rings = {w: cut_rings(*model.mesh(w), plane) for w in walls}
     rings = {w: r for w, r in rings.items() if r}
     if not rings:
         spots = [_bounds([p for r in cut_rings(*model.mesh(c), plane) for p in r] or [(0, 0)]) for c in columns]
         if not spots:
-            return {}, 0.0
+            return {}, 0.0, None
         out = {}
         for side, k in (("bottom", 0), ("left", 1)):
             mid = sorted({round((b[k] + b[k + 2]) / 2, 1) for b in spots})
             mid = [v for i, v in enumerate(mid) if not i or v - mid[i - 1] > 1]
             ends = [min(b[k] for b in spots), max(b[k + 2] for b in spots)]
             out[side] = [[(v, 0) for v in row_] for row_ in (mid if 2 < len(mid) <= MOST else [], [mid[0], mid[-1]] if len(mid) > 1 else [], ends) if row_]
-        return out, 0.0
+        return out, 0.0, None
     turn = main_angle(_edges([r for rs in rings.values() for r in rs]))
     per_wall = {w: _edges([_turn(r, -turn) for r in rs]) for w, rs in rings.items()}
     holes = _openings(model, list(rings), plane, turn)
@@ -380,7 +410,44 @@ def _plan_rows(model, walls, columns, plane):
                 rows.append([(v, None) for v in faces])
             rows.append([(v, None) for v in ((x0, x1) if side == "bottom" else (y0, y1))])
         out[side] = rows
-    return out, turn
+    return out, turn, (list(per_wall.values()), [_closed(h, per_wall[h["host"]]) for h in holes])
+
+
+def _closed(hole, host):
+    """An opening as part of its wall again: its outline between the wall's faces (true), or as it is in a curved or askew one."""
+    if not hole["square"]:
+        return {"edges": hole["edges"], "true": False}
+    x0, y0, x1, y1 = hole["box"]
+    wx0, wy0, wx1, wy1 = _bounds([p for e in host for p in (e[:2], e[2:])])
+    k = 0 if wx1 - wx0 >= wy1 - wy0 else 1  # the wall runs along x or y
+    near = [e[i + 1 - k] for e in host for i in (0, 2) if hole["box"][k] - 60 <= e[i + k] <= hole["box"][k + 2] + 60]
+    straight = near and abs(min(near) - (wy0, wx0)[k]) < 0.1 and abs(max(near) - (wy1, wx1)[k]) < 0.1
+    if straight:
+        x0, y0, x1, y1 = (x0, wy0, x1, wy1) if k == 0 else (wx0, y0, wx1, y1)
+    return {"edges": [(x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)], "true": bool(straight)}
+
+
+def _on_plan(view, place):
+    """What a plan already shows inside its rooms: (boxes of room labels, line pieces of doors, stairs and the like), in the walls'
+    frame. place: a paper point -> that frame."""
+    texts, lines = [], []
+    for g in view.getElementsByTagName("g"):
+        what = g.getAttribute("class")
+        for t in g.getElementsByTagName("text"):
+            rows = t.getElementsByTagName("tspan") or [t]
+            words = max(len("".join(c.data for c in r.childNodes if c.nodeType == 3)) for r in rows)
+            x, y, w, h = float(t.getAttribute("x")), float(t.getAttribute("y")), 0.3 * 2.5 * words + 0.5, 1.4 * len(rows) + 0.4
+            texts.append(_bounds([place(x + i * w, y + j * h) for i in (-1, 1) for j in (-1, 1)]))
+        if what.startswith(("IfcWall", "IfcSpace", "IfcSlab", "IfcRoof", "IfcCovering", "IfcWindow")):
+            continue
+        for path in (n for n in g.childNodes if n.nodeName == "path"):  # an element's cut, or what lies beyond the cut
+            for part in path.getAttribute("d").split("M")[1:]:
+                try:
+                    pts = [place(*(float(v) for v in p.split(","))) for p in part.replace("Z", "").replace("L", " ").split()]
+                except (ValueError, TypeError):  # not made of straight lines
+                    continue
+                lines += [(*a, *b) for a, b in zip(pts, pts[1:])]
+    return texts, lines
 
 
 def add(doc, group_, kind, view, model, drawn, scale):
@@ -392,9 +459,9 @@ def add(doc, group_, kind, view, model, drawn, scale):
     guids = {g.getAttribute("ifc:guid"): g.getAttribute("class") for g in view.getElementsByTagName("g") if g.getAttribute("ifc:guid")}
     of = lambda cls: [model.ifc.by_guid(g) for g, c in guids.items() if c.startswith(cls)]  # noqa: E731
     before = len(group_.childNodes)
-    turn, sides = 0.0, {}
+    turn, sides, plan = 0.0, {}, None
     if kind == "plan":
-        sides, turn = _plan_rows(model, of("IfcWall"), of("IfcColumn"), plane)
+        sides, turn, plan = _plan_rows(model, of("IfcWall"), of("IfcColumn"), plane)
     local = _turn([((x - ox) * scale, (oy - y) * scale) for x, y in drawn], -turn)
     x0, y0, x1, y1 = _bounds(local)
     if kind != "plan":
@@ -442,4 +509,10 @@ def add(doc, group_, kind, view, model, drawn, scale):
             for v in (breaks[0][0], breaks[-1][0]):
                 reach.append((ox + along[0] * v / scale + out[0] * (at + size - ROW + 3), oy + along[1] * v / scale + out[1] * (at + size - ROW + 3)))
             at += size
+    if plan:
+        up = _above(_upright(ey))
+        texts, lines = _on_plan(view, lambda x, y: _turn([((x - ox) * scale, (oy - y) * scale)], -turn)[0])
+        columns = [_edges([_turn(r, -turn) for r in cut_rings(*model.mesh(c_), plane)]) for c_ in of("IfcColumn")]
+        found = rooms.dimension(plan[0], plan[1], [c_ for c_ in columns if c_], texts, lines, scale, up[0] * ex[0] + up[1] * ex[1] < 0)
+        inside(doc, group_, found, (ox, oy), ex, ey, scale)
     return _bounds(reach) if reach else None

@@ -142,7 +142,12 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     there is no arrow. Plans show the swing of doors made with `operation_type`.
     Every sheet is dimensioned (`"dimensions": false` turns it off): plans get the openings and set-backs on each
     side, the walls, and overall sizes; elevations and sections get storey levels, heights and the overall width.
-    Openings in curved or slanting walls, and anything inside the building, get no dimensions.
+    Every room gets its clear size both ways, wall face to wall face (rooms are found from the walls; no IfcSpace is
+    needed). Openings in curved or slanting walls and in inner walls get no dimensions.
+    Sheets are standard paper, one size for the whole set: by default the smallest of A4 to A0 that holds every view at
+    the scale. `"paper": "A3"` names one: leave `scale` out and the finest usual scale that fits is chosen (good when the
+    user only says "on A3"); give both and the job fails with what would fit if it doesn't. `"paper": "fit"` cuts each
+    sheet to its drawing.
     Every sheet has a title block with the project's name, scale, sheet number and date. Fill the rest with
     `"title_block": {"project", "client", "date", "revision", "status", "drawn_by", "checked_by"}`. Use only what the
     user told you: never make up a client, a revision or who checked it. Ask, or leave the field out.
@@ -165,7 +170,7 @@ dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `q
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
 angle, every dimension equal to its line and ending at a real edge, no outside door or window left undimensioned, storey
-levels, title block fields, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
+levels, title block fields, every room measured both ways, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
 the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
 hinge position along the wall).
 

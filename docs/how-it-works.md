@@ -33,8 +33,9 @@ The worker never grades itself. The verifier is a separate Blender process that 
 measures them: element counts and properties, bounding boxes, exact face types and volumes against the STEP source,
 clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (read back by OpenCASCADE), the drawings
 (SVGs parsed and compared with the model's geometry at the stated scale; elevation names and the north arrow worked
-out again from the model's TrueNorth, and each swing door's arc looked for at its own hinge, and every dimension's number, ends and
-visibility checked, by `blender/drawcheck.py`,
+out again from the model's TrueNorth; each swing door's arc looked for at its own hinge; every dimension's number, ends
+and visibility checked; the rooms found again from the cut walls, each measured both ways; the paper's size, in the PDF
+too, with nothing outside the frame or over the title block), by `blender/drawcheck.py`,
 which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
 hinge), stairs, roofs and curved walls (rays through the finished mesh, in `blender/elementcheck.py`, which shares no code with the
 geometry generator `blender/shapes.py`), the layout (what touches what, and where each part sits relative to its storey

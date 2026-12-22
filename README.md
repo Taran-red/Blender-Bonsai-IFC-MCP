@@ -77,7 +77,8 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   mesh: 17 risers of 176.5 mm, 2,094 mm of headroom, the roof's pitch, thickness and cover. The same house without
   the stairwell fails, naming the treads that are too low.
 - An **L-shaped two-storey house** with a roof that turns the corner, a stair with a quarter-turn landing, and a curved
-  hall wall with a door in it. Its 8 drawings carry 96 dimensions, each read back against the model.
+  hall wall with a door in it. Its 8 drawings carry 100 dimensions, each read back against the model.
+- A **six-room flat** drawn on A3: asked only for the paper size, it chose 1:50, and measured every room both ways.
 - **Editing a model made by another tool** (IFC2X3, metres, with 5 schema errors of its own): adding a window,
   tagging elements, taking 143 quantities. The edit is judged only on the errors *it* adds, and every original
   element must survive.
@@ -118,8 +119,9 @@ far: a typed steel column.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
-- Your own title-block template or standard paper sizes: each sheet is as large as its drawing needs. Dimensions cover the
-  outside of plans and the levels and widths of elevations and sections, not room interiors or openings in curved walls.
+- Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Openings in curved walls get no
+  dimensions, and a room gets one clear size each way: an L-shaped room's shorter arms and a door's place in an inner
+  wall are not dimensioned.
 - Door swings for double, sliding or folding doors (only single-swing doors are drawn).
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
@@ -262,7 +264,7 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 | Part | What you can use |
 |---|---|
 | Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `stair`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
-| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; dimensions and a title block on every sheet; elevations named by TrueNorth, a north arrow and door swings on plans) |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions and a title block; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls and slab openings the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:

@@ -1,6 +1,6 @@
 """Drawings: floor plans, elevations and sections from the model with ifcopenshell.draw (the engine behind Bonsai's
-drawings), one true-scale SVG per view (1 SVG unit = 1 mm of paper), dimensioned (dimensions.py), framed, with
-a title block and a scale bar.
+drawings), one true-scale SVG per view (1 SVG unit = 1 mm of paper), dimensioned (dimensions.py), on a standard sheet
+(paper.py) with a frame, a title block and a scale bar.
 
 Elevations are named for the face they show (see FACADE: 0.9 swaps North and South). +Y is north unless the model
 has a TrueNorth: then each face is named by its compass bearing (8 points) and every plan gets a north arrow.
@@ -17,12 +17,14 @@ from datetime import date
 from xml.dom import minidom
 
 import dimensions
+import paper as papers
 
 VIEW_FLAGS = {"plans": "auto_floorplan", "elevations": "auto_elevation", "sections": "auto_section"}
-MARGIN = 12.0  # mm of paper around a view, inside the frame
-FRAME = 5.0  # mm of paper outside the frame
+MARGIN = 12.0  # mm of paper around a view, inside the frame, on a sheet cut to its drawing ("paper": "fit")
+FRAME = 5.0  # mm of paper outside the frame on such a sheet
 TITLE_H = 24.0  # height of the title block along the frame's foot
 SHEET_W = 180.0  # the narrowest sheet: a title block needs the room
+BLOCK_W = 277.0  # a title block grows no wider than an A4 sheet's frame; on wider sheets it keeps to the right
 
 BLENDER_MCP_CSS = """
 text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; }
@@ -159,7 +161,7 @@ def title_fields(ifc, spec, scale, sheet, sheets):
 
 
 def title_block(doc, x0, y0, x1, y1, title, fields, footer, scale):
-    """The sheet's frame (x0, y0, x1, y1) with a title block along its foot: project and client, the drawing's title, the
+    """The sheet's frame (x0, y0, x1, y1) with a title block in its foot, on the right when the sheet is wide: project and client, the drawing's title, the
     other fields in a grid, and a scale bar."""
     g = doc.createElement("g")
     g.setAttribute("class", "blender-mcp-title")
@@ -183,9 +185,11 @@ def title_block(doc, x0, y0, x1, y1, title, fields, footer, scale):
         t.appendChild(doc.createTextNode(words))
         g.appendChild(t)
 
-    top, wide = y1 - TITLE_H, x1 - x0
     path(f"M{x0:.2f},{y0:.2f} L{x1:.2f},{y0:.2f} L{x1:.2f},{y1:.2f} L{x0:.2f},{y1:.2f} Z", "frame")
-    path(f"M{x0:.2f},{top:.2f} L{x1:.2f},{top:.2f}", "frame")
+    top, full = y1 - TITLE_H, x0
+    x0 = max(x0, x1 - BLOCK_W)
+    wide = x1 - x0
+    path((f"M{x0:.2f},{y1:.2f} L" if x0 > full else "M") + f"{x0:.2f},{top:.2f} L{x1:.2f},{top:.2f}", "frame")
     bar_w = 52.0
     a, b = x0 + 0.38 * wide, x1 - bar_w  # names | grid | scale bar
     for x in (a, b):
@@ -361,11 +365,10 @@ def doors_by_storey(ifc):
     return out
 
 
-def make(ifc, folder, spec, job_id, model_name):
-    """Write drawing-<view>.svg files into folder; returns what native.json records about them."""
+def engine_views(ifc, model, views, scale, own_doors, stairs, north):
+    """Every view as the engine draws it at a scale, cleaned up, in sheet order: (the SVG's attributes, its defs and
+    styles, [(group, (kind, name, storey), names of redrawn elements)])."""
     import ifcopenshell.draw as draw
-    views = spec.get("views", list(VIEW_FLAGS)) if isinstance(spec, dict) else list(VIEW_FLAGS)
-    scale = spec.get("scale", 100) if isinstance(spec, dict) else 100
     flags = {VIEW_FLAGS[k]: k in views for k in VIEW_FLAGS}
     settings = draw.draw_settings(width=4000.0, height=4000.0, scale=1.0 / scale, cells=False, space_names=True,
                                   space_areas=True, door_arcs=True, **flags)
@@ -373,16 +376,10 @@ def make(ifc, folder, spec, job_id, model_name):
     if isinstance(svg, str):
         svg = svg.encode("utf-8")
     svg = re.sub(rb"&amp;#(\d+);", rb"&#\1;", svg)
-    north = true_north(ifc)
-    source = minidom.parseString(svg)
-    root = source.documentElement
-    groups = [n for n in root.childNodes if n.nodeType == 1 and n.tagName == "g"]
+    root = minidom.parseString(svg).documentElement
     keep = [n for n in root.childNodes if n.nodeType == 1 and n.tagName in ("defs", "style")]
-    out, used, found = [], set(), []
-    own_doors = doors_by_storey(ifc) if "plans" in views else {}
-    stairs = {p.GlobalId for st in ifc.by_type("IfcStair") for p in [st, *(q for r in st.IsDecomposedBy for q in r.RelatedObjects)]}
-    model = dimensions.Model(ifc)
-    for g in groups:
+    found = []
+    for g in [n for n in root.childNodes if n.nodeType == 1 and n.tagName == "g"]:
         info = view_info(g, north)
         if not info:
             continue
@@ -397,31 +394,96 @@ def make(ifc, folder, spec, job_id, model_name):
             found.append((g, info, redrawn))
     order = {"plan": 0, "elevation": 1, "section": 2}
     found.sort(key=lambda f: order[f[1][0]])
-    dimensioned = spec.get("dimensions", True) if isinstance(spec, dict) else True
-    for sheet, (g, (kind, name, storey), redrawn) in enumerate(found, 1):
+    return dict(root.attributes.items()), keep, found
+
+
+def lay_out(found, model, scale, north, dimensioned):
+    """What stands around each view: [{"doc", "dims" (group), "arrow", "box" (paper, all of it), "bare" (paper, the view)}]."""
+    out = []
+    for g, (kind, _, _), _ in found:
+        doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
+        bare = box = extent(g)
+        dims = dimensions.group(doc)
+        if dimensioned:
+            around = dimensions.add(doc, dims, kind, g, model, paper_points(g), scale)
+            if around:
+                box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
+        arrow = None
+        d = paper_north(g, north) if kind == "plan" and north is not None else None
+        if d is not None:  # room for the arrow right of the plan's top corner
+            arrow = (box[2] + MARGIN / 2 + NORTH_ARROW_R + 4, box[1] + NORTH_ARROW_R + 4, d)
+            box = (box[0], box[1], arrow[0] + NORTH_ARROW_R + 4, max(box[3], arrow[1] + NORTH_ARROW_R + 4))
+        out.append({"doc": doc, "dims": dims, "arrow": arrow, "box": box, "bare": bare})
+    return out
+
+
+def on_paper(draw_at, spec):
+    """Draw the set and put it on paper: (scale, engine views, layouts, (size, width, height) or None for sheets cut to
+    their drawings). draw_at(scale) -> (engine views, layouts)."""
+    wanted, scale = spec.get("paper", "auto"), spec.get("scale")
+    size = lambda b: (b[2] - b[0], b[3] - b[1])  # noqa: E731
+    first = scale or 100
+    drawn, laid = draw_at(first)
+    needs = [size(v["box"]) for v in laid]
+    if wanted == "fit" or not laid:
+        return first, drawn, laid, None
+    real = [((w * first, h * first), (n[0] - w, n[1] - h)) for v, n in zip(laid, needs) for w, h in [size(v["bare"])]]
+    sheet = papers.choose(needs, wanted, TITLE_H)
+    if sheet and (scale or wanted == "auto"):
+        return first, drawn, laid, sheet
+    if scale and wanted != "auto":
+        raise ValueError(papers.too_big(real, needs, wanted, scale, TITLE_H))
+    if scale:  # larger than A0 at the scale the job asked for
+        return first, drawn, laid, None
+    for s in papers.scales(real, wanted, TITLE_H):  # an estimate: numbers may need more room at another scale
+        if s == first:
+            if sheet:
+                return first, drawn, laid, sheet
+            continue
+        if wanted == "auto" and s < first:
+            continue
+        drawn_, laid_ = draw_at(s)
+        sheet_ = papers.choose([size(v["box"]) for v in laid_], wanted, TITLE_H)
+        if sheet_:
+            return s, drawn_, laid_, sheet_
+    if wanted != "auto":
+        raise ValueError(papers.too_big(real, needs, wanted, first, TITLE_H))
+    return first, drawn, laid, None
+
+
+def make(ifc, folder, spec, job_id, model_name):
+    """Write drawing-<view>.svg files into folder; returns what native.json records about them."""
+    spec = spec if isinstance(spec, dict) else {}
+    views = spec.get("views", list(VIEW_FLAGS))
+    north = true_north(ifc)
+    own_doors = doors_by_storey(ifc) if "plans" in views else {}
+    stairs = {p.GlobalId for st in ifc.by_type("IfcStair") for p in [st, *(q for r in st.IsDecomposedBy for q in r.RelatedObjects)]}
+    model = dimensions.Model(ifc)
+
+    def draw_at(scale):
+        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north)
+        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True))
+    scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
+    border = papers.BORDER if sheet_size else FRAME
+    out, used = [], set()
+    for sheet, ((g, (kind, name, storey), redrawn), lay) in enumerate(zip(found, laid), 1):
         file = f"drawing-{slug(name)}.svg"
         n = 2
         while file in used:
             file = f"drawing-{slug(name)}-{n}.svg"
             n += 1
         used.add(file)
-        doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
-        box, dims = extent(g), dimensions.group(doc)
-        if dimensioned:
-            around = dimensions.add(doc, dims, kind, g, model, paper_points(g), scale)
-            if around:
-                box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
-        arrow = None
-        if kind == "plan" and north is not None:
-            d = paper_north(g, north)
-            if d is not None:  # room for the arrow right of the plan's top corner
-                arrow = (box[2] + MARGIN / 2 + NORTH_ARROW_R + 4, box[1] + NORTH_ARROW_R + 4, d)
-                box = (box[0], box[1], arrow[0] + NORTH_ARROW_R + 4, max(box[3], arrow[1] + NORTH_ARROW_R + 4))
-        w = max(box[2] - box[0] + 2 * (MARGIN + FRAME), SHEET_W)
-        h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
-        x0, y0 = (box[0] + box[2] - w) / 2, box[1] - MARGIN - FRAME
+        doc, box, arrow = lay["doc"], lay["box"], lay["arrow"]
+        if sheet_size:
+            w, h = sheet_size[1:]
+            y0 = (box[1] + box[3]) / 2 - (h - TITLE_H) / 2  # in the middle of the frame above the title block
+        else:
+            w = max(box[2] - box[0] + 2 * (MARGIN + FRAME), SHEET_W)
+            h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
+            y0 = box[1] - MARGIN - FRAME
+        x0 = (box[0] + box[2] - w) / 2
         new = doc.documentElement
-        for k, v in root.attributes.items():
+        for k, v in attributes.items():
             new.setAttribute(k, v)
         new.setAttribute("viewBox", f"{x0:.3f} {y0:.3f} {w:.3f} {h:.3f}")
         new.setAttribute("width", f"{w:.3f}mm")
@@ -436,11 +498,11 @@ def make(ifc, folder, spec, job_id, model_name):
             bg.setAttribute(k, v)
         new.appendChild(bg)
         new.appendChild(doc.importNode(g, True))
-        if dims.childNodes:
-            new.appendChild(dims)
+        if lay["dims"].childNodes:
+            new.appendChild(lay["dims"])
         if arrow:
             new.appendChild(north_arrow(doc, arrow[0], arrow[1], arrow[2], north))
-        new.appendChild(title_block(doc, x0 + FRAME, y0 + FRAME, x0 + w - FRAME, y0 + h - FRAME, name,
+        new.appendChild(title_block(doc, x0 + border, y0 + border, x0 + w - border, y0 + h - border, name,
                                     title_fields(ifc, spec, scale, sheet, len(found)), f"{model_name}   job {job_id}", scale))
         (folder / file).write_text(doc.toxml(), encoding="utf-8")
         tagged = {e.getAttribute("ifc:guid") for e in g.getElementsByTagName("g") if e.getAttribute("ifc:guid")}
@@ -454,7 +516,7 @@ def make(ifc, folder, spec, job_id, model_name):
         if arrow:
             view["north_arrow"] = True
         out.append(view)
-    result = {"scale": scale, "views": out}
+    result = {"scale": scale, "paper": sheet_size[0] if sheet_size else "fit", "views": out}
     if north is not None:
         result["true_north_deg"] = round(north, 4)
     return result

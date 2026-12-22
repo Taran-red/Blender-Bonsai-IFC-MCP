@@ -14,7 +14,8 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-house-r4` | 7 drawings at 1:50 (plans, elevations, sections); every cut wall 0 mm from where the model puts it; elevations 8000 × 3400 and 6000 × 3400 mm exactly |
 | `demo-house-r5` | TrueNorth 30°: elevations named North-east, South-east, South-west and North-west, north arrow within 0.001° on the plan; a front door and a back door with their swings drawn at the right hinge, opening inwards, and visible on the rendered sheet |
 | `demo-cottage-r1` | Two storeys, 23 elements: a stair (17 risers of 176.5 mm, 280 mm goings, 2,094 mm of headroom) through a stairwell, a 35° gable roof with gable walls, a swing door, 7 windows, quantities and 8 drawings. No clashes and nothing floating. Roof area 42.7 m² per side, measured along the slope |
-| `demo-corner-house-r1` | L-shaped, two storeys: a gable roof with a wing, a stair with a quarter-turn landing (17 risers of 176.5 mm, 2,447 mm of headroom), a curved hall wall (radii 4,055.9 and 4,205.9 mm) with a swing door, and 8 drawings with 96 dimensions and a title block. No clashes and nothing floating |
+| `demo-corner-house-r1` | L-shaped, two storeys: a gable roof with a wing, a stair with a quarter-turn landing (17 risers of 176.5 mm, 2,447 mm of headroom), a curved hall wall (radii 4,055.9 and 4,205.9 mm) with a swing door, and 8 drawings with 100 dimensions and a title block. No clashes and nothing floating |
+| `demo-flat-r1` | A flat of five rooms and a hall on A3, with no scale given: 1:50 chosen, 7 sheets of exactly 420 × 297 mm (SVG and PDF), 70 dimensions, each of the 6 rooms measured both ways between its wall faces, 6 swing doors |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
 | `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
@@ -64,6 +65,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Curved walls drawn as an hourglass on plans (the drawing engine runs the inner arc backwards) | Looking at the drawings; the drawings check now compares each cut's area with the model's own cut |
 | A second tampered drawing set (a false number, a missing window dimension, a wrong level, a wrong scale, a dimension moved off the building) | All five found by the drawings check |
 | A dimension row that ended 152 mm outside the building | The drawings check: both ends must be at a real edge |
+| A room dimension drawn along the face of a wall, where it can't be seen | Looking at the drawings; lines now keep 2 mm of paper off the walls beside them, and the drawings check looks for it |
+| A third tampered set (a missing room dimension, a false number, a line over the title block, a sheet of the wrong size, a drawing pushed off its page) | All five found by the drawings check |
 | The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |
 
 ## Timing (Windows 11 desktop)
