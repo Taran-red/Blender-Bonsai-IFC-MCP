@@ -15,9 +15,9 @@
 | `blender_mcp/skill_index.py` | Skill catalogue, served text, API checks |
 | `blender_mcp/skills/` | The skills (`blender-mcp` is the main one) |
 | `blender_mcp/data/ifcopenshell-api.json` | Every `ifcopenshell.api` function and argument in the supported Blender |
-| `blender/` | Scripts that run inside Blender: `worker.py`, `verifier.py`, `elements.py`, `shapes.py` (stair, roof and curved wall geometry), `drawings.py`, `dimensions.py` (what to dimension, and drawing it), `rooms.py` (rooms from the cut walls and their clear sizes), `paper.py` (sheet sizes and scales), `standby.py`, `probe.py`, `api_manifest.py` |
+| `blender/` | Scripts that run inside Blender: `worker.py`, `verifier.py`, `elements.py`, `shapes.py` (stair, roof and curved wall geometry), `railings.py` (railing geometry), `drawings.py`, `dimensions.py` (what to dimension, and drawing it), `rooms.py` (rooms from the cut walls, their clear sizes and the doors between them), `paper.py` (sheet sizes and scales), `standby.py`, `probe.py`, `api_manifest.py` |
 | `blender/drawcheck.py` | The verifier's own drawing geometry (compass names, north arrow, door swing arcs, true cuts, dimensions, rooms, sheets, title block), kept apart from `drawings.py` and `dimensions.py` so the check doesn't repeat the generator's mistakes |
-| `blender/elementcheck.py`, `blender/layoutcheck.py` | The verifier's own measuring of stairs, roofs and curved walls, and the layout check. Plain numpy; they share no code with `shapes.py` |
+| `blender/elementcheck.py`, `blender/railcheck.py`, `blender/layoutcheck.py` | The verifier's own measuring of stairs, roofs and curved walls, of railings, and the layout check. Plain numpy; they share no code with `shapes.py` and `railings.py` |
 | `sidecar/` | STEP reading and checking (runs in the server's Python) |
 | `schemas/job.schema.json` | The job format |
 | `jobs/examples/`, `jobs/samples/` | Jobs used as tests and examples |

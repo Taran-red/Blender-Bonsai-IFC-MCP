@@ -905,6 +905,64 @@
           "additionalProperties": false
         },
         {
+          "description": "A railing (IfcRailing): posts, a top rail and upright balusters. Either beside a stair made earlier in this job (`on` and `side`; it follows the flights and goes round the landings, 50 mm inside the stair's edge; one feature per side), or along a path on a floor (`container` and `path_mm`), e.g. round a stairwell.",
+          "properties": {
+            "op": {
+              "const": "railing"
+            },
+            "name": {
+              "type": "string"
+            },
+            "on": {
+              "$ref": "#/$defs/ref",
+              "description": "The stair, by its alias."
+            },
+            "side": {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "description": "Which side of the stair, looking up it."
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "path_mm": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/xy_mm"
+              },
+              "minItems": 2,
+              "maxItems": 200,
+              "description": "The railing's middle line in the model's XY. Posts are 50 mm square: keep the path 50 mm or more from the floor's edge."
+            },
+            "closed": {
+              "type": "boolean",
+              "description": "Join the path's end to its start (default false)."
+            },
+            "base_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The floor it stands on, above the storey (default 0). Not with `on`."
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Top of the rail above the floor, or straight up from the steps' noses (default 1000)."
+            },
+            "gap_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Widest clear space between balusters (default 100)."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "A pitched roof over a rectangle, with wings for L, T and U plans (IfcRoof with one IfcSlab per plane). Its underside starts at the top of the walls' outer faces.",
           "properties": {
             "op": {

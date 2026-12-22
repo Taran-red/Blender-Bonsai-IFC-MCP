@@ -1,8 +1,9 @@
 """The clear sizes inside the rooms of a plan. Rooms come from the walls the plan cuts, with their openings closed, so a
 model needs no room objects. Everything is in mm in the walls' own frame: x and y run along the walls. Pure Python.
 
-A room gets one dimension each way: the longest that runs clear from wall face to wall face, where it is least in the way of
-what is drawn there. Nothing is measured to a curved or slanting face, which has no one distance.
+A room gets one dimension each way for every pair of wall faces it runs clear between (an L-shaped room has two each way),
+where it is least in the way of what is drawn there. Nothing is measured to a curved or slanting face, which has no one
+distance. An opening between two rooms gets its width and its place from the nearer corner, on the side it doesn't open into.
 """
 from bisect import bisect_right
 
@@ -90,17 +91,112 @@ def _meets(line, box):
     return t0 <= t1
 
 
-def _number(way, mid, at, length, scale, left):
-    """The box a dimension's number takes: above its line, or beside it (on the left or the right) when it runs along y."""
+def _number(way, mid, at, length, scale, left, under=False):
+    """The box a dimension's number takes: above its line, or beside it (on the left or the right) when it runs along y.
+    under: on the line's other side."""
     half = (len(f"{length:.0f}") * DIGIT / 2 + 0.5) * scale
     near, far = 0.3 * scale, (LIFT + TEXT) * scale
-    if way == "x":
-        return mid - half, at + near, mid + half, at + far
-    return (at - far, mid - half, at - near, mid + half) if left else (at + near, mid - half, at + far, mid + half)
+    lo, hi = (at - far, at - near) if (left if way == "y" else False) != under else (at + near, at + far)
+    return (mid - half, lo, mid + half, hi) if way == "x" else (lo, mid - half, hi, mid + half)
+
+
+def _over(p, q):
+    return p[0] < q[2] and q[0] < p[2] and p[1] < q[3] and q[1] < p[3]
+
+
+def _line(d):
+    return (d["a"], d["at"], d["b"], d["at"]) if d["way"] == "x" else (d["at"], d["a"], d["at"], d["b"])
+
+
+def _hidden(line, k, lines, near):
+    """Does a dimension line along way k run beside a drawn line, where the two read as one?"""
+    return any(abs(e[1 - k] - e[3 - k]) < 0.02 * abs(e[k] - e[k + 2]) and abs((e[1 - k] + e[3 - k]) / 2 - line[1 - k]) < near
+               and min(max(e[k], e[k + 2]), line[k + 2]) - max(min(e[k], e[k + 2]), line[k]) > 2 * near for e in lines)
+
+
+def _clash(d, mine, texts):
+    """What it costs for a dimension to touch another or a word on the plan: nothing if it touches none."""
+    cost = 30 * sum(_meets(_line(d), t) for t in texts) + 100 * sum(_over(d["box"], t) for t in texts)
+    return cost + sum(30 * _meets(_line(d), o["box"]) + 30 * _meets(_line(o), d["box"]) + 100 * _over(d["box"], o["box"]) for o in mine)
+
+
+def _doorways(shapes, faces, holes, rooms, xs, ys, texts, lines, scale, left):
+    """{room: [dimensions]} of the openings between two rooms, in rows beside their walls."""
+    home = {cell: n for n, own in enumerate(rooms) for cell in own}
+    starts = [[m - s / 2 for m, s in v] for v in (xs, ys)]
+    row_of, found = {}, []
+    for h in holes:
+        if not h["true"]:
+            continue
+        ex, ey = [v for e in h["edges"] for v in (e[0], e[2])], [v for e in h["edges"] for v in (e[1], e[3])]
+        box = (min(ex), min(ey), max(ex), max(ey))
+        for k in (0, 1):  # the way its wall runs: there is a room on both sides of that
+            mid, sides = (box[k] + box[k + 2]) / 2, []
+            for face, out in ((box[1 - k], -1), (box[3 - k], 1)):
+                spot = (mid, face + out * 60) if k == 0 else (face + out * 60, mid)
+                room = home.get(tuple(bisect_right(starts[i], spot[i]) - 1 for i in (0, 1)))
+                if room is not None:
+                    sides.append((k, round(face), out, room, face))
+            if len(sides) == 2:
+                found.append((box[k], box[k + 2], sides))
+                for s in sides:
+                    row_of.setdefault(s[:4], []).append(len(found) - 1)
+                break
+    done, out = set(), {}
+    for i in sorted(range(len(found)), key=lambda i: -max(len(row_of[s[:4]]) for s in found[i][2])):
+        if i in done:
+            continue
+        best, middle = None, (found[i][0] + found[i][1]) / 2
+        for side in found[i][2]:
+            k, _, outward, room, face = side
+            way = "xy"[k]
+            for off in (5, 4, 6.5, 8, 10):
+                at = face + outward * off * scale
+                met = _crossings(shapes, at, k)
+                n = bisect_right([p for p, _, _ in met], middle)
+                if not 0 < n < len(met):
+                    continue
+                ends = [[m for m in met if abs(m[0] - met[j][0]) < 0.5 and m[1]] for j in (n - 1, n)]
+                lo, hi = met[n - 1][0], met[n][0]
+                row = [j for j in row_of[side[:4]] if j not in done and lo - 1 < found[j][0] and found[j][1] < hi + 1]
+                if i not in row:
+                    continue
+                edges = sorted(v for j in row for v in found[j][:2])
+                for corner, square in ((lo, ends[0]), (hi, ends[1])):
+                    if not square:
+                        continue
+                    stops = []
+                    for v in sorted([corner, *edges]):
+                        if not stops or v - stops[-1] > 1:
+                            stops.append(v)
+                    pieces, cost = [], 0.3 * abs(off - 5) + 0.05 * (stops[-1] - stops[0]) / scale - 8 * len(row)
+                    whole = (stops[0], at, stops[-1], at) if k == 0 else (at, stops[0], at, stops[-1])
+                    tip, clear = min(1.0 * scale, (stops[-1] - stops[0]) / 4), OFF_WALL * scale
+                    beside = (stops[0] + tip, at - clear, stops[-1] - tip, at + clear)
+                    if any(_meets(e, beside if k == 0 else (beside[1], beside[0], beside[3], beside[2])) for e in faces):
+                        continue
+                    cost += min(3, sum(_meets(whole, (min(e[0], e[2]), min(e[1], e[3]), max(e[0], e[2]), max(e[1], e[3]))) for e in lines))
+                    cost += 8 * _hidden(whole, k, lines, 1.5 * scale)
+                    for a, b in zip(stops, stops[1:]):
+                        half = (len(f"{b - a:.0f}") * DIGIT / 2 + 0.5) * scale
+                        under = b - a < 2 * half  # its number doesn't fit between the ticks: on the other side, off the walls
+                        mid = min(max((a + b) / 2, lo + half + 0.3 * scale), hi - half - 0.3 * scale) if under else (a + b) / 2
+                        d = {"way": way, "a": a, "b": b, "at": at, "mid": mid, "under": under,
+                             "box": _number(way, mid, at, b - a, scale, left, under)}
+                        cost += _clash(d, [*out.get(room, ()), *pieces], texts) + 3 * any(_meets(e, d["box"]) for e in lines)
+                        cost += 100 * any(_meets(e, d["box"]) for e in faces)
+                        pieces.append(d)
+                    if best is None or cost < best[0] - 1e-9:
+                        best = (cost, room, pieces, row)
+        if best and best[0] < 20:  # else there is no place where it could be read
+            out.setdefault(best[1], []).extend(best[2])
+            done.update(best[3])
+    return out
 
 
 def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True):
-    """[{"way": "x" or "y", "a", "b" (its ends), "at" (where it runs), "mid" (its number's middle), "box" (the number)}].
+    """[{"way": "x" or "y", "a", "b" (its ends), "at" (where it runs), "mid" (its number's middle), "box" (the number),
+    "under" (is the number on the line's other side?)}].
 
     walls: every wall's outline as edges (x0, y0, x1, y1); holes: {"edges": the opening's outline, "true": do its faces lie in the
     wall's?}; texts: boxes of words already on the plan; lines: what else is drawn there; left: which side of an upright
@@ -109,8 +205,9 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
     rooms, xs, ys = find(shapes)
     out = []
     meets = {}
-    for own in rooms:
-        mine, (ci, cj) = [], zip(*own)
+    doors = _doorways(shapes, [e for s in (*walls, *columns) for e in s], holes, rooms, xs, ys, texts, lines, scale, left)
+    for number, own in enumerate(rooms):
+        mine, (ci, cj) = list(doors.get(number, ())), zip(*own)
         around = (xs[min(ci)][0] - xs[min(ci)][1] - CELL, ys[min(cj)][0] - ys[min(cj)][1] - CELL,
                   xs[max(ci)][0] + xs[max(ci)][1] + CELL, ys[max(cj)][0] + ys[max(cj)][1] + CELL)
         faces = [e for w in walls for e in w if _meets(e, around)]  # only what is near this room can be in its way
@@ -120,8 +217,8 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
             ways = {}
             for cell in own:
                 ways.setdefault(cell[1 - k], []).append(along[cell[k]][0])
-            tries = []
-            for j, spots in ways.items():
+            groups = []  # [[a, b], how wide a strip runs between them, [(where, through a doorway?)]]
+            for j, spots in sorted(ways.items()):
                 at = across[j][0]
                 if (k, j) not in meets:
                     meets[k, j] = _crossings(shapes, at, k)
@@ -132,38 +229,39 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
                         continue
                     ends = [[m for m in met if abs(m[0] - met[i][0]) < 0.5 and m[1]] for i in (n - 1, n)]
                     if all(ends):
-                        tries.append((met[n][0] - met[n - 1][0], met[n - 1][0], met[n][0], at, not all(any(m[2] for m in e) for e in ends)))
-            if not tries:
-                continue
-            longest = max(t[0] for t in tries)
-            if longest / scale < len(f"{longest:.0f}") * DIGIT + 1.4:
-                continue
-            lo, hi = min(across[j][0] for j in ways), max(across[j][0] for j in ways)
-            best = None
-            for length, a, b, at, doorway in tries:
-                if longest - length > 1:
-                    continue
-                f = (at - lo) / (hi - lo) if hi > lo else 0.5
-                line = (a, at, b, at) if k == 0 else (at, a, at, b)
-                off, tip = OFF_WALL * scale, min(1.0 * scale, length / 4)
-                beside = (a + tip, at - off, b - tip, at + off) if k == 0 else (at - off, a + tip, at + off, b - tip)
-                if any(_meets(e, beside) for e in faces):
-                    continue
-                base = 4 * min(abs(f - 0.28), abs(f - 0.72) + 0.05) + 2 * doorway
-                base += min(3, sum(_meets(e, line) or _meets(line, (min(e[0], e[2]), min(e[1], e[3]), max(e[0], e[2]), max(e[1], e[3])))
-                                   for e in drawn)) + 30 * sum(_meets(line, t) for t in texts)
-                base += sum(30 * _meets(line, d["box"]) for d in mine)
-                for share in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8):
-                    mid = a + (b - a) * share
-                    box = _number(way, mid, at, length, scale, left)
-                    if box[k] < a or box[k + 2] > b or any(_meets(e, box) for e in faces):
+                        a, b = met[n - 1][0], met[n][0]
+                        same = next((g for g in groups if abs(g[0][0] - a) < 1 and abs(g[0][1] - b) < 1), None)
+                        if same is None:
+                            groups.append(same := [(a, b), 0.0, []])
+                        same[1] += across[j][1]
+                        same[2].append((at, not all(any(m[2] for m in e) for e in ends)))
+            groups.sort(key=lambda g: g[0][0] - g[0][1])
+            for first, ((a, b), strip, spots) in enumerate(groups):
+                length = b - a
+                if length / scale < len(f"{length:.0f}") * DIGIT + 1.4 or first and strip < max(500, 6 * scale):
+                    continue  # no room for its number, or only a nook
+                lo, hi = min(at for at, _ in spots), max(at for at, _ in spots)
+                best = None
+                for at, doorway in spots:
+                    f = (at - lo) / (hi - lo) if hi > lo else 0.5
+                    line = (a, at, b, at) if k == 0 else (at, a, at, b)
+                    off, tip = OFF_WALL * scale, min(1.0 * scale, length / 4)
+                    beside = (a + tip, at - off, b - tip, at + off) if k == 0 else (at - off, a + tip, at + off, b - tip)
+                    if any(_meets(e, beside) for e in faces):
                         continue
-                    cost = base + 2 * abs(share - 0.5) + 6 * any(_meets(e, box) for e in drawn)
-                    cost += 100 * sum(t[0] < box[2] and box[0] < t[2] and t[1] < box[3] and box[1] < t[3] for t in [*texts, *(d["box"] for d in mine)])
-                    cost += sum(30 * _meets((d["a"], d["at"], d["b"], d["at"]) if d["way"] == "x" else (d["at"], d["a"], d["at"], d["b"]), box) for d in mine)
-                    if best is None or cost < best[0] - 1e-9:
-                        best = (cost, {"way": way, "a": a, "b": b, "at": at, "mid": mid, "box": box})
-            if best:
-                mine.append(best[1])
+                    base = 4 * min(abs(f - 0.28), abs(f - 0.72) + 0.05) + 2 * doorway
+                    base += min(3, sum(_meets(e, line) or _meets(line, (min(e[0], e[2]), min(e[1], e[3]), max(e[0], e[2]), max(e[1], e[3])))
+                                       for e in drawn)) + 8 * _hidden(line, k, drawn, 1.5 * scale)
+                    base += 10 * any(d["way"] == way and abs(d["at"] - at) < 3 * scale and d["a"] < b and a < d["b"] for d in mine)
+                    for share in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8):
+                        mid = a + length * share
+                        d = {"way": way, "a": a, "b": b, "at": at, "mid": mid, "box": _number(way, mid, at, length, scale, left)}
+                        if d["box"][k] < a or d["box"][k + 2] > b or any(_meets(e, d["box"]) for e in faces):
+                            continue
+                        cost = base + 2 * abs(share - 0.5) + 6 * any(_meets(e, d["box"]) for e in drawn) + _clash(d, mine, texts)
+                        if best is None or cost < best[0] - 1e-9:
+                            best = (cost, d)
+                if best and (not first or best[0] < 30):
+                    mine.append(best[1])
         out += mine
     return out

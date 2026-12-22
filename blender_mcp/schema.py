@@ -168,17 +168,18 @@ def _overlapping_openings(features, parameters):
     return problems
 
 
-@lru_cache(maxsize=1)
-def _shapes():
-    """The builder's own geometry (blender/shapes.py: plain numbers, no Blender), to refuse a shape before a run."""
-    spec = importlib.util.spec_from_file_location("blender_mcp_shapes", ROOT / "blender" / "shapes.py")
+@lru_cache(maxsize=None)
+def _shapes(name="shapes"):
+    """The builder's own geometry (blender/shapes.py, railings.py: plain numbers, no Blender), to refuse a shape before a run."""
+    spec = importlib.util.spec_from_file_location(f"blender_mcp_{name}", ROOT / "blender" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def _unbuildable(f, parameters):
-    """Why this wall, stair or roof can't be built, or None (also when a number isn't known until the run)."""
+def _unbuildable(f, parameters, stair=None):
+    """Why this wall, stair, railing or roof can't be built, or None (also when a number isn't known until the run). stair:
+    the feature a railing goes on."""
     shapes = _shapes()
     def n(field, default=None, of=f): return _number(of.get(field, default), parameters)
     def many(field, *keys): return [{**p, **{k: n(k + "_mm", 0, p) for k in keys if k + "_mm" in p}} for p in f.get(field, [])]
@@ -188,13 +189,31 @@ def _unbuildable(f, parameters):
             numbers = [c for p in points for c in p] + [n("thickness_mm")]
             if None not in numbers:
                 shapes.curved_wall(*points, n("thickness_mm"), f.get("align", "center"))
-        elif f["op"] == "stair":
-            landings = [{**p, "after": n("after", None, p)} for p in many("landings", "length", "gap")]
-            numbers = [n("height_mm"), n("going_mm", 280), n("waist_mm", 150), n("width_mm")]
-            risers = n("risers") if "risers" in f else None
+        elif f["op"] in ("stair", "railing"):
+            of = stair or f
+            landings = [{"turn": p["turn"], "after": n("after", None, p), **{k: n(k + "_mm", 0, p) for k in ("length", "gap") if k + "_mm" in p}}
+                        for p in of.get("landings", [])]
+            numbers = [n("height_mm", None, of), n("going_mm", 280, of), n("waist_mm", 150, of), n("width_mm", None, of)]
+            risers = n("risers", None, of) if "risers" in of else None
             known = [*numbers, *(v for p in landings for k, v in p.items() if k in ("after", "length", "gap"))]
-            if None not in known and ("risers" in f) == (risers is not None):
-                shapes.stair_flights(*numbers, landings, risers)
+            if f["op"] == "stair":
+                if None not in known and ("risers" in f) == (risers is not None):
+                    shapes.stair_flights(*numbers, landings, risers)
+                return None
+            size, rails, where = [n("height_mm", 1000), n("gap_mm", 100)], _shapes("railings"), None
+            if stair:
+                if None not in known and ("risers" in of) == (risers is not None):
+                    try:
+                        flights = shapes.stair_flights(*numbers, landings, risers)
+                    except ValueError:
+                        return None  # said of the stair itself
+                    where = rails.beside(flights, numbers[3], f["side"])
+            else:
+                path = [[_number(c, parameters) for c in p] for p in f["path_mm"]]
+                if None not in [c for p in path for c in p]:
+                    where = rails.along(path, f.get("closed", False))
+            if where and None not in size:
+                rails.build(where, *size)
         elif f["op"] == "roof":
             wings = many("wings", "offset", "width", "length")
             size = [_number(c, parameters) for c in f["size_mm"]]
@@ -203,6 +222,20 @@ def _unbuildable(f, parameters):
                 shapes.roof(f["shape"], *numbers, ridge=f.get("ridge"), low_side=f.get("low_side"), wings=wings)
     except ValueError as exc:
         return str(exc)
+
+
+def _railing_fields(f, stairs):
+    """A railing goes on a stair or along a path: what is wrong with this one's mix of fields."""
+    if ("on" in f) == ("path_mm" in f):
+        return ["give either `on` and `side` (beside a stair) or `container` and `path_mm` (along a floor's edge)"]
+    if "on" in f:
+        if str(f["on"])[1:] not in stairs:
+            return [f"`on` must be the alias of a stair feature earlier in this job, not {f['on']!r}; along anything else use path_mm"]
+        extra = [k for k in ("container", "closed", "base_mm") if k in f]
+        out = [] if "side" in f else ["say which side of the stair, looking up it: side left or right (one railing each)"]
+        return out + ([f"{', '.join(extra)} is for a railing along a path; one on a stair follows the stair"] if extra else [])
+    out = [] if "container" in f else ["a railing along a path needs its container, the storey it stands on"]
+    return out + (["side is for a railing on a stair; this one follows path_mm"] if "side" in f else [])
 
 
 def _schema_problems(job) -> list[str]:
@@ -279,7 +312,7 @@ def _rules(job) -> list[str]:
         elif deps[name]["kind"] != kind:
             problems.append(f"{where}: dependency '{name}' must be kind '{kind}', not '{deps[name]['kind']}'")
 
-    defined = set(PREDEFINED)
+    defined, stairs = set(PREDEFINED), {}
     for i, f in enumerate(features):
         where = f"features[{i}] ({f['op']})"
         for name in sorted(_aliases_used(f) - defined):
@@ -323,8 +356,12 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: landing {k} turns a quarter, so it is square (the stair's width); leave out length_mm")
             if "gap_mm" in p and not p["turn"].startswith("half"):
                 problems.append(f"{where}: landing {k}: gap_mm is the space between the flights of a half turn; leave it out")
-        if f["op"] in ("wall", "stair", "roof") and not any(p.startswith(where) for p in problems):
-            why = _unbuildable(f, job["parameters"])
+        if f["op"] == "railing":
+            problems += [f"{where}: {p}" for p in _railing_fields(f, stairs)]
+        if f["op"] == "stair" and "as" in f:
+            stairs[f["as"]] = f
+        if f["op"] in ("wall", "stair", "railing", "roof") and not any(p.startswith(where) for p in problems):
+            why = _unbuildable(f, job["parameters"], stairs.get(str(f.get("on"))[1:]))
             if why:
                 problems.append(f"{where}: {why}")
         if f["op"] == "new_project":

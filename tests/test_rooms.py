@@ -38,14 +38,15 @@ def spans(found):
 
 
 def test_each_room_is_measured_both_ways():
-    assert spans(rooms.dimension(HOUSE, DOORS, scale=100)) == [("x", 200, 4000), ("x", 4100, 9800), ("y", 200, 5800), ("y", 200, 5800)]
+    assert spans(rooms.dimension(HOUSE, DOORS, scale=100)) == [
+        ("x", 200, 4000), ("x", 4100, 9800), ("y", 200, 2000), ("y", 200, 5800), ("y", 200, 5800), ("y", 2000, 2900)]
 
 
 def test_an_open_doorway_joins_two_rooms():
-    # without its door the inner wall's gap is open: one space, measured at its longest
+    # without its door the inner wall's gap is open: one space, measured through the gap and either side of it
     found = rooms.dimension(HOUSE, DOORS[:1], scale=100)
-    assert spans(found) == [("x", 200, 9800), ("y", 200, 5800)]
-    across = next(d for d in found if d["way"] == "x")
+    assert spans(found) == [("x", 200, 4000), ("x", 200, 9800), ("x", 4100, 9800), ("y", 200, 5800)]
+    across = next(d for d in found if d["b"] - d["a"] == 9600)
     assert 2000 < across["at"] < 2900  # through the gap, not through the wall
 
 
@@ -57,8 +58,91 @@ def test_an_l_shaped_room():
     walls = [rect(0, 0, 9000, 200), rect(8800, 200, 9000, 4000), rect(4000, 3800, 8800, 4000), rect(4000, 4000, 4200, 8000),
              rect(0, 7800, 4000, 8000), rect(0, 200, 200, 7800)]
     found = rooms.dimension(walls, [], scale=100)
-    assert spans(found) == [("x", 200, 8800), ("y", 200, 7800)]
-    assert next(d for d in found if d["way"] == "x")["at"] < 3800 and next(d for d in found if d["way"] == "y")["at"] < 4000
+    assert spans(found) == [("x", 200, 4000), ("x", 200, 8800), ("y", 200, 3800), ("y", 200, 7800)]  # both arms, both ways
+    at = {(d["way"], round(d["b"])): d["at"] for d in found}
+    assert at["x", 8800] < 3800 < at["x", 4000] and at["y", 7800] < 4000 < at["y", 3800]
+    dims, cut = dc.dims(plan(found)), cut_edges(walls)
+    assert dc.room_problems(dims, cut, [], [(1, 0), (0, -1)], 100, []) == (1, [])
+    for size in (3600, 3800, 7600, 8600):
+        wrong = dc.room_problems([d for d in dims if d["mm"] != size], cut, [], [(1, 0), (0, -1)], 100, [])[1]
+        assert len(wrong) == 1 and str(size) in wrong[0]
+
+
+def test_two_arms_of_the_same_size_are_both_measured():
+    u = [rect(0, 0, 9000, 200), rect(8800, 200, 9000, 6000), rect(6000, 5800, 8800, 6000), rect(6000, 2500, 6200, 5800),
+         rect(2800, 2300, 6200, 2500), rect(2800, 2500, 3000, 5800), rect(0, 5800, 3000, 6000), rect(0, 200, 200, 5800)]
+    found = rooms.dimension(u, [], scale=100)
+    assert spans(found) == [("x", 200, 2800), ("x", 200, 8800), ("x", 6200, 8800), ("y", 200, 2300), ("y", 200, 5800)]
+    dims = dc.dims(plan(found))
+    assert dc.room_problems(dims, cut_edges(u), [], [(1, 0), (0, -1)], 100, []) == (1, [])
+    one = next(d for d in dims if d["mm"] == 2600)
+    wrong = dc.room_problems([d for d in dims if d is not one], cut_edges(u), [], [(1, 0), (0, -1)], 100, [])[1]
+    assert len(wrong) == 1 and "2600" in wrong[0]
+
+
+def test_a_narrow_nook_gets_no_size_of_its_own():
+    nook = [rect(0, 0, 6000, 200), rect(5800, 200, 6000, 4000), rect(0, 3800, 5800, 4000), rect(0, 200, 200, 3800), rect(200, 200, 500, 500)]
+    assert spans(rooms.dimension(nook, [], scale=100)) == [("x", 200, 5800), ("y", 200, 3800)]
+
+
+# ---- doors in inner walls
+
+def chain(found, way="y"):
+    return [d for d in found if d["way"] == way and not (d["a"] == 200 and d["b"] == 5800)]
+
+
+def test_an_inner_door_is_placed_from_the_nearer_corner():
+    found = chain(rooms.dimension(HOUSE, DOORS, scale=100))
+    assert spans(found) == [("y", 200, 2000), ("y", 2000, 2900)] and len({d["at"] for d in found}) == 1
+    at = found[0]["at"]
+    assert 3000 <= at <= 3700 or 4400 <= at <= 5100  # beside its wall, off its face
+
+
+@pytest.mark.parametrize("swing,left_room", [([(4100, 2900, 5000, 2900), (5000, 2900, 4100, 2000)], True),
+                                             ([(4000, 2900, 3100, 2900), (3100, 2900, 4000, 2000)], False)])
+def test_its_dimension_is_on_the_side_it_does_not_open_into(swing, left_room):
+    found = chain(rooms.dimension(HOUSE, DOORS, lines=swing, scale=100))
+    assert spans(found) == [("y", 200, 2000), ("y", 2000, 2900)] and (found[0]["at"] < 4000) == left_room
+
+
+CORRIDOR = [rect(0, 0, 12000, 200), rect(11800, 200, 12000, 7000), rect(0, 6800, 11800, 7000), rect(0, 200, 200, 6800),
+            rect(200, 2000, 1000, 2100) + rect(1900, 2000, 5000, 2100) + rect(5900, 2000, 11800, 2100), rect(3900, 2100, 4000, 6800)]
+ALONG = [door(1000, 2000, 1900, 2100), door(5000, 2000, 5900, 2100)]
+
+
+def test_doors_along_a_corridor_share_one_row():
+    found = [d for d in rooms.dimension(CORRIDOR, ALONG, scale=100) if d["way"] == "x" and d["at"] < 2000 and d["b"] - d["a"] < 11000]
+    assert spans(found) == [("x", 200, 1000), ("x", 1000, 1900), ("x", 1900, 5000), ("x", 5000, 5900)] and len({d["at"] for d in found}) == 1
+
+
+def test_a_short_piece_has_its_number_clear_of_wall_and_neighbours():
+    walls = HOUSE[:-1] + [rect(4000, 200, 4100, 300) + rect(4000, 1200, 4100, 5800)]
+    found = rooms.dimension(walls, [DOORS[0], door(4000, 300, 4100, 1200)], scale=100)
+    assert ("y", 200, 300) in spans(found) and ("y", 300, 1200) in spans(found)
+    for i, d in enumerate(found):
+        assert not any(rooms._meets(e, d["box"]) for w in walls for e in w)
+        assert not any(overlap(d["box"], o["box"]) for o in found[i + 1:])
+    dims = dc.dims(plan(found))
+    assert dc.dim_problems(dims, 100, {}) == [] or all("over each other" not in p for p in dc.dim_problems(dims, 100, {}))
+    holes = cut_edges([rect(6000, 0, 7000, 200), rect(4000, 300, 4100, 1200)])
+    assert dc.room_problems(dims, cut_edges(walls), holes, [(1, 0), (0, -1)], 100, []) == (2, [])
+
+
+def test_an_inner_door_without_its_place_is_caught():
+    dims = dc.dims(plan(rooms.dimension(HOUSE, DOORS, scale=100)))
+    walls, holes = cut_edges(HOUSE), cut_edges([d["edges"] for d in DOORS])
+    assert dc.room_problems(dims, walls, holes, [(1, 0), (0, -1)], 100, []) == (2, [])
+    for gone, says in ((900, "900"), (1800, "where")):
+        wrong = dc.room_problems([d for d in dims if d["mm"] != gone], walls, holes, [(1, 0), (0, -1)], 100, [])[1]
+        assert len(wrong) == 1 and "door" in wrong[0] and says in wrong[0], wrong
+
+
+def test_a_door_between_two_shallow_spaces_is_let_off():
+    tight = [rect(0, 0, 6000, 100), rect(5900, 100, 6000, 2000), rect(0, 1900, 5900, 2000), rect(0, 100, 100, 1900),
+             rect(100, 950, 2000, 1050) + rect(2900, 950, 5900, 1050)]
+    hole = door(2000, 950, 2900, 1050)
+    dims = dc.dims(plan(rooms.dimension(tight, [hole], scale=100)))
+    assert dc.room_problems(dims, cut_edges(tight), cut_edges([hole["edges"]]), [(1, 0), (0, -1)], 100, [])[1] == []
 
 
 def test_nothing_is_measured_to_a_curved_wall():
@@ -118,7 +202,7 @@ def test_room_dimensions_read_back(turn):
     found = rooms.dimension(HOUSE, DOORS, scale=100)
     root = plan(found, turn=turn)
     dims = dc.dims(root)
-    assert sorted(d["mm"] for d in dims) == [3800, 5600, 5600, 5700]
+    assert sorted(d["mm"] for d in dims) == [900, 1800, 3800, 5600, 5600, 5700]
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     walls, holes = cut_edges(HOUSE, turn=turn), cut_edges([d["edges"] for d in DOORS], turn=turn)
     ways = [(c, -s), (-s, -c)]
@@ -178,3 +262,14 @@ def test_a_floor_of_many_rooms_is_quick():
     assert len(found) == 200
     assert dc.room_problems(dc.dims(plan(found)), cut_edges(walls), [], [(1, 0), (0, -1)], 100, []) == (100, [])
     assert time.monotonic() - began < 12  # about 3 s here; it was 30
+
+
+@pytest.mark.parametrize("stair", [(200, 1700, 3000, 1900), (200, 1500, 3000, 1800), (4100, 1650, 7000, 4000)])
+def test_a_line_does_not_run_along_the_edge_of_what_is_drawn(stair):
+    found = rooms.dimension(HOUSE, DOORS, lines=rect(*stair), scale=100)
+    for d in found:
+        k = 1 if d["way"] == "x" else 0  # across the line
+        if stair[3 - k] - stair[1 - k] < 500:
+            continue  # too short an edge to hide a line
+        if d["a"] < stair[3 - k] - 200 and d["b"] > stair[1 - k] + 200:
+            assert min(abs(d["at"] - stair[k]), abs(d["at"] - stair[k + 2])) >= 140, d

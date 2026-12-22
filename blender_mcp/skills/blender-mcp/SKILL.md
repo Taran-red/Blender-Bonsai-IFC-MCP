@@ -59,6 +59,13 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     `none` (straight), `left`, `right` (quarter turn), or `half_left`, `half_right` (back beside itself, `gap_mm` between
     the flights). Each landing takes the place of one tread and is as deep as the stair is wide (`length_mm` changes
     that, not for quarter turns). Work out where the last flight ends before drawing the stairwell.
+  - `railing`: posts, top rail and balusters, in one of two forms. Beside a stair: `"on": "$stair", "side": "left"|"right"`
+    (looking up it; one railing per side; the stair must be made earlier in the same job). Along a floor's edge:
+    `container` (the storey) and `path_mm`, its middle line, with `closed` and `base_mm` if needed. Optional: `height_mm`
+    (1000, above the floor or straight up from the steps' noses), `gap_mm` (100). A stair with open sides needs a
+    railing on each, and a stairwell one on every edge but where the stair arrives: offer them. Posts are 50 mm square: keep a
+    path 50 mm or more from the floor's edge (the job fails if a post stands on nothing), and a stair 20 mm or so from a wall
+    if a railing goes between them. The default sizes are rules of thumb, not a building code: say so.
   - `roof`: `shape` gable, hip or shed over a rectangle. `corner_mm` and `size_mm` are the walls' **outer faces**,
     `base_mm` the top of the walls above the storey, plus `pitch_deg` and `thickness_mm`. Optional: `overhang_mm`,
     `rotation_z_deg` (about the corner), `ridge` (gable: x or y), `low_side` (shed: -x, +x, -y, +y), and
@@ -69,8 +76,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     same pitch, thickness and overhang. A wing is at most as wide as the main part's span, and on a gable roof stands on
     an eaves side. Make the larger rectangle the main part.
     Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
-    (L-shaped roof, turning stair, curved wall).
-  Not covered: spiral and winding stairs, railings, dormers, roof windows, wings with another pitch or eaves height,
+    (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings).
+  Not covered: spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (columns, beams and other profile members, materials, types, MEP, relationships). Before writing one, read the
@@ -142,8 +149,9 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     there is no arrow. Plans show the swing of doors made with `operation_type`.
     Every sheet is dimensioned (`"dimensions": false` turns it off): plans get the openings and set-backs on each
     side, the walls, and overall sizes; elevations and sections get storey levels, heights and the overall width.
-    Every room gets its clear size both ways, wall face to wall face (rooms are found from the walls; no IfcSpace is
-    needed). Openings in curved or slanting walls and in inner walls get no dimensions.
+    Every room gets its clear sizes both ways, wall face to wall face, both arms of an L included (rooms are found from the
+    walls; no IfcSpace is needed), and a door between two rooms its width and its distance from the nearer corner. Openings
+    in curved or slanting walls get no dimensions.
     Sheets are standard paper, one size for the whole set: by default the smallest of A4 to A0 that holds every view at
     the scale. `"paper": "A3"` names one: leave `scale` out and the finest usual scale that fits is chosen (good when the
     user only says "on A3"); give both and the job fails with what would fit if it doesn't. `"paper": "fit"` cuts each
@@ -158,8 +166,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 ## 4. Validation (always write one)
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
-every product with geometry, previews render and aren't blank. Stairs, roofs and slab openings the job makes are measured
-in the finished model (`stairs`, `roofs`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
+every product with geometry, previews render and aren't blank. Stairs, railings, roofs and slab openings the job makes are measured
+in the finished model (`stairs`, `railings`, `roofs`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`
 to allow some); do that for whole buildings. The stair limits are rules of thumb, not a building code: say so. Add what proves *this* job did what was asked:
@@ -170,7 +178,7 @@ dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `q
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
 angle, every dimension equal to its line and ending at a real edge, no outside door or window left undimensioned, storey
-levels, title block fields, every room measured both ways, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
+levels, title block fields, every room measured both ways, doors between rooms placed, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints). Swing doors from
 the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
 hinge position along the wall).
 

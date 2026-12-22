@@ -146,3 +146,26 @@ def test_shapes_that_cannot_be_built(op, fields, says):
 
 def test_wrong_wing_field_is_named():
     assert "width_mm" in only(check(shape_job("roof", wings=[{k: v for k, v in WING.items() if k != "width_mm"}])))
+
+
+# ---- railings
+
+STAIR = {"op": "stair", "name": "S", "container": "$g", "start_mm": [0, 0], "width_mm": 1000, "height_mm": 3000, "as": "s"}
+
+
+@pytest.mark.parametrize("fields", [
+    {"on": "$s", "side": "left"}, {"on": "$s", "side": "right", "height_mm": 900, "gap_mm": 90},
+    {"container": "$g", "path_mm": [[0, 0], [3000, 0], [3000, 2000], [0, 2000]], "closed": True, "base_mm": 0}])
+def test_railings_are_accepted(fields):
+    assert check(room(STAIR, {"op": "railing", "name": "R", **fields})) == []
+
+
+@pytest.mark.parametrize("fields,says", [
+    ({}, "either `on`"), ({"on": "$s", "side": "left", "container": "$g", "path_mm": [[0, 0], [3000, 0]]}, "either `on`"),
+    ({"on": "$s"}, "side"), ({"on": "$g", "side": "left"}, "stair feature"),
+    ({"on": "$s", "side": "left", "base_mm": 10}, "base_mm"),
+    ({"path_mm": [[0, 0], [3000, 0]]}, "container"), ({"container": "$g", "path_mm": [[0, 0], [3000, 0]], "side": "left"}, "side"),
+    ({"container": "$g", "path_mm": [[0, 0], [40, 0]]}, "too short"), ({"on": "$s", "side": "left", "height_mm": 100}, "at least 300")])
+def test_railings_that_cannot_be_built(fields, says):
+    p = only(check(room(STAIR, {"op": "railing", "name": "R", **fields})))
+    assert says in p and "features[" in p

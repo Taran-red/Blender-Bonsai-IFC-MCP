@@ -77,8 +77,11 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   mesh: 17 risers of 176.5 mm, 2,094 mm of headroom, the roof's pitch, thickness and cover. The same house without
   the stairwell fails, naming the treads that are too low.
 - An **L-shaped two-storey house** with a roof that turns the corner, a stair with a quarter-turn landing, and a curved
-  hall wall with a door in it. Its 8 drawings carry 100 dimensions, each read back against the model.
-- A **six-room flat** drawn on A3: asked only for the paper size, it chose 1:50, and measured every room both ways.
+  hall wall with a door in it. Its 8 drawings are dimensioned, each number read back against the model. The second
+  version has **railings** up both sides of the stair and round the stairwell: every post and baluster is checked to
+  stand on a step or the floor, with no gap over 100 mm.
+- A **six-room flat** drawn on A3: asked only for the paper size, it chose 1:50, and measured every room both ways
+  and every inner door from its nearest corner.
 - **Editing a model made by another tool** (IFC2X3, metres, with 5 schema errors of its own): adding a window,
   tagging elements, taking 143 quantities. The edit is judged only on the errors *it* adds, and every original
   element must survive.
@@ -86,7 +89,7 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   0.05 %), inch and mm units converted, a flange rotated onto a nozzle and proven to sit on it.
 - **Plans, elevations and sections** (SVG, PNG and PDF, at scale). The checker reads them back: every cut wall sits
   where the model puts it (0 mm off), printed room areas equal the modelled footprints, and every dimension matches
-  what it measures. Two deliberately tampered drawing sets failed on every planted fault (4, then 5).
+  what it measures. Every fault planted in deliberately tampered drawing sets was found.
 - **Clash detection** with a BCF file for BIM tools, and **STEP export** read back by a separate CAD kernel
   (0.0 % volume error).
 - A **typed steel column** (HEA 200, S355 material profile set) written purely from a reference skill, and a
@@ -100,9 +103,9 @@ assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters 
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
 and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
-**Newer, tested on fewer models:** stairs (straight, or with landings and quarter or half turns), slab openings, curved walls,
+**Newer, tested on fewer models:** stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
 and gable, hip and shed roofs, with wings for L, T, U and cross plans (IFC4 and IFC2X3, millimetre and metre models); the layout check for parts that float, sit on the wrong
-storey or lie outside the building. The stair limits (headroom, riser, going) are common rules of thumb, **not a building
+storey or lie outside the building. The stair limits (headroom, riser, going) and the railing defaults (1,000 mm high, 100 mm gaps) are common rules of thumb, **not a building
 code check**.
 
 **Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one call
@@ -112,16 +115,16 @@ before running, and verification proves the result, but each new kind of element
 far: a typed steel column.
 
 **Not supported (yet):**
-- Ramps as one-step operations (possible only through `api` calls, untested). No spiral or winding stairs, railings, dormers
-  or roof windows. A roof's wings share its pitch and eaves height.
+- Ramps as one-step operations (possible only through `api` calls, untested). No spiral or winding stairs, dormers
+  or roof windows. Railings come in one style (square posts, a top rail, upright balusters), go on stairs made in the same
+  job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
-- Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Openings in curved walls get no
-  dimensions, and a room gets one clear size each way: an L-shaped room's shorter arms and a door's place in an inner
-  wall are not dimensioned.
+- Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Openings in curved or
+  slanting walls get no dimensions, and neither do spaces too small on paper for a readable number.
 - Door swings for double, sliding or folding doors (only single-swing doors are drawn).
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
@@ -263,7 +266,7 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 
 | Part | What you can use |
 |---|---|
-| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `stair`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `stair`, `railing`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
 | Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions and a title block; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls and slab openings the job makes are measured in the model |
 

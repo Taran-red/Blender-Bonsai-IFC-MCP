@@ -23,7 +23,7 @@ try:
     for mod in ("project", "unit", "context", "root", "aggregate", "spatial", "geometry", "pset"):
         importlib.import_module(f"ifcopenshell.api.{mod}")
     import elements  # noqa: E402  (needs ifcopenshell, so imported here)
-    from elements import curved_quantities, sloped_quantities  # noqa: E402
+    from elements import curved_quantities, railing_length, sloped_quantities  # noqa: E402
     native["ifcopenshell"] = ifcopenshell.version
 except Exception as exc:  # Bonsai/IfcOpenShell missing: the host is not ready
     native["error"] = f"{type(exc).__name__}: {exc}"
@@ -259,6 +259,9 @@ def take_quantities(spec):
                 q, m, m2 = sloped_quantities(ifc, part), uu.calculate_unit_scale(ifc), uu.calculate_unit_scale(ifc, "AREAUNIT")
                 sizes.update(GrossArea=q["area"] / m2, NetArea=q["area"] / m2, Perimeter=q["perimeter"] / m,  # model's units
                              Length=q["length"] / m, Width=q["width"] / m, Depth=q["thickness"] / m)
+    for el in elements:  # the rules leave a railing's length empty: along its rail
+        if el.is_a("IfcRailing") and railing_length(el):
+            results.setdefault(el, {})["Qto_RailingBaseQuantities"] = {"Length": railing_length(el) / uu.calculate_unit_scale(ifc)}
     for el, sets in results.items():  # and curved walls along their curve, not by their bounding box
         sizes = sets.get("Qto_WallBaseQuantities")
         c = curved_quantities(ifc, el) if sizes else None
@@ -327,7 +330,7 @@ def element_op(build):
         el = build(ifc, res, aliases["body"], f_)
         if "as" in f_:
             aliases[f_["as"]] = el
-        if f_["op"] in ("slab_opening", "stair", "roof"):  # the verifier measures each of these against the job
+        if f_["op"] in ("slab_opening", "stair", "railing", "roof"):  # the verifier measures each of these against the job
             native.setdefault("built", {}).setdefault(f_["op"], []).append(el.GlobalId)
         elif f_["op"] == "wall" and "through_mm" in f_:
             native.setdefault("built", {}).setdefault("curved_wall", []).append(el.GlobalId)
@@ -340,7 +343,8 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
-       "slab_opening": element_op(elements.slab_opening), "stair": element_op(elements.stair), "roof": element_op(elements.roof),
+       "slab_opening": element_op(elements.slab_opening), "stair": element_op(elements.stair),
+       "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "new_project": op_new_project, "open_model": op_open_model, "api": op_api, "place": op_place,
        "pset": op_pset, "insert_step": op_insert_step, "insert_assembly": op_insert_assembly, "remove": op_remove}
 

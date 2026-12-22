@@ -1,5 +1,5 @@
 """One-step building elements for the worker: wall, slab, opening (optionally filled by a door or window, and a door
-optionally with a swing), slab_opening, stair and roof.
+optionally with a swing), slab_opening, stair, railing and roof.
 
 Each replaces the 4-6 raw `api` features a job needed before. Job numbers are mm; positions are absolute in the
 model's XY with heights relative to the container storey. Works in mm or metre models and in IFC2X3 or IFC4.
@@ -16,6 +16,7 @@ import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
+import railings
 import shapes
 from common import matrix_mm
 
@@ -286,17 +287,21 @@ def swing_door(ifc, body, el, host_m, along, sill, width, height, y_lo, y_hi, fi
     api.type.assign_type(ifc, related_objects=[el], relating_type=door_type(ifc, op_type))
 
 
-def extrusion(ifc, body, outline, depth, origin=(0, 0, 0), axis=(0, 0, 1), ref=(1, 0, 0), direction=(0, 0, 1)):
-    """Body representation: an outline (mm, in the plane through origin with normal axis and x axis ref) extruded by
-    depth (mm) along direction (in that plane's own axes)."""
+def extruded(ifc, outline, depth, origin=(0, 0, 0), axis=(0, 0, 1), ref=(1, 0, 0), direction=(0, 0, 1)):
+    """A solid: an outline (mm, in the plane through origin with normal axis and x axis ref) extruded by depth (mm)
+    along direction (in that plane's own axes)."""
     u = lambda v: float(model_units(ifc, v))  # noqa: E731
     points = [ifc.createIfcCartesianPoint((u(x), u(y))) for x, y in outline]
     profile = ifc.createIfcArbitraryClosedProfileDef("AREA", None, ifc.createIfcPolyline([*points, points[0]]))
     position = ifc.createIfcAxis2Placement3D(ifc.createIfcCartesianPoint([u(v) for v in origin]),
                                              ifc.createIfcDirection([float(v) for v in axis]),
                                              ifc.createIfcDirection([float(v) for v in ref]))
-    item = ifc.createIfcExtrudedAreaSolid(profile, position, ifc.createIfcDirection([float(v) for v in direction]), u(depth))
-    return ifc.createIfcShapeRepresentation(body, body.ContextIdentifier, "SweptSolid", [item])
+    return ifc.createIfcExtrudedAreaSolid(profile, position, ifc.createIfcDirection([float(v) for v in direction]), u(depth))
+
+
+def extrusion(ifc, body, *outline_and_depth, **placed):
+    """Body representation of one extruded() solid."""
+    return ifc.createIfcShapeRepresentation(body, body.ContextIdentifier, "SweptSolid", [extruded(ifc, *outline_and_depth, **placed)])
 
 
 def part_of(ifc, whole, ifc_class, name, matrix, rep, **kw):
@@ -348,6 +353,9 @@ def stair_kind(landings):
     return {2: "TWO_QUARTER_TURN_STAIR", 3: "THREE_QUARTER_TURN_STAIR"}.get(len(turns) if quarters else 0, "NOTDEFINED")
 
 
+STAIRS = {}  # GlobalId -> (its flights and landings, its width, its axes in the world): what a railing on it follows
+
+
 def stair(ifc, res, body, f):
     """A stair: an IfcStair holding an IfcStairFlight per flight and an IfcSlab (LANDING) per landing. start_mm is the foot
     of the first riser on the line the stair follows; direction_deg the way up (0 = +X, anticlockwise); align as for
@@ -369,6 +377,7 @@ def stair(ifc, res, body, f):
     set_kind(el, stair_kind(landings))
     contain(ifc, container, el)
     api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
+    STAIRS[el.GlobalId] = (s, width, m)
     for i, run in enumerate(s["flights"], 1):
         # The side profile stands upright (its y is up) and is extruded across the stair, towards local -Y.
         flight = part_of(ifc, el, "IfcStairFlight", f"{f['name']} Flight" + (f" {i}" if landings else ""),
@@ -383,6 +392,44 @@ def stair(ifc, res, body, f):
         part_of(ifc, el, "IfcSlab", f"{f['name']} Landing {i}", m, extrusion(
             ifc, body, p["outline"], p["thickness"], origin=(0, 0, p["top"] - p["thickness"])), predefined_type="LANDING")
     return el
+
+
+def railing(ifc, res, body, f):
+    """A railing: an IfcRailing of posts, a top rail and balusters. on and side put it beside a stair made in this job, round
+    its landings too; path_mm is the middle line of one that stands on a floor."""
+    try:
+        if "on" in f:
+            whole = res.element(f["on"])
+            if whole.GlobalId not in STAIRS:
+                raise ValueError(f"`on` must be a stair feature of this job, not {whole.is_a()} {whole.Name!r}")
+            s, width, m = STAIRS[whole.GlobalId]
+            where, container = railings.beside(s, width, f["side"]), ue.get_container(whole)
+        else:
+            container = res.element(f["container"])
+            where = railings.along([[num(res, c) for c in p] for p in f["path_mm"]], f.get("closed", False))
+            m = matrix_mm([0, 0, world_si(ifc, container)[2, 3] * 1000 + num(res, f.get("base_mm", 0))])
+        pieces = railings.build(where, num(res, f.get("height_mm", 1000)), num(res, f.get("gap_mm", 100)))
+    except ValueError as exc:
+        raise ValueError(f"railing '{f['name']}': {exc}") from None
+    el = api.root.create_entity(ifc, ifc_class="IfcRailing", name=f["name"], predefined_type="GUARDRAIL")
+    contain(ifc, container, el)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
+    solids = []
+    for p in pieces:  # side profiles that stand upright, extruded across the railing towards its right
+        (x, y), (c, d), half = p["at"], p["way"], p["thick"] / 2
+        solids.append(extruded(ifc, p["profile"], p["thick"], origin=(x - d * half, y + c * half, 0), axis=(d, -c, 0), ref=(c, d, 0)))
+    api.geometry.assign_representation(ifc, product=el, representation=ifc.createIfcShapeRepresentation(
+        body, body.ContextIdentifier, "SweptSolid", solids))
+    LENGTHS[el.GlobalId] = railings.length(where) / 1000
+    return el
+
+
+LENGTHS = {}  # GlobalId -> a railing's length along its top rail (m)
+
+
+def railing_length(el):
+    """A railing's length along its top rail in SI (None for one this job didn't make): the quantity rules give none."""
+    return LENGTHS.get(el.GlobalId)
 
 
 def roof(ifc, res, body, f):

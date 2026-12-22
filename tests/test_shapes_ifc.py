@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_elements_ifc import mesh, model, whole  # noqa: E402
 import elementcheck as ec  # noqa: E402
 import elements  # noqa: E402
+import railcheck as rc  # noqa: E402
 
 KINDS = [("IFC4", "MILLI"), ("IFC4", None), ("IFC2X3", "MILLI")]
 ARC = {"start_mm": [4000, 0], "through_mm": [2828.427, 2828.427], "end_mm": [0, 4000]}
@@ -132,3 +133,55 @@ def test_curved_wall_quantities():
     assert q == {"length": pytest.approx(6.2832, abs=1e-3), "thickness": pytest.approx(0.25), "height": pytest.approx(2.7)}
     assert elements.curved_quantities(ifc, make("wall", "v", container="$g", start_mm=[0, 0], end_mm=[1, 3000],
                                                 thickness_mm=250, height_mm=2700)) is None
+
+
+# ---- railings
+
+L_STAIR = {"start_mm": [1000, 2000], "direction_deg": 30, "height_mm": 3000, "width_mm": 1000, "align": "left",
+           "landings": [{"after": 8, "turn": "left"}]}
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_a_railing_on_a_stair(version, prefix, side):
+    ifc, make = model(version, prefix)
+    make("stair", "s", container="$u", **L_STAIR)
+    el = make("railing", "r", on="$s", side=side, height_mm=900)
+    assert el.is_a("IfcRailing") and el.PredefinedType == "GUARDRAIL" and ue.get_container(el).Name == "Upper"
+    v, t = mesh(el)
+    v = turned_back(v, (1000, 2000), 3000, 30) - [0, 500, 0]  # align left: the stair lies left of its line
+    m = rc.on_stair(v, t, 17, 3000, 280, 1000, [{"after": 8, "turn": "left"}], side, 900, 100)
+    assert m["problems"] == [] and m["height_mm"] == pytest.approx(900, abs=1)
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_a_railing_along_a_path(version, prefix):
+    ifc, make = model(version, prefix)
+    path = [[1000, 1000], [5000, 1000], [5000, 2500]]
+    v, t = mesh(make("railing", "r", container="$u", path_mm=path, height_mm=1100, gap_mm=80, base_mm=50))
+    assert rc.along_path(v - [0, 0, 3050], t, path, False, 1100, 80)["problems"] == []
+
+
+def test_a_railing_needs_a_stair_this_job_made():
+    ifc, make = model()
+    make("slab", "f", container="$g", outline_mm=[[0, 0], [1000, 0], [1000, 1000]], depth_mm=100)
+    with pytest.raises(ValueError, match="stair feature"):
+        make("railing", "r", on="$f", side="left")
+
+
+@pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])
+def test_railings_are_valid_ifc(version):
+    ifc, make = model(version)
+    make("stair", "s", container="$g", **L_STAIR)
+    make("railing", "a", on="$s", side="left")
+    make("railing", "b", container="$u", path_mm=[[0, 0], [3000, 0], [3000, 2000], [0, 2000]], closed=True)
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(ifc, log)
+    assert [s["message"] for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def test_a_railings_length_follows_its_slope():
+    ifc, make = model("IFC4", None)
+    make("stair", "s", container="$g", start_mm=[0, 0], height_mm=3000, width_mm=1000)
+    assert elements.railing_length(make("railing", "a", on="$s", side="left")) == pytest.approx(16 * np.hypot(.28, 3 / 17), abs=1e-4)
+    assert elements.railing_length(make("railing", "b", container="$u", path_mm=[[0, 0], [3000, 0]])) == pytest.approx(3)

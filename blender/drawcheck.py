@@ -494,8 +494,9 @@ def _enclosed(shapes, lo, cell, size):
 
 def room_problems(found, walls, holes, ways, scale, labels):
     """The dimensions inside a plan's rooms: (rooms, what is wrong). The rooms are found here from the cut walls with their
-    openings closed. Each needs its longest clear size both ways, unless that ends at a curved or slanting face or is too
-    short to print; no such dimension runs through a wall, and its number is on no room label or other line.
+    openings closed. Each needs its clear size between every two faces that a strip of it runs between (both arms of an L),
+    unless one is curved or slanting or it is too small to print; an opening between two rooms needs its width and its
+    place. No such dimension runs through a wall, and its number is on no room label or other line.
     walls, holes: outlines as pieces on the paper, n x 2 points x 2; labels: boxes as in dims."""
     if not walls:
         return 0, []
@@ -524,7 +525,7 @@ def room_problems(found, walls, holes, ways, scale, labels):
         if np.mean([len(s) > 0 and np.abs(s - a[1 - k]).min() < 1.5 * scale for s in sides]) > 0.4:
             problems.append(f"the dimension {d['mm']:.0f} in a room runs along a wall, where it can't be read")
         for n in own:
-            inside.setdefault((n, k), []).append(d)
+            inside.setdefault((n, k), []).append((*ends, a[1 - k]))
         if any(_boxes_meet(d["box"], t) for t in labels):
             problems.append(f"the number {d['mm']:.0f} is drawn over a room label")
         c, w, h, way = d["box"]
@@ -536,7 +537,7 @@ def room_problems(found, walls, holes, ways, scale, labels):
             along = o["a"] + run * np.linspace(0, 1, 400)[:, None] - c
             if np.any((np.abs(along @ way) < w) & (np.abs(along @ np.array([-way[1], way[0]])) < 0.8 * h)):
                 problems.append(f"a dimension line runs through the number {d['mm']:.0f}")
-    count, rows_met = 0, {}
+    count, rows_met, large = 0, {}, set()
     spots_of = np.argwhere(room)
     numbers = room[tuple(spots_of.T)]
     spots_of = spots_of[np.argsort(numbers, kind="stable")]
@@ -546,12 +547,13 @@ def room_problems(found, walls, holes, ways, scale, labels):
         if len(spots) * cell ** 2 < 1.5e6:
             continue
         count += 1
+        large.add(n)
         tight = bool(labels) and np.ptp(spots, axis=0).min() * cell / scale < 20
         for k in (0, 1):
-            clear = []
+            strips, last = [], []  # [ends, how many rows running]
             for row in np.unique(spots[:, 1 - k]):
                 own = np.sort(spots[spots[:, 1 - k] == row][:, k])
-                at, best = lo[1 - k] + (row + 0.5) * cell, 0.0
+                at, here = lo[1 - k] + (row + 0.5) * cell, []
                 if (row, k) not in rows_met:
                     rows_met[row, k] = _met(everything, at, k)
                 met = rows_met[row, k]
@@ -559,13 +561,69 @@ def room_problems(found, walls, holes, ways, scale, labels):
                     mid = lo[k] + (part[len(part) // 2] + 0.5) * cell
                     after = int(np.searchsorted(met, mid))
                     if 0 < after < len(met) and met[after] - met[after - 1] < (len(part) + 4) * cell:  # else it ends in a doorway
-                        best = max(best, float(met[after] - met[after - 1]))
-                clear.append(best)
-            most = max(clear)
-            same = "".join("1" if abs(c - most) < 0.5 else " " for c in clear)
-            steady = max(map(len, same.split())) * cell  # how wide a strip has that size
-            if steady < max(600, 7 * scale) or tight or most / scale < 8:
+                        ends = met[after - 1:after + 1]
+                        strip = next((s for s in last if np.abs(s[0] - ends).max() < 0.5), None)
+                        if strip is None:
+                            strips.append(strip := [ends, 0, row])
+                        strip[1] += 1
+                        here.append(strip)
+                last = here
+            if tight or not strips:
                 continue
-            if not any(d["mm"] is not None and d["mm"] > most - 1.5 for d in inside.get((n, k), ())):
-                problems.append(f"a room has no dimension of {most:.0f}")
+            longest = max(s[0][1] - s[0][0] for s in strips)
+            missing = set()
+            for ends, many, row in strips:
+                size, main = float(ends[1] - ends[0]), ends[1] - ends[0] > longest - 1
+                if many * cell < (max(600, 7 * scale) if main else max(800, 10 * scale)) or size / scale < (8 if main else 12):
+                    continue
+                if not main and any(_near(t, axes, scale, k, ends, lo[1 - k] + row * cell, lo[1 - k] + (row + many) * cell) for t in labels):
+                    continue  # its label may leave no space
+                if not any(max(abs(d[0] - ends[0]), abs(d[1] - ends[1])) < 2.5 for d in inside.get((n, k), ())):
+                    missing.add(round(size))
+            problems += [f"a room has no dimension of {size}" for size in sorted(missing)]
+
+    def room_at(k, along, across):
+        i, j = (int((v - o) / cell) for v, o in zip((along, across) if k == 0 else (across, along), lo))
+        return int(room[i, j]) if 0 <= i < room.shape[0] and 0 <= j < room.shape[1] else 0
+    for hole in holes:
+        run = np.abs(hole[:, 1] - hole[:, 0])
+        if np.any(run.min(1) > 1):
+            continue  # not square to the plan's directions
+        low, high = hole.reshape(-1, 2).min(0), hole.reshape(-1, 2).max(0)
+        for k in (0, 1):
+            a, b, centre = low[k], high[k], (low[1 - k] + high[1 - k]) / 2
+            sides = []  # the wall's two faces, seen just beside the opening
+            for beside in (a - 30, b + 30):
+                met = _met(everything, beside, 1 - k)
+                after = int(np.searchsorted(met, centre))
+                if after % 2:
+                    sides.append((met[after] - met[after - 1], met[after - 1], met[after]))
+            if not sides:
+                continue
+            _, under, over = min(sides)
+            both = [(under, -1), (over, 1)]
+            if not all(room_at(k, (a + b) / 2, f + s * 2 * cell) in large for f, s in both):
+                continue
+            fits, rows = False, []
+            for face, s in both:
+                met = _met(everything, (a + b) / 2, 1 - k)
+                depth = min((s * (m - face) for m in met if s * (m - face) > 1), default=0)
+                beyond = sorted((face, face + s * 14 * scale))
+                met = _met(everything, face + s * 5 * scale, k)
+                fits |= depth > 15 * scale and not any(_near(t, axes, scale, k, (met[0], met[-1]), *beyond) for t in labels)
+                rows += [d for d in inside.get((room_at(k, (a + b) / 2, face + s * 2 * cell), k), ()) if 0 < s * (d[2] - face) < 12 * scale]
+            width = [d for d in rows if abs(d[0] - a) < 2.5 and abs(d[1] - b) < 2.5]
+            corner = any(abs(d[0] - b) < 2.5 or abs(d[1] - a) < 2.5 for w in width for d in rows if abs(d[2] - w[2]) < 1)
+            at_wall = any(np.abs(_met(everything, w[2], k) - e).min(initial=9e9) < 2.5 for w in width for e in (a, b))
+            if fits and not width:
+                problems.append(f"an inner door or window has no dimension of its width, {b - a:.0f}")
+            elif width and not corner and not at_wall:
+                problems.append(f"nothing says where the {b - a:.0f} wide inner door or window is in its wall")
+            break
     return count, problems
+
+
+def _near(box, axes, scale, k, ends, low, high):
+    """Is a label's box in the strip between two ends along way k, low to high across it (mm)?"""
+    at, reach = box[0] @ axes * scale, max(box[1], box[2]) * scale
+    return ends[0] - reach < at[k] < ends[1] + reach and low - reach < at[1 - k] < high + reach

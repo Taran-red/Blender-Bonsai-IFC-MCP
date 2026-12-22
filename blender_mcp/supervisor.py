@@ -31,7 +31,8 @@ ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"
 ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blender/elements.py", "sidecar/step_to_ifc.py",
           "sidecar/check_step.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
           "blender/standby.py", "blender/layoutcheck.py", "blender/shapes.py",
-          "blender/elementcheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py"]
+          "blender/elementcheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py",
+          "blender/railings.py", "blender/railcheck.py"]
 
 
 class Rejected(ValueError):

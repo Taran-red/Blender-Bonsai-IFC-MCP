@@ -1,7 +1,7 @@
 """Dimension lines and level marks for the drawings: what to measure (from what a view's plane cuts) and how to draw it.
 
 Plans get, outside each side of the building, a row over its openings and set-backs, a row over the walls that cross it
-(two sides), and the overall size, and inside each room its clear size both ways (rooms.py). Elevations and sections get storey heights, the overall height and the width over the
+(two sides), and the overall size, and inside, each room's clear sizes and the place of the doors between rooms (rooms.py). Elevations and sections get storey heights, the overall height and the width over the
 walls, and a level mark per storey. Walls cut at an angle or on a curve are left out: a row would show the cut, not the wall. Numbers are millimetres, levels metres. The verifier reads every number back
 (drawcheck.py), so nothing here is taken on trust.
 """
@@ -243,7 +243,8 @@ def inside(doc, g, found, origin, ex, ey, scale):
             _path(doc, d, [(x - 0.7, y + 0.7), (x + 0.7, y - 0.7)], "tick")
         angle = _upright(ex if f["way"] == "x" else ey)
         up, (x, y) = _above(angle), at(f["mid"])
-        _text(doc, d, x + up[0] * 0.7, y + up[1] * 0.7, f"{f['b'] - f['a']:.0f}", angle)
+        lift = -(0.7 + TEXT * 0.72) if f.get("under") else 0.7
+        _text(doc, d, x + up[0] * lift, y + up[1] * lift, f"{f['b'] - f['a']:.0f}", angle)
         g.appendChild(d)
 
 

@@ -4,7 +4,7 @@ Always checked: schema validity, every named element present, (ifc_edit) every b
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
-stairs, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py).
+stairs, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py and railcheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
 """
@@ -956,7 +956,7 @@ def c_stairs():
         lo_x, hi_x = min(p["x"] for p in points) - 100, max(p["x"] for p in points) + 100
         lo_y, hi_y = min(p["y"] for p in points) - 100, max(p["y"] for p in points) + 100
         for e in scene()["elements"]:
-            if e.id() not in own:
+            if e.id() not in own and not e.is_a("IfcRailing"):  # its own rails are beside the treads, not over them
                 w = local(scene()["mesh"][e.id()][0])
                 lo, hi = w.min(0), w.max(0)
                 if hi[0] > lo_x and lo[0] < hi_x and hi[1] > lo_y and lo[1] < hi_y and hi[2] > 1:
@@ -984,6 +984,41 @@ def c_stairs():
         rows.append({"stair": name, "risers": risers, **m, **({"landings": len(landings)} if landings else {
             "length_mm": round((asked - 1) * going, 1)}), "headroom": room, "arrives_at": floor})
     return not problems, {"stairs": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def c_railings():
+    """Each railing as the job describes it: its rail's height all along it, no wide gap, and every post and baluster
+    standing on a step or a floor."""
+    import railcheck as rl
+    rows, problems = [], []
+    stairs = {el.GlobalId: f for f, el in built("stair")}
+    for f, el in built("railing"):
+        verts, tri = scene()["mesh"][el.id()]
+        rail, gap = value(f, "height_mm", 1000), value(f, "gap_mm", 100)
+        if "on" in f:
+            s = stairs[res.element(f["on"]).GlobalId]
+            height, width = value(s, "height_mm"), value(s, "width_mm")
+            risers = int(value(s, "risers")) if "risers" in s else int(np.ceil(height / 180 - 1e-9))
+            aside = {"left": width / 2, "right": -width / 2}.get(s.get("align"), 0.0)
+            m = rl.on_stair(frame(s, "start_mm", "direction_deg")(verts) - [0, aside, 0], tri, risers, height, value(s, "going_mm", 280),
+                            width, numbers(s, "landings"), f["side"], rail, gap)
+        else:
+            floor = placement_mm(res.element(f["container"]))[2, 3] + value(f, "base_mm")
+            path = [[float(res.value(c)) for c in p] for p in f["path_mm"]]
+            m = rl.along_path(verts - [0, 0, floor], tri, path, f.get("closed", False), rail, gap)
+            bare = rl.unsupported(verts, tri, {e.id(): scene()["mesh"][e.id()] for e in scene()["elements"] if e.id() != el.id()})
+            if bare:
+                m["problems"].append(f"{len(bare)} of its posts and balusters stand on nothing, the first at ({bare[0][0]}, {bare[0][1]}): "
+                                     "move path_mm onto the floor, 50 mm or more from its edge")
+        if job["outputs"].get("quantities"):
+            stored = quantities_si(ifc, el).get("Qto_RailingBaseQuantities", {}).get("Length")
+            if stored is None and job["outputs"]["quantities"] is True:
+                m["problems"].append("its length is missing from the quantities")
+            elif stored and abs(stored[0] * 1000 - m["length_mm"]) > 0.02 * m["length_mm"] + 5:
+                m["problems"].append(f"its length is stored as {stored[0]:.3f} m, measured {m['length_mm'] / 1000:.3f} m")
+        problems += [f"{f['name']}: {p}" for p in m.pop("problems")]
+        rows.append({"railing": f["name"], **m})
+    return not problems, {"railings": rows, "problems": problems[:12]}
 
 
 def c_roofs():
@@ -1158,7 +1193,7 @@ try:
         check("step_export", c_step_export)
     if swing_jobs() or native.get("door_swings"):
         check("door_swings", c_door_swings)
-    for op, name, fn in (("stair", "stairs", c_stairs), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
+    for op, name, fn in (("stair", "stairs", c_stairs), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
                          ("curved_wall", "curved_walls", c_curved_walls)):
         if native.get("built", {}).get(op) or of_kind(op):
             check(name, fn)
