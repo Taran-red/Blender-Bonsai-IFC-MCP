@@ -164,7 +164,7 @@ def test_feature_errors_name_the_field_not_the_whole_feature():
     job["features"][3]["fill"]["ifc_class"] = "IfcCurtainWall"
     problems = check(job)
     assert any(p.startswith("schema: features/1/thickness_mm:") for p in problems)
-    assert "schema: features/2: unknown op 'slabb'" in problems
+    assert "schema: features/2: unknown op 'slabb', did you mean 'slab'?" in problems
     assert any(p.startswith("schema: features/3/fill/ifc_class:") for p in problems)
 
 

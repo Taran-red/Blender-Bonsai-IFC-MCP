@@ -31,6 +31,12 @@ text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; 
 .blender-mcp-scalebar text { font-size: 2.2px; text-anchor: middle; }
 """
 
+# The engine stands an elevation's plane just outside the walls, so it cuts whatever reaches further (a roof's overhang)
+# and fills it black. On an elevation nothing is cut: those parts are outlines like the rest.
+ELEVATION_CSS = """
+g[class^="Ifc"] path { fill: #fff; stroke: #000; stroke-width: 0.18; }
+"""
+
 NUM = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
@@ -218,6 +224,28 @@ def north_arrow(doc, cx, cy, d, north_deg):
     return g
 
 
+def doors_by_storey(ifc):
+    """{storey GlobalId: GlobalIds of the doors standing on it}, by height. The engine draws every door on every plan
+    (a swing from the floor below showed up on the plan above), so a plan keeps only its own."""
+    import ifcopenshell.geom
+    import ifcopenshell.util.placement as up
+    import ifcopenshell.util.unit as uu
+    unit = uu.calculate_unit_scale(ifc)
+    levels = {st.GlobalId: float(up.get_local_placement(st.ObjectPlacement)[2][3]) * unit for st in ifc.by_type("IfcBuildingStorey")}
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    out = {guid: set() for guid in levels}
+    for door in ifc.by_type("IfcDoor"):
+        if not door.Representation or not levels:
+            continue
+        foot = min(ifcopenshell.geom.create_shape(settings, door).geometry.verts[2::3])
+        own = max((z for z in levels.values() if z <= foot + 0.3), default=min(levels.values()))
+        for guid, z in levels.items():
+            if abs(z - own) < 1e-3:
+                out[guid].add(door.GlobalId)
+    return out
+
+
 def make(ifc, folder, spec, job_id, model_name):
     """Write drawing-<view>.svg files into folder; returns what native.json records about them."""
     import ifcopenshell.draw as draw
@@ -236,8 +264,13 @@ def make(ifc, folder, spec, job_id, model_name):
     groups = [n for n in root.childNodes if n.nodeType == 1 and n.tagName == "g"]
     keep = [n for n in root.childNodes if n.nodeType == 1 and n.tagName in ("defs", "style")]
     out, used = [], set()
+    own_doors = doors_by_storey(ifc) if "plans" in views else {}
     for g in groups:
         info = view_info(g, north)
+        if info and info[0] == "plan":
+            for d in [d for d in g.getElementsByTagName("g") if d.getAttribute("class") == "IfcDoor"]:
+                if d.getAttribute("ifc:guid") not in own_doors.get(info[2], ()):
+                    d.parentNode.removeChild(d)
         box = extent(g)
         if not info or not box:
             continue
@@ -267,7 +300,7 @@ def make(ifc, folder, spec, job_id, model_name):
         for n_ in keep:
             new.appendChild(doc.importNode(n_, True))
         style = doc.createElement("style")
-        style.appendChild(doc.createCDATASection(BLENDER_MCP_CSS))
+        style.appendChild(doc.createCDATASection(BLENDER_MCP_CSS + (ELEVATION_CSS if kind == "elevation" else "")))
         new.appendChild(style)
         bg = doc.createElement("rect")
         for k, v in (("x", f"{x0:.3f}"), ("y", f"{y0:.3f}"), ("width", f"{w:.3f}"), ("height", f"{h:.3f}"), ("fill", "#fff")):

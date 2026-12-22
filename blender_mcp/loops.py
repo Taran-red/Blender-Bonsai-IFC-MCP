@@ -59,6 +59,22 @@ def _pick(i, *values):
     return values[i]
 
 
+def _trig(fn, name):
+    """sin/cos/tan of an angle in degrees, exact at the right angles (cos(90) is 0, not 6e-17)."""
+    def f(a):
+        a = _num(a, f"{name}()")
+        if name == "tan" and a % 180 == 90:
+            raise ExprError(f"tan({a:g}) has no value")
+        return round(fn(math.radians(a % 360)), 12)
+    return f
+
+
+def _sqrt(a):
+    if _num(a, "sqrt()") < 0:
+        raise ExprError(f"sqrt() needs a number of 0 or more, got {a:g}")
+    return math.sqrt(a)
+
+
 FUNCTIONS = {
     "min": (1, None, lambda *a: min(_nums(a, "min()"))),
     "max": (1, None, lambda *a: max(_nums(a, "max()"))),
@@ -68,6 +84,10 @@ FUNCTIONS = {
     "ceil": (1, 1, lambda a: math.ceil(_num(a, "ceil()"))),
     "pick": (2, None, _pick),
     "letter": (1, 1, _letter),
+    "sin": (1, 1, _trig(math.sin, "sin")),
+    "cos": (1, 1, _trig(math.cos, "cos")),
+    "tan": (1, 1, _trig(math.tan, "tan")),
+    "sqrt": (1, 1, _sqrt),
 }
 RESERVED = set(FUNCTIONS)
 

@@ -43,8 +43,23 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     start→end line it opens into, default `left`). That door gets a lining, threshold and panel and a door type (one
     per operation type); without `operation_type` the door is a plain block as before. Other swing kinds (double,
     sliding, folding) are not supported. `thickness_mm` can't be combined with `operation_type`.
-    Openings in the same wall must not overlap: add `{"a": "IfcDoor", "b": "IfcWindow", "max": 0}` to `clash` when a
-    wall gets both (a back door placed over a window passed every other check).
+    Doors and windows that overlap in one wall are refused by `check_job` when the job makes both. For a wall that
+    already has some (edits), add `{"a": "IfcDoor", "b": "IfcWindow", "max": 0}` to `clash`.
+  - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
+    lie inside the slab.
+  - `stair`: one straight flight. `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,
+    90 = +Y), `align` the side of that line it lies on, looking up; `width_mm`, `height_mm` (floor to floor). Optional:
+    `risers` (default: the fewest at most 180 mm high), `going_mm` (280), `waist_mm` (150), `base_mm`,
+    `min_headroom_mm` (2000). N risers make N-1 treads (the upper floor is the last step), so it is (N-1) x going long
+    (3 m up: 17 risers, 16 x 280 = 4,480 mm). Work that out before placing it. Cut the floor above with
+    `slab_opening`: the job fails when headroom is short, and says over which stretch of the stair.
+  - `roof`: `shape` gable, hip or shed over a rectangle. `corner_mm` and `size_mm` are the walls' **outer faces**,
+    `base_mm` the top of the walls above the storey, plus `pitch_deg` and `thickness_mm`. Optional: `overhang_mm`,
+    `rotation_z_deg` (about the corner), `ridge` (gable: x or y), `low_side` (shed: -x, +x, -y, +y), and
+    `gable_wall_mm` to build the walls between the level wall tops and the roof (without it a gable or shed roof leaves
+    those gaps open). Quantities of roof slabs are measured along the slope.
+    Example of all three: `jobs/examples/demo-cottage-r1.json`.
+  Not covered: curved walls, landings, turning stairs, railings, L-shaped roofs, dormers. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (columns, beams and other profile members, materials, types, MEP, relationships). Before writing one, read the
   reference skill that covers it: `get_skill()` lists them, `get_skill("ifc-profiles")` serves one with a note on
@@ -91,7 +106,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     `{...}` inside any string is replaced by its value: `"name": "C-{letter(j)}{i+1}"` (C-A1, C-B1...),
     `"as": "col_{i}_{j}"`, `"element": "$col_{i}_{j}"`. Write `{{` and `}}` for a literal brace (selector regexes).
   - Expressions: numbers, loop variables, `let` names and the job's parameters; `+ - * / // %`, parentheses,
-    `min max abs round floor ceil`, `pick(i, a, b, ...)` (the i-th value) and `letter(i)` (0 → A, 26 → AA). Nothing
+    `min max abs round floor ceil sqrt`, `sin cos tan` (degrees), `pick(i, a, b, ...)` (the i-th value) and `letter(i)` (0 → A, 26 → AA). For a
+    ring of n parts: `{"expr": "cx + r*cos(i*360/n)"}` and `sin` for y, with `rotation_z_deg` `{"expr": "i*360/n"}`. Nothing
     else: no `**`, no comparisons, no Python. `{"expr"}` only works inside a loop.
   - Every `as` inside a loop must contain the loop variables, so each iteration gets its own alias; later features
     and `validation` refer to them by their expanded names (`$col_4_2`). Loop variable and `let` names can't reuse a
@@ -119,7 +135,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 ## 4. Validation (always write one)
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
-every product with geometry, previews render and aren't blank. Add what proves *this* job did what was asked:
+every product with geometry, previews render and aren't blank. Stairs, roofs and slab openings the job makes are measured
+in the finished model (`stairs`, `roofs`, `slab_openings`). The `layout` check looks at what the job made or moved and
+**warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
+`far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`
+to allow some); do that for whole buildings. The stair limits are rules of thumb, not a building code: say so. Add what proves *this* job did what was asked:
 `expect_counts`, `expect_props`, `expect_bbox_mm` (size, and `min_mm` for where it is), `step_match` for every inserted
 STEP solid or assembly, `expect_quantities` (SI: m, m², m³; e.g. a wall's `NetSideArea` after its openings, worked out
 by hand first), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching is not a clash), `ids` (an `ids`
@@ -133,8 +153,9 @@ hinge position along the wall).
 ## 5. Run, read, fix
 1. `check_job`, then `run_job` (first job of a session ~15 s; later ones ~3-10 s, because the server keeps
    Blender started in advance).
-2. `verified`: **open the previews** (`preview.png` whole model, `preview_focus.png` the job's elements only, and
-   `drawings.png` when drawings were made) and look.
+2. `verified`: `run_job` returns the pictures: **look at them** (`preview_sheet.png`: front right, back left, front, and
+   from above with the lowest storey cut open; `preview_focus.png`: the job's elements only; `drawings.png` when
+   drawings were made). Parts the layout check flagged are red. Read `warnings` too: fix each one or tell the user.
    Checks can pass on a wrong-looking model; say what you saw.
 3. `failed`: read `checks_failed` (or `worker_error`) and fix the job under a new job_id. A clash also leaves
    `clashes.bcf` (one issue per clashing pair, camera on the clash): offer it to the user when the clash is theirs to

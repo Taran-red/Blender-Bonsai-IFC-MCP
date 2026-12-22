@@ -1,5 +1,5 @@
 """One-step building elements for the worker: wall, slab, opening (optionally filled by a door or window, and a door
-optionally with a swing).
+optionally with a swing), slab_opening, stair and roof.
 
 Each replaces the 4-6 raw `api` features a job needed before. Job numbers are mm; positions are absolute in the
 model's XY with heights relative to the container storey. Works in mm or metre models and in IFC2X3 or IFC4.
@@ -16,6 +16,7 @@ import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
+import shapes
 from common import matrix_mm
 
 OPENING_PAD_MM = 50  # an opening sticks out this far on both faces so it cuts cleanly
@@ -190,3 +191,137 @@ def swing_door(ifc, body, el, host_m, along, sill, width, height, y_lo, y_hi, fi
     if hasattr(el, "OperationType"):  # IFC4+: the occurrence says it too
         el.PredefinedType, el.OperationType = "DOOR", op_type
     api.type.assign_type(ifc, related_objects=[el], relating_type=door_type(ifc, op_type))
+
+
+def extrusion(ifc, body, outline, depth, origin=(0, 0, 0), axis=(0, 0, 1), ref=(1, 0, 0), direction=(0, 0, 1)):
+    """Body representation: an outline (mm, in the plane through origin with normal axis and x axis ref) extruded by
+    depth (mm) along direction (in that plane's own axes)."""
+    u = lambda v: float(model_units(ifc, v))  # noqa: E731
+    points = [ifc.createIfcCartesianPoint((u(x), u(y))) for x, y in outline]
+    profile = ifc.createIfcArbitraryClosedProfileDef("AREA", None, ifc.createIfcPolyline([*points, points[0]]))
+    position = ifc.createIfcAxis2Placement3D(ifc.createIfcCartesianPoint([u(v) for v in origin]),
+                                             ifc.createIfcDirection([float(v) for v in axis]),
+                                             ifc.createIfcDirection([float(v) for v in ref]))
+    item = ifc.createIfcExtrudedAreaSolid(profile, position, ifc.createIfcDirection([float(v) for v in direction]), u(depth))
+    return ifc.createIfcShapeRepresentation(body, body.ContextIdentifier, "SweptSolid", [item])
+
+
+def part_of(ifc, whole, ifc_class, name, matrix, rep, **kw):
+    """A part with geometry inside an assembly-like element (a stair's flight, a roof's slab)."""
+    el = api.root.create_entity(ifc, ifc_class=ifc_class, name=name, **kw)
+    api.aggregate.assign_object(ifc, relating_object=whole, products=[el])
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=matrix)
+    api.geometry.assign_representation(ifc, product=el, representation=rep)
+    return el
+
+
+def set_kind(el, kind):
+    """The stair's or roof's shape: PredefinedType, or ShapeType in IFC2X3."""
+    setattr(el, "PredefinedType" if hasattr(el, "PredefinedType") else "ShapeType", kind)
+
+
+def slab_opening(ifc, res, body, f):
+    """A hole straight down through a slab (or anything flat), outline_mm in the model's XY."""
+    host = res.element(f["host"])
+    outline = [(num(res, p[0]), num(res, p[1])) for p in f["outline_mm"]]
+    if len(outline) > 3 and outline[0] == outline[-1]:
+        outline = outline[:-1]
+    if abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, outline[1:] + outline[:1]))) < 1:
+        raise ValueError(f"slab opening '{f['name']}': outline has no area")
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", True)
+    v = np.array(ifcopenshell.geom.create_shape(s, host).geometry.verts).reshape(-1, 3) * 1000
+    lo, hi = v.min(0), v.max(0)
+    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+    if min(xs) < lo[0] - 0.5 or max(xs) > hi[0] + 0.5 or min(ys) < lo[1] - 0.5 or max(ys) > hi[1] + 0.5:
+        raise ValueError(f"slab opening '{f['name']}' spans x {min(xs):.0f} to {max(xs):.0f}, y {min(ys):.0f} to {max(ys):.0f}, "
+                         f"outside its host (x {lo[0]:.0f} to {hi[0]:.0f}, y {lo[1]:.0f} to {hi[1]:.0f})")
+    op = api.root.create_entity(ifc, ifc_class="IfcOpeningElement", name=f["name"])
+    api.geometry.edit_object_placement(ifc, product=op, is_si=True, matrix=matrix_mm([0, 0, lo[2] - OPENING_PAD_MM]))
+    api.geometry.assign_representation(ifc, product=op, representation=extrusion(
+        ifc, body, outline, hi[2] - lo[2] + 2 * OPENING_PAD_MM))
+    api.feature.add_feature(ifc, feature=op, element=host)
+    return op
+
+
+def stair(ifc, res, body, f):
+    """A straight stair: an IfcStair holding one IfcStairFlight. start_mm is the foot of the first riser on the line
+    the stair follows; direction_deg the way up (0 = +X, anticlockwise); align as for walls."""
+    height, width = num(res, f["height_mm"]), num(res, f["width_mm"])
+    if width <= 0:
+        raise ValueError(f"stair '{f['name']}': width must be positive")
+    try:
+        s = shapes.stair(height, num(res, f.get("going_mm", 280)), num(res, f.get("waist_mm", 150)),
+                         num(res, f["risers"]) if "risers" in f else None)
+    except ValueError as exc:
+        raise ValueError(f"stair '{f['name']}': {exc}") from None
+    container = res.element(f["container"])
+    x, y = (num(res, c) for c in f["start_mm"])
+    z = world_si(ifc, container)[2, 3] * 1000 + num(res, f.get("base_mm", 0))
+    aside = {"center": 0.0, "left": width / 2, "right": -width / 2}[f.get("align", "center")]
+    m = matrix_mm([x, y, z], num(res, f.get("direction_deg", 0))) @ matrix_mm([0, aside, 0])
+    el = api.root.create_entity(ifc, ifc_class="IfcStair", name=f["name"])
+    set_kind(el, "STRAIGHT_RUN_STAIR")
+    contain(ifc, container, el)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
+    # The side profile stands upright (its y is up) and is extruded across the stair, towards local -Y.
+    flight = part_of(ifc, el, "IfcStairFlight", f"{f['name']} Flight", m,
+                     extrusion(ifc, body, s["profile"], width, origin=(0, width / 2, 0), axis=(0, -1, 0)))
+    if hasattr(flight, "PredefinedType"):
+        flight.PredefinedType = "STRAIGHT"
+    setattr(flight, "NumberOfRisers" if hasattr(flight, "NumberOfRisers") else "NumberOfRiser", s["risers"])
+    flight.NumberOfTreads, flight.RiserHeight = s["treads"], model_units(ifc, s["riser"])
+    flight.TreadLength = model_units(ifc, s["going"])
+    return el
+
+
+def roof(ifc, res, body, f):
+    """A pitched roof over a rectangle: an IfcRoof holding one IfcSlab (ROOF) per plane. corner_mm and size_mm are the
+    walls' outer faces, base_mm the wall tops above the storey; gable_wall_mm also builds the end walls up to it."""
+    length, width = (num(res, c) for c in f["size_mm"])
+    pitch, options = num(res, f["pitch_deg"]), {"ridge": f.get("ridge"), "low_side": f.get("low_side")}
+    try:
+        r = shapes.roof(f["shape"], length, width, pitch, num(res, f["thickness_mm"]), num(res, f.get("overhang_mm", 0)), **options)
+        ends = shapes.gable_walls(f["shape"], length, width, pitch, num(res, f["gable_wall_mm"]), **options) if "gable_wall_mm" in f else []
+    except ValueError as exc:
+        raise ValueError(f"roof '{f['name']}': {exc}") from None
+    container = res.element(f["container"])
+    x, y = (num(res, c) for c in f["corner_mm"])
+    m = matrix_mm([x, y, world_si(ifc, container)[2, 3] * 1000 + num(res, f["base_mm"])], num(res, f.get("rotation_z_deg", 0)))
+    el = api.root.create_entity(ifc, ifc_class="IfcRoof", name=f["name"])
+    set_kind(el, {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF"}[f["shape"]])
+    contain(ifc, container, el)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
+    for p in r["planes"]:
+        pts = np.array([(a, b, c) for (a, b), c in zip(p["outline"], p["z"])], float)
+        ex = (pts[1] - pts[0]) / np.linalg.norm(pts[1] - pts[0])
+        n = np.cross(ex, pts[2] - pts[0])
+        n /= np.linalg.norm(n)
+        ey = np.cross(n, ex)
+        flat = [((q - pts[0]) @ ex, (q - pts[0]) @ ey) for q in pts]
+        up = (ex[2], ey[2], n[2])  # straight up, in the sloping plane's own axes: plumb eaves and clean mitres
+        rep = extrusion(ifc, body, flat, r["vertical"], origin=pts[0], axis=n, ref=ex, direction=up)
+        part_of(ifc, el, "IfcSlab", f"{f['name']} {p['side']}", m, rep, predefined_type="ROOF")
+    t = num(res, f["gable_wall_mm"]) if ends else 0
+    for w in ends:
+        wall_el = api.root.create_entity(ifc, ifc_class="IfcWall", name=f"{f['name']} Gable {w['side']}")
+        contain(ifc, container, wall_el)
+        api.geometry.edit_object_placement(ifc, product=wall_el, is_si=True, matrix=m @ matrix_mm(
+            [*w["start"], 0], math.degrees(math.atan2(w["direction"][1], w["direction"][0]))))
+        api.geometry.assign_representation(ifc, product=wall_el, representation=extrusion(
+            ifc, body, w["profile"], t, origin=(0, t, 0), axis=(0, -1, 0)))
+    return el
+
+
+def sloped_quantities(ifc, slab):
+    """A roof slab's own sizes in SI, along its slope: the quantity rules measure any slab by its footprint, which makes
+    a pitched roof too small. Read from the solid this file builds (one outline extruded straight up)."""
+    k = uu.calculate_unit_scale(ifc)
+    solid = next(r for r in slab.Representation.Representations if r.RepresentationIdentifier == "Body").Items[0]
+    pts = np.array([p.Coordinates for p in solid.SweptArea.OuterCurve.Points], float)[:-1] * k
+    after = np.roll(pts, -1, axis=0)
+    up = np.array(solid.ExtrudedDirection.DirectionRatios, float)
+    return {"area": abs(float(np.sum(pts[:, 0] * after[:, 1] - after[:, 0] * pts[:, 1]))) / 2,
+            "perimeter": float(np.linalg.norm(after - pts, axis=1).sum()),
+            "length": float(np.ptp(pts[:, 0])), "width": float(np.ptp(pts[:, 1])),
+            "thickness": float(solid.Depth * k * up[2] / np.linalg.norm(up))}

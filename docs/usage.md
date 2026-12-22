@@ -16,7 +16,8 @@ you ask → agent reads the main skill → writes a job → check_job → run_jo
 4. **`run_job`** builds in a headless Blender, then a fresh Blender process re-opens the saved model and runs the
    checks. The result is `verified`, `failed` (with the failed checks and their numbers), `blocked` (Blender
    crashed or timed out twice), or `rejected` (the job itself is invalid).
-5. **The agent looks at the preview** (`preview.png`, `preview_focus.png`, `drawings.png`), because a model can pass
+5. **The agent looks at the pictures** that `run_job` returns (`preview_sheet.png`, `preview_focus.png`,
+   `drawings.png`) and at its `warnings`, because a model can pass
    its checks and still look wrong, and reports what it saw.
 6. **Fixes go under a new job_id** (`-r2`, `-r3`). Resubmitting the same job returns the same result from cache.
 
@@ -54,6 +55,8 @@ files in [samples/](../samples)).
 - `wall`, `slab`, `opening` (with a door or window; a door can get a single swing that plans draw): one-step
   building elements. `new_project.true_north_deg` sets the model's TrueNorth, which names elevations and turns the
   north arrow on plans.
+- `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell), a straight stair, and a gable, hip or shed
+  roof over a rectangle, optionally with the gable walls. See `jobs/examples/demo-cottage-r1.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first
@@ -75,7 +78,7 @@ files in [samples/](../samples)).
   the body `i`, `j`, `x` and `y` (mm).
 - In the body, `{"expr": "i*6000"}` is replaced by its number and `{...}` in any text by its value
   (`"col_{i}_{j}"`, `"C-{letter(j)}{i+1}"`). Expressions are plain arithmetic (`+ - * / // %`, parentheses,
-  `min max abs round floor ceil pick letter`) on loop variables, `let` names and the job's parameters, read by a
+  `min max abs round floor ceil sqrt pick letter`, and `sin cos tan` in degrees for parts in a circle) on loop variables, `let` names and the job's parameters, read by a
   small parser of their own, never run as code.
 - Aliases made in a loop must differ per iteration (`col_{i}_{j}`); later features and checks use the expanded
   names (`$col_4_2`).
@@ -94,10 +97,20 @@ unit, written `{"model_mm": 200}`.
 
 ### Checks (`validation`)
 `expect_counts`, `expect_props`, `expect_bbox_mm` (size, and `min_mm` for position), `expect_quantities`,
-`step_match` (inserted STEP solids against their source), `clash`, `ids` (an IDS file), `allow_removed`. Always
+`step_match` (inserted STEP solids against their source), `clash`, `ids` (an IDS file), `layout`, `allow_removed`. Always
 checked too: schema validity (edits are judged only on errors they add), every alias present, every original element
 kept (edits), Bonsai loads every element, previews render and aren't blank. Outputs get their own checks:
 quantities, STEP export (read back and compared), drawings (read back and measured).
+
+Stairs, roofs and slab openings are measured in the finished model:
+- **Stairs**: number and height of the steps, length, width, and at least 2,000 mm of headroom over every tread (change it
+  with `min_headroom_mm`). A steep or shallow step, or no floor at the top, is a warning. These are common rules of
+  thumb, not a building code check.
+- **Roofs**: the whole rectangle covered, pitch, thickness and overhang. Anything sticking into the roof is a warning.
+
+The **layout check** looks at every part the job made or moved: does it touch something, stand on its own storey, and lie
+near the building? By default it only warns (`warnings` in the result, and the part is red in the previews).
+`"layout": {}` makes any finding fail the job; `{"max": 1, "ignore": "IfcLightFixture"}` allows some.
 
 ## Outputs
 
@@ -106,6 +119,7 @@ Everything is published to `runs/<job_id>/verified/`:
 | File | When |
 |---|---|
 | `<model>.ifc` | Always |
+| `preview_sheet.png` | Always: four views on one sheet, one of them from above with the lowest storey cut open |
 | `preview.png`, `preview_focus.png` | Always (whole model; the job's own elements) |
 | `evidence.json` | Always: every check with its numbers |
 | `quantities.csv` | `outputs.quantities` |

@@ -127,8 +127,35 @@ def enable_bonsai():
     return mod
 
 
-def render_preview(path, objects, resolution=(900, 560), isolate=False):
-    """Orthographic iso render framed on `objects` (isolate: hide every other object). Returns (ok, detail)."""
+TINTS = (  # preview colours by class, first match wins (r, g, b)
+    ("IfcSlab ROOF", (0.62, 0.30, 0.24)), ("IfcDoor", (0.55, 0.33, 0.16)), ("IfcWindow", (0.35, 0.62, 0.85)), ("IfcRoof", (0.62, 0.30, 0.24)),
+    ("IfcSlab", (0.62, 0.62, 0.60)), ("IfcWall", (0.86, 0.83, 0.76)), ("IfcStair", (0.80, 0.62, 0.30)),
+    ("IfcRamp", (0.80, 0.62, 0.30)), ("IfcColumn", (0.42, 0.50, 0.60)), ("IfcBeam", (0.42, 0.50, 0.60)),
+    ("IfcMember", (0.42, 0.50, 0.60)), ("IfcPlate", (0.42, 0.50, 0.60)), ("IfcPipe", (0.30, 0.55, 0.45)),
+    ("IfcFlow", (0.30, 0.55, 0.45)), ("IfcTank", (0.30, 0.55, 0.45)), ("IfcFurniture", (0.70, 0.55, 0.42)))
+FLAGGED = (0.95, 0.10, 0.10)
+ISO = (1.0, -1.3, 1.0)
+CUT_MM = 1200  # the plan view on the sheet looks down from this far above the lowest storey
+
+
+def tint(objects, flagged=()):
+    """Colour objects by IFC class for the previews ({object: class}); flagged ones (layout findings) go red."""
+    for o, cls in objects.items():
+        rgb = FLAGGED if o in flagged else next((c for k, c in TINTS if cls.startswith(k)), (0.72, 0.72, 0.72))
+        o.color = (*rgb, 1.0)
+        o["blender_mcp_class"] = cls
+
+
+def corners(objects):
+    """World corner points of the objects' bounding boxes, in metres."""
+    import numpy as np
+    from mathutils import Vector
+    return np.array([(o.matrix_world @ Vector(c))[:] for o in objects if o.type == "MESH" for c in o.bound_box])
+
+
+def render_preview(path, objects, resolution=(900, 560), isolate=False, view=ISO, label=None):
+    """Orthographic render framed on `objects` (isolate: hide every other object), seen from the direction `view`.
+    label: text in the corner. Returns (ok, detail)."""
     import bpy
     hidden = []
     if isolate:
@@ -138,48 +165,171 @@ def render_preview(path, objects, resolution=(900, 560), isolate=False):
                 o.hide_render = True
                 hidden.append(o)
     try:
-        return _render(path, objects, resolution)
+        return _render(path, objects, resolution, view, label)
     finally:
         for o in hidden:
             o.hide_render = False
 
 
-def _render(path, objects, resolution):
+def _render(path, objects, resolution, view, label):
     import bpy
-    from mathutils import Vector
-    meshes = [o for o in objects if o.type == "MESH"]
-    if not meshes:
+    import numpy as np
+    from mathutils import Quaternion, Vector
+    pts = corners(objects)
+    if not len(pts):
         return False, "nothing to frame"
-    pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-    lo = Vector([min(p[i] for p in pts) for i in range(3)])
-    hi = Vector([max(p[i] for p in pts) for i in range(3)])
-    center, size = (lo + hi) / 2, max((hi - lo).length, 1e-3)
     sc = bpy.context.scene
     cam = sc.camera
     if cam is None:
         cam = bpy.data.objects.new("blender_mcp_cam", bpy.data.cameras.new("blender_mcp_cam"))
         sc.collection.objects.link(cam)
         sc.camera = cam
-    d = Vector((1, -1.3, 1.0)).normalized()
-    cam.location = center + d * size * 3
-    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+    d = Vector(view).normalized()
+    # Looking straight down, +Y is up on the picture, as on a plan (to_track_quat alone turns it half round).
+    turn = Quaternion() if d.z > 0.9999 else (-d).to_track_quat("-Z", "Y")
+    right, up = (np.array((turn @ Vector(v))[:]) for v in ((1, 0, 0), (0, 1, 0)))
+    away = np.array(d[:])
+    # Frame what is seen, not the diagonal: the extent along the picture's own axes, plus a margin.
+    span = [(float((pts @ ax).min()), float((pts @ ax).max())) for ax in (right, up, away)]
+    (r0, r1), (u0, u1), (a0, a1) = span
+    size = max(r1 - r0, (u1 - u0) * resolution[0] / resolution[1], 1e-3)
+    depth = max(a1 - a0, size, 1e-3)
+    front = a1 + depth
+    cam.location = Vector(right * (r0 + r1) / 2 + up * (u0 + u1) / 2 + away * front)
+    cam.rotation_mode = "QUATERNION"
+    cam.rotation_quaternion = turn
     cam.data.type = "ORTHO"
-    cam.data.ortho_scale = size * 1.2
-    cam.data.clip_end = size * 10
+    cam.data.ortho_scale = size * 1.12
+    cam.data.clip_start = 1e-4
+    cam.data.clip_end = (front - a0) + depth
     sc.render.engine = "BLENDER_WORKBENCH"
-    sc.display.shading.show_cavity = True
-    sc.display.shading.color_type = "OBJECT"
+    shading = sc.display.shading
+    shading.show_cavity = True
+    shading.show_object_outline = True
+    shading.color_type = "OBJECT"
     sc.render.resolution_x, sc.render.resolution_y = resolution
+    sc.render.resolution_percentage = 100
+    sc.render.use_stamp = bool(label)
+    if label:
+        for name in ("date", "time", "render_time", "frame", "frame_range", "memory", "hostname", "camera", "lens",
+                     "scene", "marker", "filename", "sequencer_strip"):
+            if hasattr(sc.render, f"use_stamp_{name}"):
+                setattr(sc.render, f"use_stamp_{name}", False)
+        sc.render.use_stamp_note = True
+        sc.render.use_stamp_labels = False
+        sc.render.stamp_note_text = label
+        sc.render.stamp_font_size = 18
     sc.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
+    sc.render.use_stamp = False
     if not Path(path).is_file():
         return False, "render wrote no file"
     img = bpy.data.images.load(str(path))
-    px = img.pixels[:]
-    lum = [px[i] + px[i + 1] + px[i + 2] for i in range(0, len(px), 4 * 97)]
-    spread = max(lum) - min(lum)
+    px = np.empty(len(img.pixels), dtype=np.float32)
+    img.pixels.foreach_get(px)
     bpy.data.images.remove(img)
+    lum = px.reshape(-1, 4)[:, :3].sum(axis=1)
+    if label:  # the label alone must not make a blank picture look like something was drawn
+        lum = lum.reshape(resolution[1], resolution[0])[40:-40]
+    spread = float(lum.max() - lum.min())
     return spread > 0.05, f"luminance spread {spread:.2f}"
+
+
+def cut_model(objects, height):
+    """The objects below a horizontal cut at `height` (m), as temporary objects, with everything the cut goes through
+    filled in dark like the walls on a plan. Returns the temporary objects; remove them with drop()."""
+    import bmesh
+    import bpy
+    made = []
+
+    def add(name, bm, colour):
+        mesh = bpy.data.meshes.new(name)
+        bm.to_mesh(mesh)
+        o = bpy.data.objects.new(name, mesh)
+        o.color = colour
+        bpy.context.scene.collection.objects.link(o)
+        made.append(o)
+
+    for o in objects:
+        z = corners([o])[:, 2] if o.type == "MESH" else []
+        if not len(z) or z.min() >= height:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.transform(o.matrix_world)
+        caps = bmesh.new()
+        if z.max() > height:
+            bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)  # loaded faces don't share corners: no closed loops
+            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+            cut = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, height), plane_no=(0, 0, 1), clear_outer=True)
+            ends = {}
+            for e in (g for g in cut["geom_cut"] if isinstance(g, bmesh.types.BMEdge)):
+                pair = [ends.get(w) or ends.setdefault(w, caps.verts.new(w.co)) for w in e.verts]
+                if caps.edges.get(pair) is None:
+                    caps.edges.new(pair)
+        add("blender_mcp_cut", bm, o.color[:])
+        bm.free()
+        if caps.edges and not o.get("blender_mcp_class", "").startswith("IfcDoor"):  # a door's leaf is no solid cut
+            bmesh.ops.triangle_fill(caps, use_beauty=True, edges=caps.edges[:], normal=(0, 0, 1))
+            if caps.faces:
+                add("blender_mcp_caps", caps, (0.12, 0.12, 0.14, 1.0))
+        caps.free()
+    bpy.context.view_layer.update()
+    return made
+
+
+def drop(objects):
+    import bpy
+    for mesh in [o.data for o in objects]:
+        bpy.data.meshes.remove(mesh)  # takes its object with it
+
+
+def sheet_views(pts, floor=None):
+    """The preview sheet's four views as (label, direction, cut height or None), for corner points in metres.
+    floor: the lowest storey's height. The view from above is cut at 1.2 m when that shows the inside."""
+    lo, hi = float(pts[:, 2].min()), float(pts[:, 2].max())
+    cut = None if floor is None else floor + CUT_MM / 1000
+    top = ("From above", (0, 0, 1), None)
+    if cut is not None and lo < cut < hi - 0.3:
+        top = (f"From above, cut {CUT_MM / 1000:g} m over the lowest floor", (0, 0, 1), cut)
+    return [("From the front right", ISO, None), ("From the back left", (-ISO[0], -ISO[1], ISO[2]), None),
+            ("Front (looking along +Y)", (0, -1, 0), None), top]
+
+
+def render_sheet(path, objects, floor=None, cell=(800, 520)):
+    """The four sheet_views in one labelled 2 x 2 picture. Returns (ok, detail)."""
+    import bpy
+    import numpy as np
+    pts = corners(objects)
+    if not len(pts):
+        return False, "nothing to frame"
+    w, h = cell
+    sheet = np.ones((2 * h, 2 * w, 4), dtype=np.float32)
+    ok, notes = True, []
+    for i, (label, view, cut) in enumerate(sheet_views(pts, floor)):
+        part = Path(path).with_name(f"_sheet_{i}.png")
+        below = [] if cut is None else cut_model(objects, cut)
+        try:
+            good, why = render_preview(part, below or objects, cell, isolate=bool(below), view=view, label=label)
+        finally:
+            drop(below)
+        ok &= good
+        notes.append(f"{label}: {why}")
+        if part.is_file():
+            img = bpy.data.images.load(str(part))
+            px = np.empty(w * h * 4, dtype=np.float32)
+            img.pixels.foreach_get(px)
+            bpy.data.images.remove(img)
+            part.unlink()
+            row, col = 1 - i // 2, i % 2  # Blender's images start at the bottom
+            sheet[row * h:(row + 1) * h, col * w:(col + 1) * w] = px.reshape(h, w, 4)
+    sheet[h - 1:h + 1, :, :3] = sheet[:, w - 1:w + 1, :3] = 0.25
+    out = bpy.data.images.new("blender_mcp_sheet", 2 * w, 2 * h)
+    out.pixels.foreach_set(sheet.ravel())
+    out.filepath_raw, out.file_format = str(path), "PNG"
+    out.save()
+    bpy.data.images.remove(out)
+    return ok and Path(path).is_file(), "; ".join(notes)
 
 
 QTY_KINDS = {"IfcQuantityLength": ("LENGTHUNIT", "m"), "IfcQuantityArea": ("AREAUNIT", "m2"),

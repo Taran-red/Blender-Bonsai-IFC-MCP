@@ -35,7 +35,11 @@ clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (re
 (SVGs parsed and compared with the model's geometry at the stated scale; elevation names and the north arrow worked
 out again from the model's TrueNorth, and each swing door's arc looked for at its own hinge, by `blender/drawcheck.py`,
 which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
-hinge), schema validity, and whether Bonsai can load every element. It also renders previews and fails if they are blank.
+hinge), stairs and roofs (rays through the finished mesh, in `blender/elementcheck.py`, which shares no code with the
+geometry generator `blender/shapes.py`), the layout (what touches what, and where each part sits relative to its storey
+and the building), schema validity, and whether Bonsai can load every element. It also renders previews and fails if they are
+blank. Findings that may be intended (a floating part, a steep stair) are warnings: the job still passes, `run_job` lists
+them, and layout findings are red in the previews.
 
 ## Warm Blender
 Starting Blender and enabling Bonsai takes 6–12 s; the actual work in a job is usually 1–3 s. The server therefore

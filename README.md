@@ -55,7 +55,7 @@ step 3 of 20 surfaces only at the end, if ever. Blender MCP is built around prov
 | What the agent sends | Python or commands, one at a time | A whole job: parameters, features (with loops for repeated elements), outputs, and the checks that prove it |
 | Before running | Nothing | Schema check, cross-field rules, and every IfcOpenShell call checked against the installed version, with suggestions |
 | Who says it worked | The script's output | A **fresh Blender process** re-opens the saved file and measures it |
-| Checks available | None built in | Element counts, properties, sizes and positions, exact STEP geometry match, clashes, IDS, quantities, drawings read back, schema validity, "nothing else was deleted" |
+| Checks available | None built in | Element counts, properties, sizes and positions, exact STEP geometry match, clashes, IDS, quantities, drawings read back, stairs and roofs measured, floating or misplaced parts, schema validity, "nothing else was deleted" |
 | Failure | A traceback | Which check failed, with the numbers (e.g. "min corner 60 mm off"), and the skills to read |
 | Re-running | Starts over | Same job = cached result; a changed job gets a new id; attempts and host faults are bounded |
 | Your files | Often edited in place | Inputs are copied and hashed; results are published atomically to `runs/<job_id>/verified/` |
@@ -73,6 +73,9 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 
 - A **house shell from 4 parameters**: 4 walls, 2 slabs, a door and 2 windows. Net wall area after the door is
   checked to the m² (24.0 gross, 21.9 net).
+- A **two-storey cottage** with a stair, its stairwell, a gable roof and gable walls. The checker measures the finished
+  mesh: 17 risers of 176.5 mm, 2,094 mm of headroom, the roof's pitch, thickness and cover. The same house without
+  the stairwell fails, naming the treads that are too low.
 - **Editing a model made by another tool** (IFC2X3, metres, with 5 schema errors of its own): adding a window,
   tagging elements, taking 143 quantities. The edit is judged only on the errors *it* adds, and every original
   element must survive.
@@ -94,6 +97,11 @@ assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters 
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans);
 STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
+**Newer, tested on fewer models:** straight stairs, slab openings, and gable, hip and shed roofs over a rectangle (IFC4
+and IFC2X3, millimetre and metre models, turned to any angle); the layout check for parts that float, sit on the wrong
+storey or lie outside the building. The stair limits (headroom, riser, going) are common rules of thumb, **not a building
+code check**.
+
 **Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one call
 per step: columns, beams and members from profiles, materials and material sets, element types, MEP systems,
 relationships, classifications. The agent writes one feature per call. The server checks names and arguments
@@ -101,7 +109,8 @@ before running, and verification proves the result, but each new kind of element
 far: a typed steel column.
 
 **Not supported (yet):**
-- Curved walls, stairs, pitched roofs and ramps as one-step operations (possible only through `api` calls, untested).
+- Curved walls and ramps as one-step operations (possible only through `api` calls, untested). Stairs are single straight
+  flights: no landings, turns, spirals or railings. Roofs cover one rectangle: no L-shapes, dormers or roof windows.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
@@ -249,9 +258,9 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 
 | Part | What you can use |
 |---|---|
-| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `stair`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
 | Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; elevations named by TrueNorth, a north arrow and door swings on plans) |
-| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors the job makes are checked in the model and on the plans |
+| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs and slab openings the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:
 [blender_mcp/skills/blender-mcp/SKILL.md](blender_mcp/skills/blender-mcp/SKILL.md). The schema is
@@ -263,8 +272,8 @@ The complete format, with every field, unit rule and the run, read, fix loop, is
 |---|---|
 | `get_skill` | Lists the skills, or returns one (`get_skill("blender-mcp")` is the main skill) |
 | `blender_environment` | Preflight: Blender, Bonsai, IfcOpenShell and STEP support, warm Blender processes, drawing renderer |
-| `check_job` | Validates a job without running it (and says how many features its loops expand to) |
-| `run_job` | Runs a job: build, verify in a fresh process, publish; can return the preview images |
+| `check_job` | Validates a job without running it (and says how many features its loops expand to); a wrong field name gets the likely right one |
+| `run_job` | Runs a job: build, verify in a fresh process, publish. Returns the pictures too: a sheet of four views, the job's own elements, and any drawings |
 | `job_status` | State and evidence of an earlier job |
 | `query_ifc` | Reads an IFC file: elements by selector, with their properties |
 
@@ -314,14 +323,11 @@ Set these in your MCP client's `env` block (or the shell) when you need them:
 
 Planned, roughly in this order:
 
-1. **Better previews and layout checks:** a multi-view preview sheet the agent sees by default, a placement check
-   (nothing floating, sunk or outside the building), more loop kinds (around a centre, along a path), and clearer
-   reasons when `check_job` refuses a field.
-2. **Design visuals:** site location, sun angles and shadow studies, more door kinds in drawings (double, sliding),
+1. **Design visuals:** site location, sun angles and shadow studies, more door kinds in drawings (double, sliding),
    presentation renders from named views, and comparing a render with a concept sketch.
-3. **More building elements as one-step operations:** stairs (with riser, going and headroom checks), pitched roofs
-   and curved walls.
-4. **Easier setup and more platforms:** a one-command installer, a package on PyPI, and macOS and Linux support.
+2. **More building elements as one-step operations:** curved walls, stairs with landings and turns, roofs over
+   L-shaped plans, and loops along a path.
+3. **Easier setup and more platforms:** a one-command installer, a package on PyPI, and macOS and Linux support.
 
 ## Documentation
 

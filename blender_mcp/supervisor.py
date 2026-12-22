@@ -30,7 +30,8 @@ EXT = {"ifc": ".ifc", "step": ".step", "ids": ".ids"}
 ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"}}
 ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blender/elements.py", "sidecar/step_to_ifc.py",
           "sidecar/check_step.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
-          "blender/standby.py"]
+          "blender/standby.py", "blender/layoutcheck.py", "blender/shapes.py",
+          "blender/elementcheck.py"]
 
 
 class Rejected(ValueError):
@@ -164,6 +165,9 @@ def summary(job_id: str, state: dict, folder: Path | None = None) -> dict:
         ev = json.loads(ev_path.read_text(encoding="utf-8"))
         out["checks_passed"] = [k for k, c in ev.get("checks", {}).items() if c.get("ok")]
         out["checks_failed"] = {k: c for k, c in ev.get("checks", {}).items() if not c.get("ok")}
+        warnings = {k: c["warnings"] for k, c in ev.get("checks", {}).items() if c.get("warnings")}
+        if warnings:  # nothing failed on these, but the agent should look and say so
+            out["warnings"] = warnings
         if ev.get("error"):
             out["verifier_error"] = shorten(ev["error"], 800)
     nat_path = base / "native.json"

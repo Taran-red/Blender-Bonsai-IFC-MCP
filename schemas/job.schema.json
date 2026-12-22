@@ -694,6 +694,191 @@
           "additionalProperties": false
         },
         {
+          "description": "A hole straight down through a slab, outline in the model's XY (e.g. a stairwell).",
+          "properties": {
+            "op": {
+              "const": "slab_opening"
+            },
+            "name": {
+              "type": "string"
+            },
+            "host": {
+              "$ref": "#/$defs/ref"
+            },
+            "outline_mm": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/xy_mm"
+              },
+              "minItems": 3,
+              "maxItems": 500
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "host",
+            "outline_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A straight stair (IfcStair with one IfcStairFlight). N risers and N-1 treads: the floor it arrives at is the last step, so its length is (N-1) x going.",
+          "properties": {
+            "op": {
+              "const": "stair"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "start_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "The foot of the first riser, on the line the stair follows."
+            },
+            "direction_deg": {
+              "$ref": "#/$defs/num",
+              "description": "The way up: 0 = +X, 90 = +Y (anticlockwise; default 0)."
+            },
+            "align": {
+              "enum": [
+                "center",
+                "left",
+                "right"
+              ],
+              "description": "Side of that line the stair lies on, looking up it (default center)."
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num"
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Total rise, floor to floor."
+            },
+            "risers": {
+              "$ref": "#/$defs/num",
+              "description": "Number of risers. Default: the fewest with each at most 180 mm."
+            },
+            "going_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Depth of a tread (default 280)."
+            },
+            "waist_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Slab thickness under the steps (default 150)."
+            },
+            "base_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Foot above the storey (default 0)."
+            },
+            "min_headroom_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The job fails with less clear height over any tread (default 2000)."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "start_mm",
+            "width_mm",
+            "height_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A pitched roof over a rectangle (IfcRoof with one IfcSlab per plane). Its underside starts at the top of the walls' outer faces.",
+          "properties": {
+            "op": {
+              "const": "roof"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "shape": {
+              "enum": [
+                "gable",
+                "hip",
+                "shed"
+              ]
+            },
+            "corner_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "Corner of the walls' outer faces with the smallest x and y (before rotation_z_deg)."
+            },
+            "size_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "Length along x and width along y, outer face to outer face."
+            },
+            "rotation_z_deg": {
+              "$ref": "#/$defs/num",
+              "description": "Turns the roof about corner_mm (default 0)."
+            },
+            "base_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Top of the walls above the storey."
+            },
+            "pitch_deg": {
+              "$ref": "#/$defs/num",
+              "description": "Slope, 5 to 75."
+            },
+            "thickness_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Slab thickness, square to the slope."
+            },
+            "overhang_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Eaves and gable overhang, measured level (default 0)."
+            },
+            "ridge": {
+              "enum": [
+                "x",
+                "y"
+              ],
+              "description": "Gable only: the ridge's direction (default the longer side)."
+            },
+            "low_side": {
+              "enum": [
+                "-x",
+                "+x",
+                "-y",
+                "+y"
+              ],
+              "description": "Shed only: the side with the eaves (default -y)."
+            },
+            "gable_wall_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Also build the walls between the level wall tops and the roof (gable triangles, a shed's high side), this thick."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "shape",
+            "corner_mm",
+            "size_mm",
+            "base_mm",
+            "pitch_deg",
+            "thickness_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "A whole STEP assembly as one IfcElementAssembly; each solid (or the listed `solids`) becomes a part named <name>/<STEP part name>.",
           "properties": {
             "op": {
@@ -1006,6 +1191,22 @@
           "minimum": 0,
           "default": 0,
           "description": "ifc_edit: how many base elements may be removed. Must match the job's remove ops."
+        },
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Make the layout check fail the job. It always runs (floating, in the wrong storey, outside the building, far away) and otherwise only reports warnings. {} allows none; max allows some; ignore: a selector for elements that are meant to be like that.",
+          "properties": {
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "ignore": {
+              "type": "string",
+              "minLength": 3
+            }
+          }
         }
       }
     },

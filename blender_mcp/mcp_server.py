@@ -67,16 +67,22 @@ def check_job(job: dict | None = None, job_path: str | None = None, show_expande
 
 
 @server.tool()
-def run_job(job: dict | None = None, job_path: str | None = None, include_preview: bool = False):
+def run_job(job: dict | None = None, job_path: str | None = None, include_preview: bool = True):
     """Run one job: stage inputs, build in a headless Blender worker, verify in a fresh process, publish if every
     check passes. Returns status (verified / failed / rejected / blocked), passed and failed checks with details, and
     file paths. A verified job with the same job_id and content returns from cache. Takes ~15 s for the first job, ~3-10 s
     after that (Blender is started ahead of time).
-    include_preview=true also returns the preview image(s)."""
+    Also returns pictures to look at (include_preview=false for none): the preview sheet (the model from the front right,
+    back left, front and above, with parts the layout check flagged in red), the job's own elements, and the drawings.
+    `warnings` lists what no check failed on but looks odd (e.g. a floating part): fix it or tell the user."""
     result = supervisor.run_job(_load(job, job_path))
     if not include_preview:
         return result
-    images = [Image(path=p) for name, p in result.get("files", {}).items() if name.endswith(".png")]
+    files = result.get("files", {})
+    show = ["preview_sheet.png" if "preview_sheet.png" in files else "preview.png", "preview_focus.png", "drawings.png"]
+    images = [Image(path=files[name]) for name in show if name in files]
+    if not images:
+        return result
     return [json.dumps(result, indent=1), *images]
 
 

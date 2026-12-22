@@ -15,8 +15,9 @@
 | `blender_mcp/skill_index.py` | Skill catalogue, served text, API checks |
 | `blender_mcp/skills/` | The skills (`blender-mcp` is the main one) |
 | `blender_mcp/data/ifcopenshell-api.json` | Every `ifcopenshell.api` function and argument in the supported Blender |
-| `blender/` | Scripts that run inside Blender: `worker.py`, `verifier.py`, `elements.py`, `drawings.py`, `standby.py`, `probe.py`, `api_manifest.py` |
+| `blender/` | Scripts that run inside Blender: `worker.py`, `verifier.py`, `elements.py`, `shapes.py` (stair and roof geometry), `drawings.py`, `standby.py`, `probe.py`, `api_manifest.py` |
 | `blender/drawcheck.py` | The verifier's own drawing geometry (compass names, north arrow, door swing arcs), kept apart from `drawings.py` so the check doesn't repeat the generator's mistakes |
+| `blender/elementcheck.py`, `blender/layoutcheck.py` | The verifier's own measuring of stairs and roofs, and the layout check. Plain numpy; they share no code with `shapes.py` |
 | `sidecar/` | STEP reading and checking (runs in the server's Python) |
 | `schemas/job.schema.json` | The job format |
 | `jobs/examples/`, `jobs/samples/` | Jobs used as tests and examples |
@@ -28,12 +29,13 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (173 tests) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (about 220 tests, plus 36 that need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
 including one that loads IfcOpenShell, as MCP clients do. `tests/test_drawings_ifc.py` draws real models and measures
-them with the verifier's code; it needs IfcOpenShell 0.9 (the version Bonsai ships) and is skipped on 0.8. Run it in Blender's own Python with
+them with the verifier's code, and `tests/test_elements_ifc.py` does the same for stairs, roofs and slab openings. Both
+need IfcOpenShell 0.9 (the version Bonsai ships) and are skipped on 0.8. Run them in Blender's own Python with
 pytest on its path (`pip install --target <folder> pytest`), e.g. `blender -b --factory-startup --python-exit-code 1
---python <script that adds that folder to sys.path and calls pytest.main(["tests/test_drawings_ifc.py"])>`.
+--python <script that adds that folder to sys.path and calls pytest.main(["tests/test_drawings_ifc.py", "tests/test_elements_ifc.py"])>`.
 
 End-to-end checks with Blender: run the example jobs, e.g.
 ```powershell

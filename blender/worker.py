@@ -23,6 +23,7 @@ try:
     for mod in ("project", "unit", "context", "root", "aggregate", "spatial", "geometry", "pset"):
         importlib.import_module(f"ifcopenshell.api.{mod}")
     import elements  # noqa: E402  (needs ifcopenshell, so imported here)
+    from elements import sloped_quantities  # noqa: E402
     native["ifcopenshell"] = ifcopenshell.version
 except Exception as exc:  # Bonsai/IfcOpenShell missing: the host is not ready
     native["error"] = f"{type(exc).__name__}: {exc}"
@@ -244,12 +245,20 @@ def take_quantities(spec):
     as Qto_* sets and listed in quantities.csv in SI units."""
     import csv
     import ifc5d.qto as qto
+    import ifcopenshell.util.unit as uu
     import ifcopenshell.util.selector as sel
     query = spec.get("select", "IfcElement, IfcSpace") if isinstance(spec, dict) else "IfcElement, IfcSpace"
     elements = {e for e in sel.filter_elements(ifc, query)
                 if e.is_a("IfcProduct") and e.Representation and not any(e.is_a(c) for c in NOT_QUANTIFIED)}
     rules = qto.rules["IFC4QtoBaseQuantities"]
     results = qto.quantify(ifc, elements, rules)
+    for guid in native.get("built", {}).get("roof", []):  # measure roof slabs along their slope, not on plan
+        for part in ue.get_parts(ifc.by_guid(guid)):
+            sizes = results.get(part, {}).get("Qto_SlabBaseQuantities")
+            if sizes and not part.HasOpenings:
+                q, m, m2 = sloped_quantities(ifc, part), uu.calculate_unit_scale(ifc), uu.calculate_unit_scale(ifc, "AREAUNIT")
+                sizes.update(GrossArea=q["area"] / m2, NetArea=q["area"] / m2, Perimeter=q["perimeter"] / m,  # model's units
+                             Length=q["length"] / m, Width=q["width"] / m, Depth=q["thickness"] / m)
     qto.edit_qtos(ifc, results)
     rows = 0
     with open(folder / "quantities.csv", "w", newline="", encoding="utf-8") as fh:
@@ -310,6 +319,8 @@ def element_op(build):
         el = build(ifc, res, aliases["body"], f_)
         if "as" in f_:
             aliases[f_["as"]] = el
+        if f_["op"] in ("slab_opening", "stair", "roof"):  # the verifier measures each of these against the job
+            native.setdefault("built", {}).setdefault(f_["op"], []).append(el.GlobalId)
         fill = f_.get("fill") or {}
         if fill.get("operation_type"):  # the verifier checks each of these swings in the model and on the plans
             native.setdefault("door_swings", []).append({"guid": el.GlobalId, "name": el.Name,
@@ -319,6 +330,7 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
+       "slab_opening": element_op(elements.slab_opening), "stair": element_op(elements.stair), "roof": element_op(elements.roof),
        "new_project": op_new_project, "open_model": op_open_model, "api": op_api, "place": op_place,
        "pset": op_pset, "insert_step": op_insert_step, "insert_assembly": op_insert_assembly, "remove": op_remove}
 

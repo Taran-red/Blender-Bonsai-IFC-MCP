@@ -1,0 +1,677 @@
+{
+ "schema_version": 1,
+ "job_id": "demo-cottage-r1",
+ "document_type": "ifc_new",
+ "units": "mm",
+ "description": "A two-storey cottage from one-step ops only: walls, slabs, a straight stair up through a stairwell in the upper floor, a gable roof with gable walls, doors and windows, drawings. The stair, roof and stairwell are measured by the verifier; the layout check must find nothing.",
+ "parameters": {
+  "len": 9000,
+  "wid": 6000,
+  "t": 250,
+  "clear": 2800,
+  "ftf": 3000,
+  "upper": 2500,
+  "stair_x": 2500,
+  "stair_w": 1000
+ },
+ "dependencies": {},
+ "features": [
+  {
+   "op": "new_project",
+   "name": "Demo Cottage",
+   "storeys": [
+    {
+     "name": "Ground",
+     "elevation_mm": 0,
+     "as": "ground"
+    },
+    {
+     "name": "Upper",
+     "elevation_mm": {
+      "param": "ftf"
+     },
+     "as": "up"
+    }
+   ]
+  },
+  {
+   "op": "slab",
+   "name": "Ground Floor",
+   "container": "$ground",
+   "outline_mm": [
+    [
+     0,
+     0
+    ],
+    [
+     {
+      "param": "len"
+     },
+     0
+    ],
+    [
+     {
+      "param": "len"
+     },
+     {
+      "param": "wid"
+     }
+    ],
+    [
+     0,
+     {
+      "param": "wid"
+     }
+    ]
+   ],
+   "depth_mm": 200,
+   "as": "floor0"
+  },
+  {
+   "op": "wall",
+   "name": "G-South",
+   "container": "$ground",
+   "start_mm": [
+    0,
+    0
+   ],
+   "end_mm": [
+    {
+     "param": "len"
+    },
+    0
+   ],
+   "height_mm": {
+    "param": "clear"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "g_south"
+  },
+  {
+   "op": "wall",
+   "name": "G-East",
+   "container": "$ground",
+   "start_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "param": "t"
+    }
+   ],
+   "end_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "sum": [
+      {
+       "param": "wid"
+      },
+      {
+       "neg": {
+        "param": "t"
+       }
+      }
+     ]
+    }
+   ],
+   "height_mm": {
+    "param": "clear"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "g_east"
+  },
+  {
+   "op": "wall",
+   "name": "G-North",
+   "container": "$ground",
+   "start_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "param": "wid"
+    }
+   ],
+   "end_mm": [
+    0,
+    {
+     "param": "wid"
+    }
+   ],
+   "height_mm": {
+    "param": "clear"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "g_north"
+  },
+  {
+   "op": "wall",
+   "name": "G-West",
+   "container": "$ground",
+   "start_mm": [
+    0,
+    {
+     "sum": [
+      {
+       "param": "wid"
+      },
+      {
+       "neg": {
+        "param": "t"
+       }
+      }
+     ]
+    }
+   ],
+   "end_mm": [
+    0,
+    {
+     "param": "t"
+    }
+   ],
+   "height_mm": {
+    "param": "clear"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "g_west"
+  },
+  {
+   "op": "slab",
+   "name": "Upper Floor",
+   "container": "$up",
+   "outline_mm": [
+    [
+     0,
+     0
+    ],
+    [
+     {
+      "param": "len"
+     },
+     0
+    ],
+    [
+     {
+      "param": "len"
+     },
+     {
+      "param": "wid"
+     }
+    ],
+    [
+     0,
+     {
+      "param": "wid"
+     }
+    ]
+   ],
+   "depth_mm": 200,
+   "as": "floor1"
+  },
+  {
+   "op": "slab_opening",
+   "name": "Stairwell",
+   "host": "$floor1",
+   "outline_mm": [
+    [
+     {
+      "sum": [
+       {
+        "param": "stair_x"
+       },
+       900
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "wid"
+       },
+       {
+        "neg": {
+         "param": "t"
+        }
+       },
+       {
+        "neg": {
+         "param": "stair_w"
+        }
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "sum": [
+       {
+        "param": "stair_x"
+       },
+       4480
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "wid"
+       },
+       {
+        "neg": {
+         "param": "t"
+        }
+       },
+       {
+        "neg": {
+         "param": "stair_w"
+        }
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "sum": [
+       {
+        "param": "stair_x"
+       },
+       4480
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "wid"
+       },
+       {
+        "neg": {
+         "param": "t"
+        }
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "sum": [
+       {
+        "param": "stair_x"
+       },
+       900
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "wid"
+       },
+       {
+        "neg": {
+         "param": "t"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "as": "well"
+  },
+  {
+   "op": "stair",
+   "name": "Main Stair",
+   "container": "$ground",
+   "start_mm": [
+    {
+     "param": "stair_x"
+    },
+    {
+     "sum": [
+      {
+       "param": "wid"
+      },
+      {
+       "neg": {
+        "param": "t"
+       }
+      }
+     ]
+    }
+   ],
+   "direction_deg": 0,
+   "align": "right",
+   "width_mm": {
+    "param": "stair_w"
+   },
+   "height_mm": {
+    "param": "ftf"
+   },
+   "as": "stair"
+  },
+  {
+   "op": "wall",
+   "name": "U-South",
+   "container": "$up",
+   "start_mm": [
+    0,
+    0
+   ],
+   "end_mm": [
+    {
+     "param": "len"
+    },
+    0
+   ],
+   "height_mm": {
+    "param": "upper"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "u_south"
+  },
+  {
+   "op": "wall",
+   "name": "U-East",
+   "container": "$up",
+   "start_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "param": "t"
+    }
+   ],
+   "end_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "sum": [
+      {
+       "param": "wid"
+      },
+      {
+       "neg": {
+        "param": "t"
+       }
+      }
+     ]
+    }
+   ],
+   "height_mm": {
+    "param": "upper"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "u_east"
+  },
+  {
+   "op": "wall",
+   "name": "U-North",
+   "container": "$up",
+   "start_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "param": "wid"
+    }
+   ],
+   "end_mm": [
+    0,
+    {
+     "param": "wid"
+    }
+   ],
+   "height_mm": {
+    "param": "upper"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "u_north"
+  },
+  {
+   "op": "wall",
+   "name": "U-West",
+   "container": "$up",
+   "start_mm": [
+    0,
+    {
+     "sum": [
+      {
+       "param": "wid"
+      },
+      {
+       "neg": {
+        "param": "t"
+       }
+      }
+     ]
+    }
+   ],
+   "end_mm": [
+    0,
+    {
+     "param": "t"
+    }
+   ],
+   "height_mm": {
+    "param": "upper"
+   },
+   "thickness_mm": {
+    "param": "t"
+   },
+   "align": "left",
+   "as": "u_west"
+  },
+  {
+   "op": "roof",
+   "name": "Roof",
+   "container": "$up",
+   "shape": "gable",
+   "corner_mm": [
+    0,
+    0
+   ],
+   "size_mm": [
+    {
+     "param": "len"
+    },
+    {
+     "param": "wid"
+    }
+   ],
+   "base_mm": {
+    "param": "upper"
+   },
+   "pitch_deg": 35,
+   "thickness_mm": 220,
+   "overhang_mm": 500,
+   "gable_wall_mm": {
+    "param": "t"
+   },
+   "as": "roof"
+  },
+  {
+   "op": "opening",
+   "name": "Front Door",
+   "host": "$g_south",
+   "offset_mm": 1200,
+   "sill_mm": 0,
+   "width_mm": 1000,
+   "height_mm": 2100,
+   "fill": {
+    "ifc_class": "IfcDoor",
+    "name": "Front Door",
+    "operation_type": "SINGLE_SWING_LEFT",
+    "opens_to": "left"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window G1",
+   "host": "$g_south",
+   "offset_mm": 4000,
+   "sill_mm": 900,
+   "width_mm": 1500,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window G1"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window G2",
+   "host": "$g_south",
+   "offset_mm": 6500,
+   "sill_mm": 900,
+   "width_mm": 1500,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window G2"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window U1",
+   "host": "$u_south",
+   "offset_mm": 1200,
+   "sill_mm": 900,
+   "width_mm": 1200,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window U1"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window U2",
+   "host": "$u_south",
+   "offset_mm": 4000,
+   "sill_mm": 900,
+   "width_mm": 1200,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window U2"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window U3",
+   "host": "$u_south",
+   "offset_mm": 6500,
+   "sill_mm": 900,
+   "width_mm": 1200,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window U3"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window GE",
+   "host": "$g_east",
+   "offset_mm": 2000,
+   "sill_mm": 900,
+   "width_mm": 1500,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window GE"
+   }
+  },
+  {
+   "op": "opening",
+   "name": "Window UW",
+   "host": "$u_west",
+   "offset_mm": 2000,
+   "sill_mm": 900,
+   "width_mm": 1500,
+   "height_mm": 1200,
+   "fill": {
+    "ifc_class": "IfcWindow",
+    "name": "Window UW"
+   }
+  }
+ ],
+ "outputs": {
+  "model": "demo-cottage.ifc",
+  "quantities": true,
+  "drawings": {
+   "scale": 100
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcWall": 10,
+   "IfcSlab": 4,
+   "IfcRoof": 1,
+   "IfcStair": 1,
+   "IfcStairFlight": 1,
+   "IfcDoor": 1,
+   "IfcWindow": 7
+  },
+  "expect_bbox_mm": [
+   {
+    "element": "$stair",
+    "size": [
+     4480,
+     1000,
+     2824
+    ],
+    "min_mm": [
+     2500,
+     4750,
+     0
+    ],
+    "any_orientation": false,
+    "tol": 1
+   }
+  ],
+  "clash": [
+   {
+    "a": "IfcStairFlight",
+    "b": "IfcWall, IfcSlab",
+    "max": 0
+   },
+   {
+    "a": "IfcWall",
+    "b": "IfcSlab",
+    "max": 0
+   },
+   {
+    "a": "IfcWall",
+    "b": "IfcWall",
+    "max": 0
+   },
+   {
+    "a": "IfcDoor, IfcWindow",
+    "b": "IfcWall",
+    "max": 0
+   }
+  ],
+  "layout": {}
+ }
+}

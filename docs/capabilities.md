@@ -13,6 +13,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-house-r3` | The house exported to STEP and read back by a separate CAD kernel: exact faces, 0.0 % volume error |
 | `demo-house-r4` | 7 drawings at 1:50 (plans, elevations, sections); every cut wall 0 mm from where the model puts it; elevations 8000 × 3400 and 6000 × 3400 mm exactly |
 | `demo-house-r5` | TrueNorth 30°: elevations named North-east, South-east, South-west and North-west, north arrow within 0.001° on the plan; a front door and a back door with their swings drawn at the right hinge, opening inwards, and visible on the rendered sheet |
+| `demo-cottage-r1` | Two storeys, 23 elements: a stair (17 risers of 176.5 mm, 280 mm goings, 2,094 mm of headroom) through a stairwell, a 35° gable roof with gable walls, a swing door, 7 windows, quantities and 8 drawings. No clashes and nothing floating. Roof area 42.7 m² per side, measured along the slope |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
 | `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
@@ -53,7 +54,12 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A deliberately tampered drawing set (wrong scale, a deleted wall, a wrong room area, a mislabelled façade) | All four found by the drawings check |
 | IFC2X3 records that IfcOpenShell leaves empty (owner history, assembly type) | Schema validation |
 | Door swings present in the drawing file but invisible (the drawing engine's style gives door lines no colour) | The drawings check now looks for the swing in the rendered pixels; it read 0 % before the fix, 100 % after |
-| A back door placed over a window in the same wall | A door/window `clash` check (290 mm overlap) |
+| A back door placed over a window in the same wall | A door/window `clash` check (290 mm overlap); `check_job` now refuses it before running |
+| A stair with no stairwell above it | The headroom check: too low over treads 5 to 16 of 16 |
+| Roof lengths stored 1000× too small in a millimetre model | The roof check now compares the stored sizes with the mesh |
+| Roof areas taken on plan instead of along the slope (35.0 instead of 42.7 m² per side) | Reading the quantities by hand; the roof check now compares them |
+| A door on the ground floor drawn on the upper floor's plan too | Looking at the drawings; the drawings check now looks for doors of another storey |
+| The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |
 
 ## Timing (Windows 11 desktop)
 
@@ -62,6 +68,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | First job after the server starts | ~15 s |
 | Later jobs (Blender kept started in advance) | ~3–10 s |
 | Command-line run of the drawings + quantities house | ~14 s |
+| The two-storey cottage with drawings and quantities | ~14 s |
 | Build + checks of a column grid: 15 / 200 / 800 columns (98 / 1,208 / 4,808 features) | ~3 s / ~4 s / ~9 s, plus Blender start-up |
 
 ## Limits

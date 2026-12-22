@@ -4,6 +4,7 @@ Loops (`repeat`, `grid`) are expanded into ordinary features first (blender_mcp.
 against the schema, expanded, and the expanded job is checked again and is what gets hashed, built and verified.
 Problems in a feature a loop made name where it came from, e.g. `features/2 (repeat, i=1, j=0) → features/0`.
 """
+import difflib
 import json
 import re
 from functools import lru_cache
@@ -14,6 +15,12 @@ from . import loops, skill_index
 from .state import ROOT
 
 PREDEFINED = {"project", "site", "building", "body"}
+# What agents (and people) tend to write -> the job format's own names, for "did you mean".
+SYNONYMS = {"wall": "host", "slab": "host", "storey": "container", "story": "container", "level": "container",
+            "position_mm": "location_mm", "position": "location_mm", "origin_mm": "location_mm", "origin": "location_mm",
+            "rotation": "rotation_z_deg", "polygon_mm": "outline_mm", "points_mm": "outline_mm", "alias": "as", "id": "as",
+            "sill_height_mm": "sill_mm", "elevation_mm": "base_mm", "class": "ifc_class", "function": "call",
+            "arguments": "args", "direction": "direction_deg", "slope_deg": "pitch_deg", "angle_deg": "pitch_deg"}
 
 
 @lru_cache(maxsize=1)
@@ -37,9 +44,51 @@ def _explain(err):
         by_branch.setdefault(sub.relative_schema_path[0], []).append(sub)
     for subs in by_branch.values():
         if not any(s.validator == "const" and list(s.relative_path) == ["op"] for s in subs):
-            return subs  # the branch whose op matched: its errors are the real ones
-    err.message = f"unknown op {inst['op']!r}"
+            return _name_fields(subs, inst["op"])  # the branch whose op matched: its errors are the real ones
+    ops = [b["properties"]["op"]["const"] for b in err.validator_value]
+    err.message = f"unknown op {inst['op']!r}" + _did_you_mean(str(inst["op"]), ops, "ops")
     return [err]
+
+
+def _did_you_mean(name, known, what="its fields", free=None):
+    """", did you mean 'host'?" for a likely slip, else the names that do exist. free: the names worth suggesting
+    (default all of them; a field the feature already has isn't what a wrong name meant)."""
+    free = known if free is None else free
+    guess = SYNONYMS.get(name.lower())
+    if guess not in free:
+        guess = next(iter(difflib.get_close_matches(name.lower(), free, 1, 0.72)), None)
+    return f", did you mean {guess!r}?" if guess else f" ({what}: {', '.join(known)})"
+
+
+def _name_fields(errors, op):
+    """One problem per wrong field, with the likely right name, and one for all the missing fields together (a field
+    that a "did you mean" already points at isn't also reported missing)."""
+    out, missing, guessed = [], [], set()
+    for e in errors:
+        if e.validator == "required" and isinstance(e.instance, dict):
+            missing.append(e)
+        elif e.validator == "additionalProperties" and isinstance(e.instance, dict) and "properties" in e.schema:
+            known = [k for k in e.schema["properties"] if k != "op"]
+            free = [k for k in known if k not in e.instance]
+            parts = []
+            for name in sorted(set(e.instance) - set(e.schema["properties"])):
+                hint = _did_you_mean(name, known, free=free)
+                guessed.update(k for k in free if hint == f", did you mean {k!r}?")
+                parts.append(f"{name!r} is not a field here{hint}")
+            e.message = "; ".join(parts)
+            out.append(e)
+        else:
+            out.append(e)
+    by_place = {}
+    for e in missing:
+        by_place.setdefault(tuple(e.absolute_path), []).append(e)
+    for group in by_place.values():
+        e = group[0]
+        names = [n for n in e.validator_value if n not in e.instance and n not in guessed]
+        if names:
+            e.message = f"{op if e.instance.get('op') == op else e.absolute_path[-1]} needs {', '.join(names)}"
+            out.append(e)
+    return out
 
 
 def _walk(value):
@@ -73,6 +122,49 @@ def _measures(value):
     if isinstance(value, list):
         return [m for item in value for m in _measures(item)]
     return []
+
+
+def _number(value, parameters):
+    """A job number (literal, param, neg, sum) worked out, or None when it can't be."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, dict) and len(value) == 1:
+        (kind, inner), = value.items()
+        if kind == "param":
+            return _number(parameters.get(inner), {})
+        if kind == "neg":
+            v = _number(inner, parameters)
+            return None if v is None else -v
+        if kind == "sum":
+            parts = [_number(x, parameters) for x in inner]
+            return None if None in parts else sum(parts)
+    return None
+
+
+def _overlapping_openings(features, parameters):
+    """Doors and windows that overlap in the same wall. Every other check passes on these: each sits in its own hole.
+    Openings without a fill may overlap (that is how an L-shaped hole is made)."""
+    by_host = {}
+    for i, f in enumerate(features):
+        if f["op"] == "opening" and f.get("fill"):
+            x, w, z, h = (_number(f.get(k, 0), parameters) for k in ("offset_mm", "width_mm", "sill_mm", "height_mm"))
+            if None not in (x, w, z, h):
+                by_host.setdefault(json.dumps(f["host"], sort_keys=True), []).append((x, x + w, z, z + h, i, f["name"]))
+    problems = []
+    for rows in by_host.values():
+        rows.sort()
+        for n, a in enumerate(rows):
+            for b in rows[n + 1:]:
+                if b[0] >= a[1] - 0.5:
+                    break
+                along, up = min(a[1], b[1]) - b[0], min(a[3], b[3]) - max(a[2], b[2])
+                if along > 0.5 and up > 0.5:
+                    first, second = sorted((a, b), key=lambda r: r[4])
+                    problems.append(f"features[{second[4]}] (opening): '{second[5]}' overlaps '{first[5]}' in the same "
+                                    f"wall by {along:.0f} mm along it and {up:.0f} mm in height")
+    return problems
 
 
 def _schema_problems(job) -> list[str]:
@@ -182,12 +274,20 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: fill.opens_to needs fill.operation_type (the door's swing)")
             if "thickness_mm" in fill and "operation_type" in fill:
                 problems.append(f"{where}: a swing door's lining is as deep as its wall; leave out fill.thickness_mm")
+        if f["op"] == "roof":
+            for field, shape in (("ridge", "gable"), ("low_side", "shed")):
+                if field in f and f["shape"] != shape:
+                    problems.append(f"{where}: {field} is for {shape} roofs; this one is {f['shape']}")
+            if "gable_wall_mm" in f and f["shape"] == "hip":
+                problems.append(f"{where}: a hip roof has no gables; leave out gable_wall_mm")
         if f["op"] == "new_project":
             defined |= {s["as"] for s in f.get("storeys", []) if "as" in s}
         if "as" in f:
             if f["as"] in defined:
                 problems.append(f"{where}: alias '{f['as']}' is already defined")
             defined.add(f["as"])
+
+    problems += _overlapping_openings(features, job["parameters"])
 
     v = job["validation"]
     for name in sorted(_aliases_used(v) - defined):

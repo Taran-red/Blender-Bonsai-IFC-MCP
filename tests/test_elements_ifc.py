@@ -1,0 +1,168 @@
+"""Stairs, roofs and slab openings as real IFC, in millimetre and metre models and in IFC2X3, measured from their
+geometry with the verifier's code; and what the drawings do with a building of two storeys.
+
+Needs IfcOpenShell 0.9 (Bonsai's version) like test_drawings_ifc.py; skipped otherwise.
+"""
+import importlib
+import sys
+from pathlib import Path
+from xml.dom import minidom
+
+import pytest
+
+ifcopenshell = pytest.importorskip("ifcopenshell")
+if tuple(int(x) for x in ifcopenshell.version.split(".")[:2]) < (0, 9):
+    pytest.skip(f"needs IfcOpenShell 0.9 (this is {ifcopenshell.version})", allow_module_level=True)
+
+import numpy as np  # noqa: E402
+import ifcopenshell.api as api  # noqa: E402
+import ifcopenshell.geom  # noqa: E402
+import ifcopenshell.util.element as ue  # noqa: E402
+import ifcopenshell.validate  # noqa: E402
+
+for _m in ("project", "unit", "context", "root", "aggregate", "spatial", "geometry", "type", "feature", "pset", "owner"):
+    importlib.import_module(f"ifcopenshell.api.{_m}")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "blender"))
+import elementcheck as ec  # noqa: E402
+import elements  # noqa: E402
+from common import Resolver, matrix_mm  # noqa: E402
+
+
+def model(version="IFC4", prefix="MILLI"):
+    ifc = api.project.create_file(version=version)
+    if version == "IFC2X3":  # real files have a user and an application; the API needs them for every new element
+        person, org = api.owner.add_person(ifc), api.owner.add_organisation(ifc)
+        api.owner.add_person_and_organisation(ifc, person=person, organisation=org)
+        api.owner.add_application(ifc)
+    project = api.root.create_entity(ifc, ifc_class="IfcProject", name="t")
+    api.unit.assign_unit(ifc, units=[api.unit.add_si_unit(ifc, unit_type="LENGTHUNIT", **({"prefix": prefix} if prefix else {})),
+                                     api.unit.add_si_unit(ifc, unit_type="AREAUNIT"), api.unit.add_si_unit(ifc, unit_type="VOLUMEUNIT")])
+    ctx = api.context.add_context(ifc, context_type="Model")
+    body = api.context.add_context(ifc, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=ctx)
+    building = api.root.create_entity(ifc, ifc_class="IfcBuilding")
+    site = api.root.create_entity(ifc, ifc_class="IfcSite")
+    api.aggregate.assign_object(ifc, relating_object=project, products=[site])
+    api.aggregate.assign_object(ifc, relating_object=site, products=[building])
+    aliases = {}
+    for alias, name, z in (("g", "Ground", 0), ("u", "Upper", 3000)):
+        st = api.root.create_entity(ifc, ifc_class="IfcBuildingStorey", name=name)
+        api.geometry.edit_object_placement(ifc, product=st, matrix=matrix_mm([0, 0, z]), is_si=True)
+        st.Elevation = elements.model_units(ifc, float(z))
+        api.aggregate.assign_object(ifc, relating_object=building, products=[st])
+        aliases[alias] = st
+
+    def make(op, alias=None, **f):
+        el = getattr(elements, op)(ifc, Resolver(ifc, {}, aliases), body, {"name": alias or op, **f})
+        if alias:
+            aliases[alias] = el
+        return el
+    return ifc, make
+
+
+def mesh(el):
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", True)
+    g = ifcopenshell.geom.create_shape(s, el).geometry
+    return np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3)
+
+
+def whole(el):
+    vs, fs, n = [], [], 0
+    for p in ue.get_parts(el):
+        v, f = mesh(p)
+        vs.append(v)
+        fs.append(f + n)
+        n += len(v)
+    return np.vstack(vs), np.vstack(fs)
+
+
+def local(verts, at, turn_deg):
+    a = np.radians(turn_deg)
+    return (verts - at) @ np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
+
+
+MODELS = [("IFC4", "MILLI"), ("IFC4", None), ("IFC2X3", "MILLI"), ("IFC2X3", None)]
+
+
+@pytest.mark.parametrize("version,prefix", MODELS)
+def test_a_turned_stair_measures_right(version, prefix):
+    ifc, make = model(version, prefix)
+    el = make("stair", container="$u", start_mm=[2000, 1000], direction_deg=30, align="left", width_mm=900, height_mm=2900,
+              going_mm=270, base_mm=50)
+    v, f = whole(el)
+    m = ec.stair(local(v, [2000, 1000, 3050], 30) - [0, 450, 0], f, 17, 2900, 270, 900)
+    assert m["problems"] == []
+    flight = ue.get_parts(el)[0]
+    assert flight.RiserHeight == pytest.approx(elements.model_units(ifc, 2900 / 17))
+    assert flight.NumberOfTreads == 16 and ue.get_container(el).Name == "Upper"
+
+
+@pytest.mark.parametrize("version,prefix", MODELS)
+@pytest.mark.parametrize("shape,kw", [("gable", {}), ("gable", {"ridge": "y"}), ("hip", {}), ("shed", {"low_side": "+x"})])
+def test_a_turned_roof_measures_right(version, prefix, shape, kw):
+    ifc, make = model(version, prefix)
+    extra = {} if shape == "hip" else {"gable_wall_mm": 200}
+    el = make("roof", container="$u", shape=shape, corner_mm=[500, 700], size_mm=[8000, 6000], rotation_z_deg=20,
+              base_mm=2500, pitch_deg=30, thickness_mm=180, overhang_mm=400, **kw, **extra)
+    v, f = whole(el)
+    m = ec.roof(local(v, [500, 700, 5500], 20), f, shape, 8000, 6000, 30, 180, 400, **kw)
+    assert m["problems"] == [], m
+    walls = ifc.by_type("IfcWall")
+    assert len(walls) == {"gable": 2, "hip": 0, "shed": 3}[shape]
+    roof_mesh = (local(v, [500, 700, 5500], 20), f)
+    for w in walls:  # each closes the gap: level foot on the wall tops, never above the roof's underside
+        wv = local(mesh(w)[0], [500, 700, 5500], 20)
+        assert wv[:, 2].min() == pytest.approx(0, abs=0.1) and wv[:, 0].min() > -0.1 and wv[:, 0].max() < 8000.1
+        inner = wv + (np.array([4000, 3000, 0]) - wv) * [1e-4, 1e-4, 0]
+        for x, y, z in inner[wv[:, 2] > 1]:
+            assert z <= ec.vertical_hits(*roof_mesh, x, y)[0] + 1
+
+
+@pytest.mark.parametrize("version,prefix", MODELS)
+def test_a_slab_opening_goes_right_through(version, prefix):
+    ifc, make = model(version, prefix)
+    slab = make("slab", "s", container="$u", outline_mm=[[0, 0], [8000, 0], [8000, 6000], [0, 6000]], depth_mm=200)
+    make("slab_opening", host="$s", outline_mm=[[1000, 1000], [4000, 1000], [4000, 2000], [1000, 2000]])
+    m = mesh(slab)
+    assert len(ec.vertical_hits(*m, 2500, 1500)) == 0 and list(ec.vertical_hits(*m, 5000, 1500)) == pytest.approx([2800, 3000])
+    with pytest.raises(ValueError, match="outside its host"):
+        make("slab_opening", host="$s", outline_mm=[[7000, 1000], [9000, 1000], [9000, 2000]])
+
+
+@pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])
+def test_the_new_elements_are_valid_ifc(version):
+    ifc, make = model(version)
+    make("slab", "s", container="$u", outline_mm=[[0, 0], [8000, 0], [8000, 6000], [0, 6000]], depth_mm=200)
+    make("slab_opening", host="$s", outline_mm=[[1000, 1000], [4000, 1000], [4000, 2000]])
+    make("stair", container="$g", start_mm=[1000, 1500], width_mm=900, height_mm=3000)
+    make("roof", container="$u", shape="gable", corner_mm=[0, 0], size_mm=[8000, 6000], base_mm=2500, pitch_deg=30,
+         thickness_mm=180, gable_wall_mm=200)
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(ifc, log)
+    # IFC2X3 wants an owner history on everything; the worker fills those in at the end of a job.
+    assert [s["message"] for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def test_a_sloping_slab_is_measured_along_its_slope():
+    ifc, make = model()
+    el = make("roof", container="$u", shape="gable", corner_mm=[0, 0], size_mm=[8000, 6000], base_mm=2500, pitch_deg=60,
+              thickness_mm=200)
+    q = elements.sloped_quantities(ifc, ue.get_parts(el)[0])  # 8 m x 3 m on plan; twice that on the slope
+    assert q["area"] == pytest.approx(48) and q["thickness"] == pytest.approx(0.2)
+    assert (q["length"], q["width"], q["perimeter"]) == pytest.approx((8, 6, 28))
+
+
+def test_an_upper_plan_leaves_out_the_door_below(tmp_path):
+    pytest.importorskip("ifcopenshell.draw")
+    import drawings
+    ifc, make = model()
+    for st, tag in (("$g", "g"), ("$u", "u")):
+        for i, (a, b) in enumerate((([0, 0], [6000, 0]), ([6000, 0], [6000, 4000]), ([6000, 4000], [0, 4000]), ([0, 4000], [0, 0]))):
+            make("wall", f"{tag}{i}", container=st, start_mm=a, end_mm=b, thickness_mm=200, height_mm=2700, align="left")
+    for host, name in (("$g0", "Below"), ("$u2", "Above")):
+        make("opening", name, host=host, offset_mm=1000, width_mm=900, height_mm=2100,
+             fill={"ifc_class": "IfcDoor", "operation_type": "SINGLE_SWING_LEFT"})
+    out = drawings.make(ifc, tmp_path, {"views": ["plans"], "scale": 50}, "t-r1", "t.ifc")
+    drawn = {v["name"]: {g.getAttribute("ifc:name") for g in minidom.parse(str(tmp_path / v["file"])).getElementsByTagName("g")
+                         if g.getAttribute("class") == "IfcDoor"} for v in out["views"]}
+    assert drawn == {"Plan Ground": {"Below"}, "Plan Upper": {"Above"}}
