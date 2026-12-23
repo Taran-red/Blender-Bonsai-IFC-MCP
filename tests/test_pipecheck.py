@@ -152,6 +152,15 @@ def test_the_list_s_reducers_and_flange_sizes(tmp_path):
     assert "flanges" in pc.list_problems(pc.read_list(p), {"P-1": {**good, "flange_sizes": ["DN150"]}})[0]
 
 
+def test_the_list_s_valves(tmp_path):
+    p = tmp_path / "pipes.csv"
+    p.write_text("Line,Item,Size,Quantity,Unit,Cut lengths (mm)\nP-1,Pipe,DN100 (114.3 x 3.6),1,m,1000\n"
+                 "P-1,Valve V-1 gate PN16 190 mm,DN100,1,pcs,\n", encoding="utf-8")
+    good = {"pipes": [1000.0], "bends": [], "tees": 0, "flanges": 0, "valves": ["V-1 gate PN16 190 mm DN100"]}
+    assert pc.list_problems(pc.read_list(p), {"P-1": good}) == []
+    assert "valves" in pc.list_problems(pc.read_list(p), {"P-1": {**good, "valves": ["V-1 globe PN16 350 mm DN100"]}})[0]
+
+
 # --- room to work around equipment
 
 BOX = (np.array([0.0, 0, 50]), np.array([1000.0, 800, 2000]))
@@ -259,3 +268,53 @@ def test_bend_radii_are_the_published_ones():
     inches = {15: 1.5, 20: 1.5, 25: 1.5, 32: 1.88, 40: 2.25, 50: 3, 65: 3.75, 80: 4.5, 100: 6, 125: 7.5, 150: 9, 200: 12, 250: 15, 300: 18}
     assert set(inches) == set(pc.BENDS)
     assert all(abs(pc.BENDS[d] - i * 25.4) <= 0.6 for d, i in inches.items())
+
+
+# --- valves
+
+def valve_mesh(long=190, handle=(0, 0, 200), od=220, circle=180, holes=8, bore=BORE):
+    """Two flanges with a barrel between them along X, and a block out to `handle`."""
+    lo, hi = np.minimum(handle, 0) - 5.0, np.maximum(handle, 0) + 5.0
+    lo[0], hi[0] = long / 2 - 5, long / 2 + 5
+    at = np.argmax(np.abs(handle))
+    lo[at], hi[at] = sorted((np.sign(handle[at]) * 60.0, float(handle[at])))
+    return joined(flange_mesh((0, 0, 0), X, od, bore, 20, circle, holes, 18), tube((20, 0, 0), X, long - 40, 131, bore),
+                  flange_mesh((long - 20, 0, 0), X, od, bore, 20, circle, holes, 18), block(lo, hi))
+
+
+WANT = {"kind": "gate", "standard": "PN16", "stem": Z}
+
+
+def test_a_valve_is_measured():
+    got = pc.valve(*valve_mesh(), OD, WALL, "DN100", WANT)
+    assert got["problems"] == [] and got["length_mm"] == 190 and got["standard"] == "PN16"
+    assert np.allclose(got["at"], (95, 0, 0)) and abs(got["way"] @ X) == pytest.approx(1)
+    assert pc.valve(*valve_mesh(250, (0, -300, 0)), OD, WALL, "DN100", {**WANT, "length": 250, "height": 300, "stem": -Y})["problems"] == []
+
+
+@pytest.mark.parametrize("mesh,want,says", [
+    (lambda: valve_mesh(210), WANT, "210 mm long, expected 190"), (lambda: valve_mesh(), {**WANT, "kind": "globe"}, "190 mm long, expected 350"),
+    (lambda: valve_mesh(), {**WANT, "standard": "CLASS150"}, "CLASS150"), (lambda: valve_mesh(od=200, circle=160), WANT, "no DN100 flange"),
+    (lambda: valve_mesh(), {**WANT, "height": 260}, "200 mm high, expected 260"), (lambda: valve_mesh(handle=(0, 0, -200)), WANT, "stem"),
+    (lambda: valve_mesh(bore=90), WANT, "bore"), (lambda: flange_mesh((0, 0, 0), X, 220, BORE, 20, 180, 8, 18), WANT, "20 mm long"),
+    (lambda: pipe((0, 0, 0), X, 190), WANT, "two bolted faces")])
+def test_a_wrong_valve_is_named(mesh, want, says):  # made in the test: a flange needs scipy, which would skip this whole file
+    assert says in " ".join(pc.valve(*mesh(), OD, WALL, "DN100", want)["problems"])
+
+
+def test_valve_lengths_are_the_published_ones():
+    """PN16: EN 558 series 14 (gate), 1 (globe, check) and 27 (ball), as on
+    https://wissen.buschjostventile.de/en/valve-design/flanged-connection (to DN200) and in table 2 of
+    https://cdn.australianpipelinevalve.com.au/wpblob99a4365f49/wp-content/uploads/2023/04/Valve-Face-to-Face-Dimension-Comparison.pdf
+    Class 150: ASME B16.10, https://www.wermac.org/valves/dim_valves_ff.html (its table has no short ball valve in NPS 5)."""
+    import piping
+    dns = [15, 20, 25, 32, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300]
+    globe = [130, 150, 160, 180, 200, 230, 290, 310, 350, 400, 480, 600, 730, 850]
+    inch = [108, 117, 127, 140, 165, 178, 190, 203, 229, 254, 267, 292, 330, 356]
+    lift = [108, 117, 127, 140, 165, 203, 216, 241, 292, 356, 406, 495, 622, 698]
+    published = {"PN16": {"gate": [115, 120, 125, 130, 140, 150, 170, 180, 190, 200, 210, 230, 250, 270], "globe": globe, "check": globe,
+                          "ball": [115, 120, 125, 130, 140, 150, 170, 180, 190, 325, 350, 400, 450, 500]},
+                 "CLASS150": {"gate": inch, "globe": lift, "check": [330 if d == 125 else 356 if d == 150 else v for d, v in zip(dns, lift)],
+                              "ball": [None if d == 125 else v for d, v in zip(dns, inch)]}}
+    for table in (pc.VALVES, piping.VALVES):
+        assert {s: {k: [t.get(d) for d in dns] for k, t in kinds.items()} for s, kinds in table.items()} == published

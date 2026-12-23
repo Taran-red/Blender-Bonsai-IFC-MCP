@@ -1,5 +1,5 @@
 """Pipe runs as IFC: one system (IfcDistributionSystem, IfcSystem in IFC2X3) per run, whose members are its pipes, bends, tees,
-reducers and flanges, each a solid of its own with a shared type. The numbers come from piping.py; the verifier measures with pipecheck.py.
+reducers, flanges and valves, each a solid of its own with a shared type. The numbers come from piping.py; the verifier measures with pipecheck.py.
 
 An end is on a piece of equipment made or loaded earlier (its nozzle is found from its geometry), a tee on an earlier run of this
 job, or free. finish() numbers the pieces and connects them through ports once the job's features are done, because a later branch
@@ -24,6 +24,7 @@ from elements import contain, declare_radians, model_units, num, set_kind, world
 RUNS = {}  # GlobalId of a run's system -> its numbers and the GlobalIds of its pieces, in order
 KINDS = {"pipe": ("Segment", "RIGIDSEGMENT"), "bend": ("Fitting", "BEND"), "tee": ("Fitting", "JUNCTION"), "flange": ("Fitting", "CONNECTOR"),
          "reducer": ("Fitting", "TRANSITION")}
+VALVES = {"gate": "ISOLATING", "globe": "REGULATING", "ball": "ISOLATING", "check": "CHECK"}
 
 
 def members(system):
@@ -83,6 +84,41 @@ def _cone(ifc, p):
     return "Brep", ifc.createIfcFacetedBrep(ifc.createIfcClosedShell(faces))
 
 
+def _disc(ifc, p, size, first=0.0, **placed):
+    """A flange's disc with its bore and bolt holes, the first of them at this angle from its own X."""
+    across, thick, circle, count, hole, _, _ = piping.FLANGES[p["standard"]][size["dn"]]
+    ring = lambda x, y, d: ifc.createIfcCircle(_flat(ifc, x, y), float(model_units(ifc, d / 2)))  # noqa: E731
+    turns = first + 2 * math.pi * np.arange(count) / count
+    return _push(ifc, ifc.createIfcArbitraryProfileDefWithVoids("AREA", None, ring(0, 0, across), [
+        ring(0, 0, size["od"] - 2 * size["wall"]), *(ring(circle / 2 * math.cos(t), circle / 2 * math.sin(t), hole) for t in turns)]), thick, **placed)
+
+
+def _valve(ifc, p):
+    """A valve's shape, true in its length, flanges and height only: a barrel between two flanges and a bonnet, with a handwheel (gate,
+    globe), a lever along the pipe (ball) or a cover (check). Its stem is along the piece's own X."""
+    u = lambda v: float(model_units(ifc, v))  # noqa: E731
+    size, long, high = p["size"], p["length"], p["height"]
+    across, thick, circle, _, hole, _, _ = piping.FLANGES[p["standard"]][size["dn"]]
+    bore, body = size["od"] / 2 - size["wall"], circle / 2 - 0.9 * hole  # radii
+    first = math.atan2(p["hole"] @ np.cross(p["way_in"], p["stem"]), p["hole"] @ p["stem"])
+    rod = lambda r: ifc.createIfcCircleProfileDef("AREA", None, _flat(ifc), u(r))  # noqa: E731
+    out = {"axis": (1, 0, 0), "ref": (0, 0, 1)}  # up the stem, with the profile's X along the pipe
+    wide = min(0.95 * math.sqrt(body ** 2 - bore ** 2), (long - 2 * thick) / 2)
+    top = 0.08 * high
+    solids = [_disc(ifc, p, size, first), _disc(ifc, p, size, first, at=(0, 0, long - thick)),
+              _push(ifc, ifc.createIfcCircleHollowProfileDef("AREA", None, _flat(ifc), u(body), u(body - bore)), long - 2 * thick, at=(0, 0, thick))]
+    if p["valve"] == "check":
+        return [*solids, _push(ifc, rod(wide), high - top - bore, at=(bore, 0, long / 2), **out),
+                _push(ifc, rod(1.25 * wide), top, at=(high - top, 0, long / 2), **out)]
+    neck = 0.65 * high
+    solids += [_push(ifc, rod(wide), neck - bore, at=(bore, 0, long / 2), **out),
+               _push(ifc, rod(0.3 * wide), high - top - neck, at=(neck, 0, long / 2), **out)]
+    if p["valve"] == "ball":
+        lever = ifc.createIfcRectangleProfileDef("AREA", None, _flat(ifc), u(across), u(0.6 * wide))
+        return [*solids, _push(ifc, lever, top, at=(high - top, 0, long / 2 + across / 2 - 0.3 * wide), **out)]
+    return [*solids, _push(ifc, rod(0.4 * across), top, at=(high - top, 0, long / 2), **out)]
+
+
 def _solids(ifc, p, size):
     """(representation type, items) of one piece."""
     u = lambda v: float(model_units(ifc, v))  # noqa: E731
@@ -107,20 +143,18 @@ def _solids(ifc, p, size):
         (a, b), long = p["sizes"], p["length"]
         outline = [(a["od"] / 2 - a["wall"], 0), (a["od"] / 2, 0), (b["od"] / 2, long), (b["od"] / 2 - b["wall"], long)]
         return "SweptSolid", [_turn(ifc, _outline(ifc, outline), 2 * math.pi, axis=(0, -1, 0))]
+    if p["kind"] == "valve":
+        return "SweptSolid", _valve(ifc, p)
     size = p["size"]
-    across, thick, circle, count, hole, long, neck = piping.FLANGES[p["standard"]][size["dn"]]
-    ring = lambda x, y, d: ifc.createIfcCircle(_flat(ifc, x, y), u(d / 2))  # noqa: E731
+    _, thick, _, _, _, long, neck = piping.FLANGES[p["standard"]][size["dn"]]
     bore = size["od"] - 2 * size["wall"]
-    turns = 2 * math.pi * np.arange(count) / count  # the first hole is along the piece's own X
-    disc = ifc.createIfcArbitraryProfileDefWithVoids("AREA", None, ring(0, 0, across), [
-        ring(0, 0, bore), *(ring(circle / 2 * math.cos(t), circle / 2 * math.sin(t), hole) for t in turns)])
     end = 0.15 * long  # straight part where it is welded to the pipe
     outline = [(bore / 2, thick), (neck / 2, thick), (size["od"] / 2, long - end), (size["od"] / 2, long), (bore / 2, long)]
-    return "SweptSolid", [_push(ifc, disc, thick), _turn(ifc, _outline(ifc, outline), 2 * math.pi, axis=(0, -1, 0))]
+    return "SweptSolid", [_disc(ifc, p, size), _turn(ifc, _outline(ifc, outline), 2 * math.pi, axis=(0, -1, 0))]
 
 
 def _placed(p):
-    """The piece's own axes in the world, in metres: Z along a pipe or a reducer, into a bend, out of a tee's branch, into the run at a flange."""
+    """The piece's own axes in the world, in metres: Z along a pipe, a reducer or a valve, into a bend, out of a tee's branch, into the run at a flange."""
     if p["kind"] == "flange":
         at, z, x = p["at"], -p["facing"], p["hole"]
     elif p["kind"] == "tee":
@@ -129,6 +163,8 @@ def _placed(p):
         at, z, x = p["start"], p["way_in"], p["way_out"]
     elif p["kind"] == "reducer" and p["style"] != "concentric":  # its far end is off centre along X
         at, z, x = p["start"], p["way_in"], p["end"] - p["start"]
+    elif p["kind"] == "valve":
+        at, z, x = p["start"], p["way_in"], p["stem"]
     else:
         at, z = p["start"], (p["end"] - p["start"]) / np.linalg.norm(p["end"] - p["start"])
         x = np.eye(3)[0 if abs(z[0]) < 0.9 else 1]
@@ -151,11 +187,12 @@ def _openings(p):
 
 
 def _type(ifc, p, size, material):
-    what, kind = KINDS[p["kind"]]
+    ifc_class, kind = ("IfcValveType", VALVES[p["valve"]]) if p["kind"] == "valve" else ("IfcPipe{}Type".format(KINDS[p["kind"]][0]), KINDS[p["kind"]][1])
+    material = None if p["kind"] == "valve" else material  # the job's material is the pipe's
     name = {"pipe": lambda: f"{size['name']} pipe {size['od']:g} x {size['wall']:g}", "bend": lambda: f"{size['name']} bend {p['angle']:.0f} deg",
             "tee": lambda: f"{size['name']} x {p['branch']['name']} tee", "flange": lambda: f"{p['size']['name']} {p['standard']} weld neck flange",
-            "reducer": lambda: "{0[name]} x {1[name]} ".format(*sorted(p["sizes"], key=lambda s: -s["dn"])) + p["style"].split("_")[0] + " reducer"}[p["kind"]]()
-    ifc_class = f"IfcPipe{what}Type"
+            "reducer": lambda: "{0[name]} x {1[name]} ".format(*sorted(p["sizes"], key=lambda s: -s["dn"])) + p["style"].split("_")[0] + " reducer",
+            "valve": lambda: f"{size['name']} {p['valve']} valve {p['standard']} {p['length']:g} x {p['height']:g}"}[p["kind"]]()
     for t in ifc.by_type(ifc_class):
         mats = [m.Name for m in ue.get_materials(t)]
         if t.Name == name and t.PredefinedType == kind and mats == ([material] if material else []):
@@ -168,9 +205,13 @@ def _type(ifc, p, size, material):
 
 
 def _element(ifc, body, run, p):
-    what, kind = KINDS[p["kind"]]
     old = ifc.schema == "IFC2X3"
-    el = api.root.create_entity(ifc, ifc_class=f"IfcFlow{what}" if old else f"IfcPipe{what}", name=f"{run['name']} {p['kind']}")
+    if p["kind"] == "valve":
+        ifc_class, kind = "IfcFlowController" if old else "IfcValve", VALVES[p["valve"]]
+    else:
+        what, kind = KINDS[p["kind"]]
+        ifc_class = f"IfcFlow{what}" if old else f"IfcPipe{what}"
+    el = api.root.create_entity(ifc, ifc_class=ifc_class, name=f"{run['name']} {p['kind']}")
     if not old:
         set_kind(el, kind)
     contain(ifc, ifc.by_guid(run["container"]), el)
@@ -182,6 +223,10 @@ def _element(ifc, body, run, p):
 
 
 # --- the ends
+
+def _point(res, p):
+    return np.array([num(res, c) for c in p])
+
 
 def _nozzles(ifc, el):
     """Every nozzle of an element or an assembly's parts, in its own axes (mm)."""
@@ -252,13 +297,19 @@ def pipe(ifc, res, body, f):
             moved = [f"{which}: its eccentric reducer puts the pipe {abs(up):.0f} mm {'higher' if up > 0 else 'lower'} than the nozzle"
                      for which, up in steps if up]
             raise ValueError("; ".join([str(exc), *moved]) + ("; between nozzles at one height use the same kind at both ends" if moved else "")) from None
+        parts = piping.pieces(line, size, a["flange"], b["flange"], (a["hole"], b["hole"]), (a["reducer"], b["reducer"]))
+        for v in f.get("valves", []):
+            asked = {"name": v["name"], "kind": v["kind"], "near": _point(res, v["near_mm"]) + [0, 0, floor], "stem": piping.FACINGS.get(v.get("stem")),
+                     **{k: num(res, v[f"{k}_mm"]) for k in ("length", "height") if f"{k}_mm" in v}}
+            i, new = piping.valve(parts, asked, size, v.get("flange") or a["flange"] or b["flange"] or "PN16")
+            parts[i:i + 1] = new
     except ValueError as exc:
         raise ValueError(say + str(exc)) from None
     declare_radians(ifc)
     system = api.system.add_system(ifc)
     system.Name = f["name"]
     run = {"name": f["name"], "size": size, "container": container.GlobalId, "material": f.get("material"),
-           "pieces": piping.pieces(line, size, a["flange"], b["flange"], (a["hole"], b["hole"]), (a["reducer"], b["reducer"])), "meets": (a["meets"], b["meets"])}
+           "pieces": parts, "meets": (a["meets"], b["meets"])}
     made = [_element(ifc, body, run, p) for p in run["pieces"]]
     api.system.assign_system(ifc, products=made, system=system)
     run["els"] = [m.GlobalId for m in made]
@@ -279,12 +330,16 @@ def finish(ifc):
     """Number each run's pieces, give each a port at every opening, and connect what meets."""
     ports = {}
     for run, els, _ in _mine(ifc):
-        count = {}
+        count, here = {}, None
         for p, el in zip(run["pieces"], els):
             count[p["kind"]] = count.get(p["kind"], 0) + 1
-            el.Name = f"{run['name']} {p['kind']} {count[p['kind']]}"
+            el.Name = p["name"] if p["kind"] == "valve" else f"{run['name']} {p['kind']} {count[p['kind']]}"
             ports[el.GlobalId] = []
-            for at, way in _openings(p):
+            ends = _openings(p)
+            if here is not None and np.linalg.norm(ends[1][0] - here) < np.linalg.norm(ends[0][0] - here):  # a flange met from its neck
+                ends[:2] = ends[1::-1]
+            here = ends[1][0]
+            for at, way in ends:
                 port = api.system.add_port(ifc)
                 port.Name = f"{el.Name} port {len(ports[el.GlobalId]) + 1}"
                 m = _placed({"kind": "pipe", "start": at, "end": at + way})

@@ -252,3 +252,58 @@ def test_a_raised_face_belongs_to_its_flange():
     end = pp.pick_ring(pp.rings(*raised), "+x", None)
     assert end["at"][0] == pytest.approx(20) and end["od"] == pytest.approx(220, abs=0.1) and end["bolts"][1] == 8
     assert pp.joint(pp.pipe_size("DN100"), end, None) == "PN16"
+
+
+# --- valves
+
+def valve(**v):
+    return {"name": "V-1", "kind": "gate", "near": (1500, 40, 0), **v}
+
+
+def line(size, *points):
+    return pp.pieces([np.array(p, float) for p in points], size, None, None)
+
+
+def test_a_valve_goes_into_the_straight_between_two_flanges():
+    size = pp.pipe_size("DN100")
+    i, new = pp.valve(line(size, (0, 0, 0), (3000, 0, 0)), valve(), size, "PN16")
+    assert i == 0 and [p["kind"] for p in new] == ["pipe", "flange", "valve", "flange", "pipe"]
+    before, one, v, two, after = new
+    assert np.allclose(v["start"], (1405, 0, 0)) and np.allclose(v["end"], (1595, 0, 0)) and v["length"] == 190
+    assert np.allclose(one["at"], v["start"]) and np.allclose(one["facing"], X) and np.allclose(two["at"], v["end"]) and np.allclose(two["facing"], -X)
+    assert np.allclose(before["end"], (1353, 0, 0)) and np.allclose(after["start"], (1647, 0, 0))
+    assert np.allclose(v["stem"], Z) and np.allclose(one["hole"], two["hole"]) and np.allclose(one["hole"], v["hole"])
+
+
+def test_the_stem_of_a_valve_in_a_riser():
+    size = pp.pipe_size("DN100")
+    run = line(size, (0, 0, 0), (0, 0, 3000))
+    assert np.allclose(pp.valve(run, valve(near=(0, 0, 1000)), size, "PN16")[1][2]["stem"], X)
+    assert np.allclose(pp.valve(run, valve(near=(0, 0, 1000), stem=-Y), size, "PN16")[1][2]["stem"], -Y)
+    with pytest.raises(ValueError, match="V-1.*stem.*square"):
+        pp.valve(run, valve(near=(0, 0, 1000), stem=Z), size, "PN16")
+
+
+def test_a_valve_s_own_length_and_height():
+    size = pp.pipe_size("DN100")
+    v = pp.valve(line(size, (0, 0, 0), (3000, 0, 0)), valve(length=300, height=500), size, "CLASS150")[1][2]
+    assert (v["length"], v["height"], v["standard"]) == (300, 500, "CLASS150")
+
+
+def test_a_valve_needs_room_and_a_known_length():
+    size = pp.pipe_size("DN100")
+    run = line(size, (0, 0, 0), (3000, 0, 0))
+    with pytest.raises(ValueError, match="V-1.*294 mm.*between .147, 0, 0. and .2853, 0, 0."):
+        pp.valve(run, valve(near=(100, 0, 0)), size, "PN16")
+    with pytest.raises(ValueError, match="V-1.*294 mm.*200 mm"):
+        pp.valve(line(size, (0, 0, 0), (200, 0, 0)), valve(near=(100, 0, 0)), size, "PN16")
+    with pytest.raises(ValueError, match="V-1.*DN125.*length_mm"):
+        big = pp.pipe_size("DN125")
+        pp.valve(line(big, (0, 0, 0), (3000, 0, 0)), valve(kind="ball"), big, "CLASS150")
+
+
+def test_valves_are_listed_one_by_one():
+    size = pp.pipe_size("DN100")
+    run = pp.valve(line(size, (0, 0, 0), (3000, 0, 0)), valve(), size, "PN16")[1]
+    assert [(r["Item"], r["Size"], r["Quantity"], r["Unit"]) for r in pp.listed("P-1", size, run)][1:] == [
+        ("Flange PN16 weld neck", "DN100", 2, "pcs"), ("Valve V-1 gate PN16 190 mm", "DN100", 1, "pcs")]

@@ -26,7 +26,7 @@ NOTE = "Dashed: pipes above the plan's cut."
 # ---- what there is
 
 def collect(ifc):
-    """Every line of pipe: {"guid", "text" (name and size, None when it isn't one of the pipe op's), "parts": [(verts, faces, straight)]},
+    """Every line of pipe with its valves: {"guid", "text" (name and size, None when it isn't one of the pipe op's), "parts": [(verts, faces, straight)]},
     world mm. Pipes that belong to no system come as one line without a guid."""
     import ifcopenshell.geom
     import ifcopenshell.util.element as ue
@@ -37,7 +37,7 @@ def collect(ifc):
     lines = {}
     for el in ifc.by_type("IfcElement"):
         kind = ue.get_type(el)
-        what = next((k for k in ("Segment", "Fitting") if el.is_a(f"IfcPipe{k}") or kind is not None and kind.is_a(f"IfcPipe{k}Type")), None)
+        what = next((k for k in ("PipeSegment", "PipeFitting", "Valve") if el.is_a(f"Ifc{k}") or kind is not None and kind.is_a(f"Ifc{k}Type")), None)
         if not what or not el.Representation:
             continue
         try:
@@ -52,7 +52,7 @@ def collect(ifc):
         size = re.match(r"DN\d+ (?=pipe )", getattr(kind, "Name", None) or "")
         if size and system and system.Name:
             line["text"] = " ".join(system.Name.split())[:MOST - 6] + " " + size.group().strip()
-        line["parts"].append((verts, faces, what == "Segment"))
+        line["parts"].append((verts, faces, what == "PipeSegment"))
     return list(lines.values())
 
 
@@ -95,7 +95,7 @@ def overhead(verts, faces, lo, hi):
 
 def _whole(shapes):
     seam = 0.05  # mm: closes the hairlines between triangles
-    whole = shapely.union_all(shapely.buffer(shapes, seam, join_style="mitre")).buffer(-seam, join_style="mitre").simplify(0.1)
+    whole = shapely.union_all(shapely.buffer(shapes, seam, join_style="mitre")).buffer(-seam, join_style="mitre").simplify(0.5)  # and the spikes that leaves
     parts = [shapely.Polygon(p.exterior, [r for r in p.interiors if _open(r)]) for p in shapely.get_parts(whole) if not p.is_empty and _open(p.exterior)]
     return shapely.union_all(parts)
 

@@ -1288,11 +1288,11 @@ def fine(el):
 
 
 def pipe_lines():
-    """Every line of pipe in the model: {its system's GlobalId, "" without one: [elements]}."""
+    """Every line of pipe in the model, with its valves: {its system's GlobalId, "" without one: [elements]}."""
     lines = {}
     for el in ifc.by_type("IfcElement"):
         of = ue.get_type(el)
-        if el.Representation and any(el.is_a(f"IfcPipe{k}") or of is not None and of.is_a(f"IfcPipe{k}Type") for k in ("Segment", "Fitting")):
+        if el.Representation and any(el.is_a(f"Ifc{k}") or of is not None and of.is_a(f"Ifc{k}Type") for k in ("PipeSegment", "PipeFitting", "Valve")):
             system = next((r.RelatingGroup.GlobalId for r in el.HasAssignments if r.is_a("IfcRelAssignsToGroup") and r.RelatingGroup.is_a("IfcSystem")), "")
             lines.setdefault(system, []).append(el)
     return lines
@@ -1344,15 +1344,18 @@ def c_pipes():
     rows, problems, warnings, runs, measured, loose_ends = [], [], [], {}, {}, []
 
     made = built("pipe")
-    open_at, styles = {}, {}  # styles: of the reducers
+    open_at, styles, faces, valves = {}, {}, {}, {}  # styles: of the reducers; faces: the flanges' standards; valves: their meshes
     sizes = {s.id(): (f["size"], value(f, "wall_mm") if "wall_mm" in f else None) for f, s in made}
     for f, system in made:
         od, wall = pc.expected(f["size"], value(f, "wall_mm") if "wall_mm" in f else None)
-        m = {"pipes": [], "bends": [], "tees": 0, "flanges": 0, "flange_sizes": [], "reducers": []}
+        m = {"pipes": [], "bends": [], "tees": 0, "flanges": 0, "flange_sizes": [], "reducers": [], "valves": []}
         els = [e for rel in system.IsGroupedBy for e in rel.RelatedObjects if e.is_a("IfcElement")]
         for el in els:
             mesh, kind = fine(el), ue.get_predefined_type(el)
             open_at[el.id()] = pc.mouths(*mesh)
+            if (of := ue.get_type(el)) is not None and of.is_a("IfcValveType"):  # measured below, once it is known what it is bolted to
+                valves[el.id()] = mesh
+                continue
             if kind == "BEND":
                 got = pc.bend(*mesh, od, wall)
                 m["bends"].append(got["angle"])
@@ -1375,6 +1378,7 @@ def c_pipes():
                 got = pc.flange(*mesh, *((od, wall) if size.upper() == f["size"].upper() else pc.expected(size)), size)
                 m["flanges"] += 1
                 m["flange_sizes"].append(size)
+                faces[el.id()] = got["standard"]
             else:
                 got = pc.straight(*mesh, od, wall)
                 m["pipes"].append(got["length_mm"])
@@ -1393,6 +1397,10 @@ def c_pipes():
         linked = {us.get_port_element(q) for p in us.get_ports(ifc.by_id(a)) for q in [us.get_connected_port(p)] if q}
         if ifc.by_id(b) not in linked:
             problems.append(f"{ifc.by_id(a).Name} and {ifc.by_id(b).Name} meet but their ports aren't connected")
+        far = [np.linalg.norm(placement_mm(p)[:3, 3] - placement_mm(q)[:3, 3]) for p in us.get_ports(ifc.by_id(a)) for q in [us.get_connected_port(p)]
+               if q and us.get_port_element(q) == ifc.by_id(b)]
+        if far and max(far) > pc.MEET:
+            problems.append(f"{ifc.by_id(a).Name} and {ifc.by_id(b).Name} are connected through ports {max(far):.0f} mm apart")
     for f, system in made:
         mine, floor = runs[system.id()], placement_mm(res.element(f["container"]))[2, 3]
         ends, held = [m for i, m in loose if i in mine], []
@@ -1437,6 +1445,40 @@ def c_pipes():
             ends = [m for m in ends if not any(m is h for h in hit)]
         for m in ends:
             loose_ends.append(f"{f['name']} is open at {[round(float(c)) for c in m['at']]}, where nothing joins it")
+        mesh_of = {ifc.by_id(i).Name: i for i in mine if i in valves}
+        standards = {faces[i] for i, _ in loose if i in mine and faces.get(i)} or {"PN16"}
+        od, wall = pc.expected(*sizes[system.id()])
+        for v in f.get("valves", []):
+            el = mesh_of.pop(v["name"], None)
+            if el is None:
+                problems.append(f"{f['name']} has no valve {v['name']}")
+                continue
+            measured_as = next((n for n in pc.FACES for m in open_at[el][:1] if m["bolts"] and abs(pc.FACES[n][int(f['size'].upper()[2:])][1] - m["bolts"][0]) < 1.5), None)
+            want = {"kind": v["kind"], "standard": v.get("flange") or (measured_as if measured_as in standards else min(standards)),
+                    **{k: value(v, f"{k}_mm") for k in ("length", "height") if f"{k}_mm" in v}}
+            along = open_at[el][0]["facing"] if open_at[el] else np.eye(3)[0]
+            if "stem" in v:
+                want["stem"] = np.eye(3)["xyz".index(v["stem"][1])] * (1 if v["stem"][0] == "+" else -1)
+            else:
+                up = np.eye(3)[2 if abs(along[2]) < 0.9 else 0]
+                want["stem"] = (up - (up @ along) * along) / np.linalg.norm(up - (up @ along) * along)
+            got = pc.valve(*valves[el], od, wall, f["size"], want)
+            if ue.get_predefined_type(ifc.by_id(el)) != pc.USES[v["kind"]]:
+                got["problems"].append(f"is a {ue.get_predefined_type(ifc.by_id(el))} valve in the model, expected {pc.USES[v['kind']]}")
+            if sum(el in p for p in joined) != 2:
+                got["problems"].append(f"is bolted to {sum(el in p for p in joined)} flanges, expected 2")
+            near = np.array([float(res.value(c)) for c in v["near_mm"]]) + [0, 0, floor]
+            if got["way"] is not None:
+                off = abs((got["at"] - near) @ got["way"])
+                if off > 1:
+                    got["problems"].append(f"sits {off:.0f} mm along the pipe from where the job puts it")
+                nearest = min((pc.away(near, [m["at"] for m in open_at[i]]) for i in mine if len(open_at[i]) == 2 and i not in styles and i not in faces
+                               and i not in valves and ue.get_predefined_type(ifc.by_id(i)) != "BEND"), default=np.inf)
+                if np.linalg.norm(got["at"] - near) > nearest + 1:
+                    got["problems"].append("isn't on the straight nearest to where the job puts it")
+            problems += [f"{v['name']} {p}" for p in got["problems"]]
+            measured[f["name"]]["valves"].append(f"{v['name']} {v['kind']} {got['standard']} {got['length_mm']:g} mm {f['size'].upper()}")
+        problems += [f"{f['name']} has a valve {n} the job doesn't ask for" for n in mesh_of]
         moves = [{k.removesuffix("_mm"): [float(res.value(c)) + (floor if i == 2 else 0) for i, c in enumerate(x)] if k == "at_mm"
                   else float(res.value(x)) + (floor if k == "z_mm" else 0) for k, x in m.items()} for m in f.get("via", [])]
         asked = sum("reducer" in f[w] for w in ("from", "to"))
@@ -1446,7 +1488,7 @@ def c_pipes():
         problems += [f"{f['name']} doesn't follow its move {x}" for x in missed]
         m = measured[f["name"]]
         rows.append({"pipe": f["name"], "size": f["size"], "pipe_m": round(sum(m["pipes"]) / 1000, 3), "bends": len(m["bends"]), "tees": m["tees"],
-                     "flanges": m["flanges"], **({"reducers": m["reducers"]} if m["reducers"] else {}), "ends": held})
+                     "flanges": m["flanges"], **{k: m[k] for k in ("reducers", "valves") if m[k]}, "ends": held})
     every = set().union(*runs.values())
     group = {i: s for s, ids in runs.items() for i in ids}
     links = {i: {i} for i in every}

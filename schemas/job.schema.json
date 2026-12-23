@@ -1185,7 +1185,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A run of steel pipe from one end to the other as one system (IfcDistributionSystem) of pipes, long radius bends, tees and weld neck flanges. It goes straight out of each nozzle, then along the moves in `via`; what they leave out is filled in along X, Y and Z with the fewest bends. It does not steer round obstacles: the check fails if it runs into something, so add moves. Fit and connection only: no pressure, flow, slope, supports or valves.",
+          "description": "A run of steel pipe from one end to the other as one system (IfcDistributionSystem) of pipes, long radius bends, tees, weld neck flanges and flanged valves. It goes straight out of each nozzle, then along the moves in `via`; what they leave out is filled in along X, Y and Z with the fewest bends. It does not steer round obstacles: the check fails if it runs into something, so add moves. Fit and connection only: no pressure, flow, slope or supports.",
           "properties": {
             "op": {
               "const": "pipe"
@@ -1232,6 +1232,47 @@
                   },
                   "at_mm": {
                     "$ref": "#/$defs/position_mm"
+                  }
+                }
+              }
+            },
+            "valves": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "description": "Flanged valves in the run, each bolted between two flanges in the straight nearest to its near_mm.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "kind", "near_mm"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Its own name, e.g. V-101: used in the model and in pipes.csv."
+                  },
+                  "kind": {
+                    "enum": ["gate", "globe", "ball", "check"]
+                  },
+                  "near_mm": {
+                    "$ref": "#/$defs/position_mm",
+                    "description": "Where along the run its middle goes: the model's XY and the height above the storey."
+                  },
+                  "stem": {
+                    "enum": ["+x", "-x", "+y", "-y", "+z", "-z"],
+                    "description": "The way its handwheel, lever or cover points, square to the pipe (default: up, or +x on a riser)."
+                  },
+                  "length_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "Length over its two flange faces, from the maker's sheet (default: the standard one for its kind, EN 558 with PN16 and ASME B16.10 with CLASS150)."
+                  },
+                  "height_mm": {
+                    "$ref": "#/$defs/num",
+                    "description": "From the pipe's middle to the top of its handle, from the maker's sheet (default: a rough guess, since makers differ)."
+                  },
+                  "flange": {
+                    "enum": ["PN16", "CLASS150"],
+                    "description": "Default: as at the run's ends, else PN16."
                   }
                 }
               }

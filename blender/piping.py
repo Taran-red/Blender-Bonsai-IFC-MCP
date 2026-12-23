@@ -3,7 +3,8 @@
 the same sizes. The verifier measures the result with pipecheck.py, which has its own tables and shares nothing with this.
 
 Sizes: pipe outside diameters and usual walls of EN 10220 (as on EN 1092-1 weld necks); long radius bends and tees of ASME B16.9;
-reducers of ASME B16.9; weld neck flanges of EN 1092-1 PN16 (type 11) and ASME B16.5 class 150.
+reducers of ASME B16.9; weld neck flanges of EN 1092-1 PN16 (type 11) and ASME B16.5 class 150; lengths of flanged valves of EN 558
+(PN16: series 14 gate, 1 globe and check, 27 ball) and ASME B16.10 (class 150).
 """
 import itertools
 import math
@@ -37,6 +38,15 @@ FLANGES = {  # DN: (outside diameter, thickness, bolt circle, bolts, bolt hole, 
                  65: (180, 20.7, 139.7, 4, 19.1, 68, 90), 80: (190, 22.3, 152.4, 4, 19.1, 68, 108), 100: (230, 22.3, 190.5, 8, 19.1, 75, 135),
                  125: (255, 22.3, 215.9, 8, 22.2, 87, 164), 150: (280, 23.9, 241.3, 8, 22.2, 87, 192), 200: (345, 27, 298.5, 8, 22.2, 100, 246),
                  250: (405, 28.6, 362, 12, 25.4, 100, 305), 300: (485, 30.2, 431.8, 12, 25.4, 113, 365)}}
+_GLOBE = {15: 130, 20: 150, 25: 160, 32: 180, 40: 200, 50: 230, 65: 290, 80: 310, 100: 350, 125: 400, 150: 480, 200: 600, 250: 730, 300: 850}
+_INCH = {15: 108, 20: 117, 25: 127, 32: 140, 40: 165, 50: 178, 65: 190, 80: 203, 100: 229, 125: 254, 150: 267, 200: 292, 250: 330, 300: 356}
+_LIFT = {15: 108, 20: 117, 25: 127, 32: 140, 40: 165, 50: 203, 65: 216, 80: 241, 100: 292, 125: 356, 150: 406, 200: 495, 250: 622, 300: 698}
+VALVES = {  # standard: kind: DN: length over both flange faces
+    "PN16": {"gate": {15: 115, 20: 120, 25: 125, 32: 130, 40: 140, 50: 150, 65: 170, 80: 180, 100: 190, 125: 200, 150: 210, 200: 230, 250: 250, 300: 270},
+             "globe": _GLOBE, "check": _GLOBE,
+             "ball": {15: 115, 20: 120, 25: 125, 32: 130, 40: 140, 50: 150, 65: 170, 80: 180, 100: 190, 125: 325, 150: 350, 200: 400, 250: 450, 300: 500}},
+    "CLASS150": {"gate": _INCH, "globe": _LIFT, "check": {**_LIFT, 125: 330, 150: 356}, "ball": {d: v for d, v in _INCH.items() if d != 125}}}
+TALL = {"gate": 1.6, "globe": 1.5, "ball": 0.9, "check": 0.75}  # height above the pipe's middle by the flange's width: a rule of thumb, makers differ
 FACINGS = {f"{s}{a}": np.eye(3)[i] * (1 if s == "+" else -1) for i, a in enumerate("xyz") for s in "+-"}
 STUB = 100.0  # straight pipe left at an end before the first bend, unless the job says otherwise
 SAME = 0.01  # mm
@@ -418,10 +428,8 @@ def tee_reach(size, branch):
     return up
 
 
-def tee(run, near, facing, size, branch):
-    """Put a tee for `branch` into the straight pipe of `run` nearest to `near`, its branch facing `facing`. Returns (index of the
-    pipe it goes into, the pieces that take its place, where the branch starts)."""
-    near, facing, up = np.asarray(near, float), np.asarray(facing, float), tee_reach(size, branch)
+def _straight(run, near):
+    """The straight pipe of a run nearest to a point: (its index, the way it runs, how far along it the point is, its length), or None."""
     best = None
     for i, p in enumerate(run):
         if p["kind"] == "pipe":
@@ -431,9 +439,61 @@ def tee(run, near, facing, size, branch):
             away = float(np.linalg.norm(p["start"] + way * at - near))
             if best is None or away < best[0] - 1e-6:
                 best = (away, i, way, at, long)
-    if best is None:
+    return best and best[1:]
+
+
+def valve(run, v, size, standard):
+    """Put a flanged valve into the straight pipe of `run` nearest to v["near"]. v: {"name", "kind" (gate, globe, ball, check), "near"} and
+    perhaps "stem" (the way its handle points; up, or along X on a riser), "length" (over its flanges) and "height" (from the pipe's middle).
+    Returns (index of the pipe it goes into, the pieces that take its place)."""
+    say = f"{v['name']}: a {size['name']} {v['kind']} valve"
+    near = np.asarray(v["near"], float)
+    across, thick, circle, count, _, neck, _ = FLANGES[standard][size["dn"]]
+    long = v.get("length") or VALVES[standard][v["kind"]].get(size["dn"])
+    if long is None:
+        raise ValueError(f"{say} has no {standard} length in this tool's table: give its length_mm")
+    if long < 3 * thick:
+        raise ValueError(f"{say} can't be {long:g} mm long: its two flanges alone take {2 * thick:g} mm")
+    high = v.get("height") or round(TALL[v["kind"]] * across)
+    if high < 0.6 * across:
+        raise ValueError(f"{say} can't be {high:g} mm high from the pipe's middle: its flanges already reach {across / 2:g} mm")
+    found = _straight(run, near)
+    if found is None:
+        raise ValueError(f"{say} needs a straight, and this run has none left")
+    i, way, at, whole = found
+    start, half = run[i]["start"], long / 2 + neck
+    if whole < 2 * half - SAME:
+        raise ValueError(f"{say} with its flanges needs {2 * half:g} mm of straight pipe; the straight nearest to {spot(near)} is {whole:.0f} mm")
+    if at < half - SAME or whole - at < half - SAME:
+        raise ValueError(f"{say} with its flanges needs {2 * half:g} mm of straight pipe: on the straight nearest to {spot(near)} its middle can be "
+                         f"between {spot(start + way * half)} and {spot(start + way * (whole - half))}")
+    if v.get("stem") is None:
+        stem = np.eye(3)[2 if abs(way[2]) < 0.9 else 0]
+        stem = stem - (stem @ way) * way
+    else:
+        stem = np.asarray(v["stem"], float)
+        if abs(stem @ way) > 1e-3:
+            raise ValueError(f"{say} has its stem square to the pipe, which runs along {way_name(way)} there, so it can't point to {way_name(stem)}")
+    stem = stem / np.linalg.norm(stem)
+    turn = math.pi / count
+    hole = stem * math.cos(turn) + np.cross(way, stem) * math.sin(turn)  # bolt holes astride the stem
+    a, b = start + way * (at - long / 2), start + way * (at + long / 2)
+    flange = lambda p, facing: {"kind": "flange", "standard": standard, "at": p, "facing": facing, "hole": hole, "size": size, "length": neck}  # noqa: E731
+    parts = [{"kind": "pipe", "start": start, "end": a - way * neck}, flange(a, way),
+             {"kind": "valve", "name": v["name"], "valve": v["kind"], "standard": standard, "size": size, "start": a, "end": b, "way_in": way,
+              "way_out": way, "stem": stem, "hole": hole, "length": long, "height": high},
+             flange(b, -way), {"kind": "pipe", "start": b + way * neck, "end": run[i]["end"]}]
+    return i, [p for p in parts if p["kind"] != "pipe" or np.linalg.norm(p["end"] - p["start"]) > SAME]
+
+
+def tee(run, near, facing, size, branch):
+    """Put a tee for `branch` into the straight pipe of `run` nearest to `near`, its branch facing `facing`. Returns (index of the
+    pipe it goes into, the pieces that take its place, where the branch starts)."""
+    near, facing, up = np.asarray(near, float), np.asarray(facing, float), tee_reach(size, branch)
+    found = _straight(run, near)
+    if found is None:
         raise ValueError("the pipe it leaves has no straight to put a tee in")
-    _, i, way, at, long = best
+    i, way, at, long = found
     if abs(way @ facing) > 1e-3:
         raise ValueError(f"a branch leaves square to its pipe, which runs along {way_name(way)} at {spot(run[i]['start'] + way * at)}, not towards {way_name(facing)}")
     half = size["tee"]
@@ -469,6 +529,8 @@ def listed(line, size, run):
             key = (2, f"Reducer {p['style'].split('_')[0]}", f"{big['name']} x {small['name']}")
         elif p["kind"] == "flange":
             key = (3, f"Flange {p['standard']} weld neck", p["size"]["name"])
+        elif p["kind"] == "valve":
+            key = (4, f"Valve {p['name']} {p['valve']} {p['standard']} {p['length']:g} mm", size["name"])
         else:
             continue
         count[key] = count.get(key, 0) + 1

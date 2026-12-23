@@ -86,8 +86,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     an eaves side. Make the larger rectangle the main part.
     Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
     (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings).
-  - `pipe`: a run of steel pipe from one end to the other, made of pipes, 90° long radius bends, tees, reducers and weld neck flanges.
-    `name` (the line, P-101), `container`, `size` (DN15-DN300), `from`, `to`, optional `via`, `wall_mm`, `material`. An end is one of:
+  - `pipe`: a run of steel pipe from one end to the other, made of pipes, 90° long radius bends, tees, reducers, valves and weld neck flanges.
+    `name` (the line, P-101), `container`, `size` (DN15-DN300), `from`, `to`, optional `via`, `valves`, `wall_mm`, `material`. An end is one of:
     a nozzle, `{"on": "$pump", "facing": "+x"}`: a flat round end with a bore, found from the equipment's geometry. `facing` and
     `near_mm` are in the equipment's **own** axes, as in its STEP file. When several fit, the run fails and lists them with
     their positions: copy the right one into `near_mm`. A flanged nozzle gets its matching flange, a plain one is welded.
@@ -100,11 +100,17 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     an open end, `{"at_mm": [x, y, z], "facing": "+x"}`, `facing` pointing out of the pipe, with `"flange": "PN16"` if it has one.
     `via` steers it: `[{"z_mm": 2600}, {"x_mm": 5200}]` goes up to 2.6 m above the storey, then along X to 5200. It doesn't look for
     a way round anything: the job fails when it runs into something, so add a move. Cut an `opening` where it passes through a
-    wall, larger than the pipe (without one it is a warning). The job writes `pipes.csv` (cut lengths, bends, tees, reducers, flanges).
+    wall, larger than the pipe (without one it is a warning). The job writes `pipes.csv` (cut lengths, bends, tees, reducers, flanges, valves by name).
+    `valves`: `[{"name": "V-101", "kind": "gate", "near_mm": [x, y, z]}]` (`gate`, `globe`, `ball` or `check`; model XY, height above the
+    storey) bolts each between two flanges in the straight nearest to that point. The handle points up, or along +X on a riser; turn it
+    with `stem` (`"-y"`) when it is in the way. The length over the flanges is the standard one for its kind; the **height is a rough
+    guess**, so ask for the maker's `height_mm` (and `length_mm`) when space is tight, and say so when you used the default. A valve
+    needs its length plus two flanges of straight pipe: `check_job` or the run says how much and where it can go. Put valves only where
+    the user wants them. A check valve's direction isn't modelled: tell the user.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
     pressure, flow, stress or supports. Examples:
-    `jobs/examples/demo-plant-room-r1.json`, and `demo-plant-room-r2.json` with reducers.
-  Not covered: valves, a change of size halfway along a line or at an open end, pipe supports, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
+    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, and `demo-plant-room-r3.json` with valves.
+  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, pipe supports, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (sloping members, other profiles, material layers, types, MEP, relationships). Before writing one, read the

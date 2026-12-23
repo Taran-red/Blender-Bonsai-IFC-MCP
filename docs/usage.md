@@ -74,6 +74,10 @@ files in [samples/](../samples)).
   `{"at_mm": [x, y, z]}`; what is left out is filled in along the axes. See `jobs/examples/demo-plant-room-r1.json`.
   On a nozzle of another size than the pipe, `"reducer": "concentric"`, `"eccentric_flat_top"` or `"eccentric_flat_bottom"` joins
   the two; `jobs/examples/demo-plant-room-r2.json` has a DN150 suction line on DN100 nozzles.
+  `"valves": [{"name": "V-101", "kind": "gate", "near_mm": [x, y, z]}]` bolts valves (`gate`, `globe`, `ball`, `check`) into the
+  straights nearest to those points. Their length is the standard one for the kind unless you give `length_mm`; give `height_mm`
+  from the maker's sheet, because the default is a rough guess. `stem` turns the handle (`"+y"`). `pipes.csv` lists each by name.
+  See `jobs/examples/demo-plant-room-r3.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first

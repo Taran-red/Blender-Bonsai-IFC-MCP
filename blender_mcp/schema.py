@@ -250,6 +250,9 @@ def _unbuildable_pipe(f, parameters, pipes):
                 piping.tee_reach(piping.pipe_size(main["size"]), size)
             except ValueError as exc:
                 return f"{which}: {exc}"
+    twice = sorted({v["name"] for v in f.get("valves", []) if [w["name"] for w in f["valves"]].count(v["name"]) > 1})
+    if twice:
+        return f"valves: {twice[0]} twice; give each valve its own name"
     if "on" in f["from"] or "on" in f["to"]:
         return None  # the nozzle is only known in the run
     ends = [f["from"], f["to"]]
@@ -260,7 +263,17 @@ def _unbuildable_pipe(f, parameters, pipes):
              *(o for o, e in zip(out, ends) if "out_mm" in e)]
     if None not in known:
         hold = tuple(piping.FLANGES[e["flange"]][size["dn"]][5] if "flange" in e else 0.0 for e in ends)
-        piping.route(at[0], -piping.FACINGS[ends[0]["facing"]], at[1], -piping.FACINGS[ends[1]["facing"]], moves, size["radius"], hold, tuple(out))
+        line = piping.route(at[0], -piping.FACINGS[ends[0]["facing"]], at[1], -piping.FACINGS[ends[1]["facing"]], moves, size["radius"], hold, tuple(out))
+        flanges = [e.get("flange") for e in ends]
+        run = piping.pieces(line, size, *flanges)
+        for v in f.get("valves", []):
+            asked = {k: n(v[f"{k}_mm"]) for k in ("length", "height") if f"{k}_mm" in v}
+            near = [n(c) for c in v["near_mm"]]
+            if None in near or None in asked.values():
+                return
+            i, new = piping.valve(run, {"name": v["name"], "kind": v["kind"], "near": near, "stem": piping.FACINGS.get(v.get("stem")), **asked}, size,
+                                  v.get("flange") or flanges[0] or flanges[1] or "PN16")
+            run[i:i + 1] = new
 
 
 def _pipe_fields(f, pipes, places):

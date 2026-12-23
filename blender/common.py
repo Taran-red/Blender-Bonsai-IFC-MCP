@@ -131,7 +131,7 @@ TINTS = (  # preview colours by class, first match wins (r, g, b)
     ("IfcSlab ROOF", (0.62, 0.30, 0.24)), ("IfcDoor", (0.55, 0.33, 0.16)), ("IfcWindow", (0.35, 0.62, 0.85)), ("IfcRoof", (0.62, 0.30, 0.24)),
     ("IfcSlab", (0.62, 0.62, 0.60)), ("IfcWall", (0.86, 0.83, 0.76)), ("IfcStair", (0.80, 0.62, 0.30)),
     ("IfcRamp", (0.80, 0.62, 0.30)), ("IfcColumn", (0.42, 0.50, 0.60)), ("IfcBeam", (0.42, 0.50, 0.60)),
-    ("IfcMember", (0.42, 0.50, 0.60)), ("IfcPlate", (0.42, 0.50, 0.60)), ("IfcPipe", (0.30, 0.55, 0.45)),
+    ("IfcMember", (0.42, 0.50, 0.60)), ("IfcPlate", (0.42, 0.50, 0.60)), ("IfcPipe", (0.30, 0.55, 0.45)), ("IfcValve", (0.75, 0.30, 0.20)),
     ("IfcFlow", (0.30, 0.55, 0.45)), ("IfcTank", (0.30, 0.55, 0.45)), ("IfcFurniture", (0.70, 0.55, 0.42)))
 FLAGGED = (0.95, 0.10, 0.10)
 ISO = (1.0, -1.3, 1.0)

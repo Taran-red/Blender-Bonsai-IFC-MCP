@@ -14,6 +14,7 @@ import drawcheck as dc  # noqa: E402
 import drawings  # noqa: E402
 import elements  # noqa: E402
 import pipeplancheck as pk  # noqa: E402
+import pipeplan  # noqa: E402
 import pipework  # noqa: E402
 from common import Resolver  # noqa: E402
 
@@ -25,7 +26,7 @@ def plant(version="IFC4", prefix="MILLI"):
             elements.wall(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {
                 "name": f"W{level}{i}", "container": f"${level}", "start_mm": list(a), "end_mm": list(b), "height_mm": 2800, "thickness_mm": 200})
     p.pipe("low", **{"from": {"at_mm": [1000, 1500, 500], "facing": "-x"}, "to": {"at_mm": [5000, 1500, 500], "facing": "+x"}})
-    p.pipe("high", size="DN50", **{"from": {"at_mm": [1000, 3000, 2500], "facing": "-x"}, "via": [{"x_mm": 4000}],
+    p.pipe("high", size="DN50", valves=[{"name": "V-1", "kind": "ball", "near_mm": [2500, 3000, 2500]}], **{"from": {"at_mm": [1000, 3000, 2500], "facing": "-x"}, "via": [{"x_mm": 4000}],
                                    "to": {"at_mm": [6000, 4000, 2500], "facing": "+x"}})
     p.pipe("up", **{"from": {"at_mm": [6500, 1000, 300], "facing": "-z"}, "to": {"at_mm": [6500, 1000, 2600], "facing": "+z"}})
     pipework.finish(p.ifc)
@@ -76,3 +77,17 @@ def test_dimension_lines_stay_visible_beside_overhead_pipes(tmp_path):
     for root, _, _ in plans(plant(), tmp_path):
         view = next(g for g in root.childNodes if g.nodeType == 1 and g.getAttribute("class") == "IfcBuildingStorey")
         assert dc.hidden_dims(dc.dims(root), dc.drawn_lines(view)) == []
+
+
+@pytest.mark.parametrize("kind", ["gate", "globe", "ball", "check"])
+def test_a_valve_s_outline_has_no_spikes(kind):
+    p = Plant()
+    run = p.pipe("p", size="DN50", valves=[{"name": "V-1", "kind": kind, "near_mm": [600, 2500, 2600]}],
+                 **{"from": {"at_mm": [-200, 2500, 2600], "facing": "-x"}, "to": {"at_mm": [1200, 2500, 2600], "facing": "+x"}})
+    meshes = [fine(e) for e in pipework.members(run)]
+    shape = pipeplan.union([pipeplan.piece(*m, 1200, np.inf) for m in meshes])
+    place = lambda q: np.array([q[0], -q[1]]) / 50  # noqa: E731
+    rings = [np.array(r.coords)[:-1] * (1, -1) / 50 for r in (shape.exterior, *shape.interiors)]
+    short = [round(float(d) * 50, 2) for r in rings for d in np.linalg.norm(np.roll(r, -1, 0) - r, axis=1) if d * 50 < 0.5]
+    assert short == []
+    assert pk.outline_problems(rings, meshes, 1200, np.inf, place) == []

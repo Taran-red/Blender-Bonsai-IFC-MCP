@@ -232,3 +232,51 @@ def test_an_eccentric_reducer_is_smooth_so_drawings_show_no_strips():
     z, edges = np.array(g.verts).reshape(-1, 3)[:, 2], np.array(g.edges).reshape(-1, 2)
     lengthwise = np.abs(z[edges[:, 0]] - z[edges[:, 1]]) > 0.05  # metres: from one end to the other
     assert lengthwise.sum() <= 4
+
+
+def place_of(port):
+    import ifcopenshell.util.placement as up
+    import ifcopenshell.util.unit as uu
+    return up.get_local_placement(port.ObjectPlacement)[:3, 3] * uu.calculate_unit_scale(port.file) * 1000
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+@pytest.mark.parametrize("kind,what", [("gate", "ISOLATING"), ("globe", "REGULATING"), ("ball", "ISOLATING"), ("check", "CHECK")])
+def test_a_valve_in_a_run(version, prefix, kind, what):
+    p = Plant(version, prefix)
+    run = p.pipe("p", material="P235GH", valves=[{"name": "V-7", "kind": kind, "near_mm": [1500, 0, 1000]}],
+                 **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [3000, 0, 1000], "facing": "+x"}})
+    pipework.finish(p.ifc)
+    pieces = pipework.members(run)
+    assert [q.Name for q in pieces] == ["P pipe 1", "P flange 1", "V-7", "P flange 2", "P pipe 2"]
+    v = pieces[2]
+    assert v.is_a("IfcFlowController" if version == "IFC2X3" else "IfcValve") and ue.get_type(v).is_a("IfcValveType") and kinds(run)[2] == what
+    assert not ue.get_materials(v)  # the material asked for is the pipe's
+    pairs, loose = p.open_ends(run)
+    assert len(pairs) == 4 and len(loose) == 2
+    got = pc.valve(*fine(v), *pc.expected("DN100"), "DN100", {"kind": kind, "standard": "PN16", "stem": np.array([0, 0, 1.0])})
+    assert got["problems"] == [] and np.allclose(got["at"], (1500, 0, 1000), atol=0.1)
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(p.ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def test_a_valve_takes_the_flanges_of_its_run():
+    p = Plant()
+    p.equipment("a", [0, 0, 500], flanged=(230, 190.5, 8, 19.1), long=20)
+    run = p.pipe("p", valves=[{"name": "V-1", "kind": "gate", "near_mm": [1500, 0, 500], "stem": "+y", "height_mm": 420}],
+                 **{"from": {"on": "$a", "facing": "+x"}, "to": {"at_mm": [3000, 0, 500], "facing": "+x"}})
+    v = pipework.members(run)[3]
+    want = {"kind": "gate", "standard": "CLASS150", "stem": np.array([0, 1.0, 0]), "height": 420}
+    assert pc.valve(*fine(v), *pc.expected("DN100"), "DN100", want)["problems"] == []
+
+
+def test_connected_ports_are_at_the_same_place():
+    p = Plant()
+    p.equipment("a", [0, 0, 500], flanged=(220, 180, 8, 18), long=20)
+    p.equipment("b", [4000, 0, 500], 180, flanged=(220, 180, 8, 18), long=20)
+    p.pipe("p", valves=[{"name": "V-1", "kind": "ball", "near_mm": [2000, 0, 500]}], **{"from": {"on": "$a", "facing": "+x"}, "to": {"on": "$b", "facing": "+x"}})
+    pipework.finish(p.ifc)
+    joined = [(x, us.get_connected_port(x)) for x in p.ifc.by_type("IfcDistributionPort") if us.get_connected_port(x)]
+    assert len(joined) == 12
+    assert [f"{a.Name} - {b.Name}" for a, b in joined if np.linalg.norm(place_of(a) - place_of(b)) > 0.1] == []

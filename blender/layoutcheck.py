@@ -10,7 +10,7 @@ TOUCH_MM = 5.0          # closer than this counts as touching
 BELOW_MM = 600.0        # an element may hang this far under its storey (floor build-up, services) before it is odd
 FAR_MM = 100_000.0      # nothing else within 100 m: almost always a unit or typing mistake
 FOOTPRINT = ("IfcSlab", "IfcWall", "IfcRoof", "IfcCurtainWall")
-BURIED = ("IfcFooting", "IfcPile", "IfcPipe", "IfcFlow", "IfcTank", "IfcCable", "IfcDistributionChamber", "IfcReinforc",
+BURIED = ("IfcFooting", "IfcPile", "IfcPipe", "IfcValve", "IfcFlow", "IfcTank", "IfcCable", "IfcDistributionChamber", "IfcReinforc",
           "IfcEarthworks", "IfcCourse", "IfcTendon")
 WHAT = {
     "floating": "touches nothing and doesn't stand on the ground",
