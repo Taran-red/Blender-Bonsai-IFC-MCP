@@ -180,6 +180,7 @@ def make_part(dep, facts, solid, ifc_class, name, matrix):
     if info.get("label"):
         props["SourcePart"] = info["label"]
     api.pset.edit_pset(ifc, pset=pset, properties=props)
+    native.setdefault("step_parts", []).append({"guid": el.GlobalId, "dependency": dep, "solid": solid})
     return el
 
 

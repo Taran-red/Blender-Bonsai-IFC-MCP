@@ -61,6 +61,10 @@ Operations live in `blender/worker.py` (and `blender/elements.py` for building e
 `blender/verifier.py`. Add the fields to `schemas/job.schema.json`, any cross-field rule to `blender_mcp/schema.py`,
 an example job under `jobs/examples/`, and document the operation in the main skill so agents can use it.
 
+## What to build next
+[implementation.md](../implementation.md) lists the open limits in order and the loop for working through them. Every change
+updates it: finished items move to *Done*, and new limits are added.
+
 ## Contributing
 Issues and pull requests are welcome. Please include a job that demonstrates the change (and, for a new check, a job
 that should fail it), and run the test suite. By contributing you agree that your contribution is licensed under the

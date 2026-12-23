@@ -1,0 +1,70 @@
+# Implementation list
+
+What Blender MCP can't do yet, in the order to build it. This file drives the work: whoever picks it up (a person or an
+AI agent) takes the top open item without needing to be told which.
+
+## The loop
+
+1. **Pick** the first open item under *Next*. Take up to three together when they are small and touch the same code.
+2. **Show the gap**: a test or a job that fails today because of it. If nothing fails, the item is already done or badly
+   described: fix the entry instead.
+3. **Build it** on its own branch, with a check in the verifier that shares no code with the generator.
+4. **Try to fool it**: plant faults in a copy of the result and see that the check names each one. Also try something allowed that
+   looks like a fault, and see that it passes. Look at the pictures too;
+   most of the bugs so far passed every check and were found by looking.
+5. **Run all tests** and re-run the older jobs that use the changed code.
+6. **Update this file** in the same change: move the item to *Done*, and add every limit, shortcut or bug noticed on the way
+   as a new entry. Update the limits in the README, the main skill and `docs/capabilities.md` when they changed.
+7. **Go on** with the next item, or stop as below.
+
+**Stop and ask the owner** before merging or pushing, before adding a dependency, when an item needs a decision or
+information only they have, or when the same item has failed twice. Never weaken a check to make a job pass.
+
+**Order**: wrong results first, then what stops a common request, then what makes the output nicer. Small before large when
+two are equal. Sizes: S (one sitting), M (a new operation with its check), L (several operations).
+
+## Next
+
+| # | Item | Why | Done when | Size |
+|---|---|---|---|---|
+| 1 | **Pipes on plans**: draw pipes above the plan's cut as dashed lines, and write each line's name and size beside it | A piping plan without them can't be handed to anyone | The drawings check finds every pipe run on its storey's plan and its label beside it | M |
+| 2 | **Reducers**, concentric and eccentric, where the pipe's size differs from the nozzle's | A pump's nozzles are often smaller than its pipes; today the run stops and says which size fits | A DN100 line joins a DN80 nozzle; the check measures both ends | M |
+| 3 | **Valves** in a run, as a body of the right length between flanges, or as a STEP part | Nearly every pump line has them | Placed at a distance along the run, listed in `pipes.csv`, joints checked both sides | M |
+| 4 | **Holes for pipes**: cut the opening where a run goes through a wall or floor, with a margin | Today it is a warning and a hand-placed `opening` | The warning is gone and the hole is centred on the pipe | S |
+| 5 | **45° bends** | Shorter runs and offsets | Moves along a diagonal, angle and radius measured | M |
+| 6 | **Pipe supports** at a given spacing | Long runs hang in the air | Each support touches the pipe and a floor, wall or beam | M |
+| 7 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
+| 8 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
+| 9 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
+| 10 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
+
+## Later
+
+- Pipes: sloping runs, insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
+- Stairs and railings: ramps, spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
+  are already in the model.
+- Roofs: dormers, roof windows, wings with their own pitch or eaves height.
+- Steel sections by name beyond HEA, HEB and IPE (UPN, L, RHS, CHS).
+- Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, high windows
+  drawn on plans, dimensions along pipes.
+- Schedule marks (D1, W1) written into the model.
+- Conditions (if/else) inside a job.
+
+## Not planned
+
+Left out on purpose. Don't start these unless the owner asks.
+
+- Structural or pipe design: loads, strength, pressure, flow, stress. An engineer's work; this tool checks geometry.
+- Presentation renders, sun studies, and a live view in an open Blender window.
+- Exact STEP export from the original source parts.
+- Timing with very large models, automatic tests on GitHub, a one-command installer, other operating systems.
+
+## Done
+
+Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
+
+| Date | Item | What the round taught |
+|---|---|---|
+| 2026-12-23 | Every inserted STEP part is checked against its source, also when the job doesn't ask (`step_parts`) | Two parts moved in a finished model passed every check before this. A new check also needs a try with something done on purpose: its first version failed a hole cut into a part |
+| 2026-12-23 | Bend radii compared with a published table, and kept by a test | All 14 were right |
+| 2026-12-23 | Pipe runs, clearance zones and the pipe list | Found on the way: STEP parts losing their place in an assembly, and drawings that never finished |

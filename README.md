@@ -351,6 +351,7 @@ Set these in your MCP client's `env` block (or the shell) when you need them:
 - [docs/capabilities.md](docs/capabilities.md): every verified test job, and what the checks caught
 - [docs/how-it-works.md](docs/how-it-works.md): architecture, verification, warm Blender, skills
 - [docs/development.md](docs/development.md): tests, project layout, regenerating the API list, contributing
+- [implementation.md](implementation.md): what is built next, and how the work goes on
 - [AGENTS.md](AGENTS.md): setup steps for AI agents
 
 ## Contributing

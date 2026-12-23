@@ -1,5 +1,8 @@
 # Setting up Blender MCP: instructions for AI agents
 
+Asked to improve or continue this project instead? Follow the loop in [implementation.md](implementation.md): it has the next
+item and the rules.
+
 You are setting up this repository for a user on Windows. Follow the steps in order, run the check at the end of
 each step, and stop to report if a check fails. Keep the user informed in plain words.
 

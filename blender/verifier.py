@@ -5,7 +5,7 @@ job, Bonsai loads every product that has geometry, preview renders and is not bl
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, clearance, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
 columns, beams, stairs, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
-and railcheck.py). pipes (every run: its pieces, joints, ends, route and pipes.csv, measured with pipecheck.py).
+and railcheck.py). step_parts (every inserted STEP part against its solid). pipes (every run: its pieces, joints, ends, route and pipes.csv, measured with pipecheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
 """
@@ -55,9 +55,10 @@ for k, guid in native.get("aliases", {}).items():
 res = Resolver(ifc, job["parameters"], aliases)
 
 
-def shape_mm(el, world=True):
+def shape_mm(el, world=True, openings=True):
     s = ifcopenshell.geom.settings()
     s.set("use-world-coords", world)
+    s.set("disable-opening-subtractions", not openings)
     # Measuring, not drawing: the default 0.5 rad mesh undercuts small curved parts (a D114 pipe measured 113.2 mm).
     s.set("mesher-angular-deflection", 0.05)
     s.set("mesher-linear-deflection", 0.0001)
@@ -158,38 +159,81 @@ def c_bbox():
     return ok, {"rows": rows}
 
 
+def against_step(el, solid, item, openings=True):
+    """One inserted STEP part against its solid as the CAD kernel measured it: faces, volume, size and place in the STEP file's axes."""
+    source = ue.get_pset(el, "BlenderMCP_Source") or {}
+    faceted = source.get("Geometry") == "faceted"
+    surf = {}
+    for fc in (x for x in ifc.traverse(el.Representation) if x.is_a("IfcAdvancedFace")):
+        k = {"IfcPlane": "PLANE", "IfcCylindricalSurface": "CYLINDER", "IfcConicalSurface": "CONE",
+             "IfcSphericalSurface": "SPHERE", "IfcToroidalSurface": "TORUS"}.get(fc.FaceSurface.is_a(), "BSPLINE" if "BSpline" in fc.FaceSurface.is_a() else fc.FaceSurface.is_a())
+        surf[k] = surf.get(k, 0) + 1
+    want_faces = {("BSPLINE" if "BSPLINE" in k or "BEZIER" in k else k): n for k, n in solid["face_types"].items()}
+    verts, tri = shape_mm(el, world=False, openings=openings)
+    vol = abs(np.einsum("ij,ij->i", verts[tri[:, 0]], np.cross(verts[tri[:, 1]], verts[tri[:, 2]])).sum() / 6)
+    rel = abs(vol - solid["volume_mm3"]) / solid["volume_mm3"]
+    size = (verts.max(0) - verts.min(0)).tolist()
+    bb_err = max(abs(x - y) for x, y in zip(sorted(size), sorted(solid["bbox_mm"])))
+    off = max(abs(x - y) for x, y in zip(verts.min(0).tolist(), solid["min_mm"]))  # its place in the STEP file's own axes
+    # A faceted solid (IFC2X3 target, or a surface 0.8 can't write exactly) has no exact faces to compare.
+    good = (faceted or surf == want_faces) and rel <= item.get("volume_rel_tol", 0.01) and max(bb_err, off) <= item.get("bbox_tol_mm", 0.5)
+    return good, {"ok": good, "geometry": "faceted" if faceted else "exact",
+                  "part": source.get("SourcePart"), "exact_faces": surf, "want_faces": want_faces,
+                  "volume_mm3": round(vol, 1), "want_volume_mm3": round(solid["volume_mm3"], 1), "volume_rel_err": round(float(rel), 5),
+                  "bbox_mm": [round(x, 2) for x in size], "want_bbox_mm": solid["bbox_mm"], "out_of_place_mm": round(off, 2)}
+
+
+def solids_of(dependency):
+    return json.loads((folder / "inputs" / f"{dependency}.facts.json").read_text(encoding="utf-8"))["solids"]
+
+
 def c_step_match():
     rows, ok = [], True
     for item in v["step_match"]:
         top = res.element(item["element"])
-        facts = json.loads((folder / "inputs" / f"{item['dependency']}.facts.json").read_text(encoding="utf-8"))
+        solids = solids_of(item["dependency"])
         # An IfcElementAssembly from insert_assembly: check every part against its own solid.
         targets = [top] if ue.get_pset(top, "BlenderMCP_Source") else (ue.get_parts(top) or [top])
         for el in targets:
             source = ue.get_pset(el, "BlenderMCP_Source") or {}
-            pick = item["solid"] if "solid" in item and len(targets) == 1 else source.get("Solid", 0)
-            solid = facts["solids"][pick]
-            faceted = source.get("Geometry") == "faceted"
-            surf = {}
-            for fc in (x for x in ifc.traverse(el.Representation) if x.is_a("IfcAdvancedFace")):
-                k = {"IfcPlane": "PLANE", "IfcCylindricalSurface": "CYLINDER", "IfcConicalSurface": "CONE",
-                     "IfcSphericalSurface": "SPHERE", "IfcToroidalSurface": "TORUS"}.get(fc.FaceSurface.is_a(), "BSPLINE" if "BSpline" in fc.FaceSurface.is_a() else fc.FaceSurface.is_a())
-                surf[k] = surf.get(k, 0) + 1
-            want_faces = {("BSPLINE" if "BSPLINE" in k or "BEZIER" in k else k): n for k, n in solid["face_types"].items()}
-            verts, tri = shape_mm(el, world=False)
-            vol = abs(np.einsum("ij,ij->i", verts[tri[:, 0]], np.cross(verts[tri[:, 1]], verts[tri[:, 2]])).sum() / 6)
-            rel = abs(vol - solid["volume_mm3"]) / solid["volume_mm3"]
-            size = (verts.max(0) - verts.min(0)).tolist()
-            bb_err = max(abs(x - y) for x, y in zip(sorted(size), sorted(solid["bbox_mm"])))
-            off = max(abs(x - y) for x, y in zip(verts.min(0).tolist(), solid["min_mm"]))  # its place in the STEP file's own axes
-            # A faceted solid (IFC2X3 target, or a surface 0.8 can't write exactly) has no exact faces to compare.
-            good = (faceted or surf == want_faces) and rel <= item.get("volume_rel_tol", 0.01) and max(bb_err, off) <= item.get("bbox_tol_mm", 0.5)
+            good, row = against_step(el, solids[item["solid"] if "solid" in item and len(targets) == 1 else source.get("Solid", 0)], item)
             ok &= good
-            rows.append({"element": str(item["element"]) if len(targets) == 1 else el.Name, "ok": good, "geometry": "faceted" if faceted else "exact",
-                         "part": source.get("SourcePart"), "exact_faces": surf, "want_faces": want_faces,
-                         "volume_mm3": round(vol, 1), "want_volume_mm3": round(solid["volume_mm3"], 1), "volume_rel_err": round(float(rel), 5),
-                         "bbox_mm": [round(x, 2) for x in size], "want_bbox_mm": solid["bbox_mm"], "out_of_place_mm": round(off, 2)})
+            rows.append({"element": str(item["element"]) if len(targets) == 1 else el.Name, **row})
     return ok, {"rows": rows}
+
+
+def c_step_parts():
+    """Every STEP part the job inserted, asked for or not: all there, true to its solid, and an assembly's parts still standing together."""
+    want = []
+    for f in job["features"]:
+        if f["op"] == "insert_step":
+            want.append((f["dependency"], f.get("solid", 0)))
+        elif f["op"] == "insert_assembly":
+            want += [(f["dependency"], i) for i in f.get("solids", range(len(solids_of(f["dependency"]))))]
+    made, problems, measured = native.get("step_parts", []), [], 0
+    if [(m["dependency"], m["solid"]) for m in made] != want:
+        problems.append(f"the job inserts {len(want)} STEP part(s), the worker recorded {len(made)} (or other ones)")
+    may_go = any(f["op"] == "remove" for f in job["features"])
+    may_move = any(f["op"] in ("place", "api") for f in job["features"])  # a job may take an assembly apart on purpose
+    for m in made:
+        try:
+            el = ifc.by_guid(m["guid"])
+        except RuntimeError:
+            if not may_go:
+                problems.append(f"solid {m['solid']} of {m['dependency']} is missing from the model")
+            continue
+        good, row = against_step(el, solids_of(m["dependency"])[m["solid"]], {}, openings=False)  # a hole cut on purpose is no fault
+        measured += 1
+        if not good:
+            problems.append(f"{el.Name} isn't true to its STEP part: {row['out_of_place_mm']:g} mm out of place, volume {row['volume_rel_err']:.2%} off, "
+                            f"size {row['bbox_mm']} for {[round(x, 2) for x in row['want_bbox_mm']]}")
+            flagged.add(el.id())
+        whole = ue.get_aggregate(el)
+        apart = np.abs(placement_mm(el) - placement_mm(whole)).max() if whole and not may_move else 0
+        if apart > 0.01:
+            problems.append(f"{el.Name} stands {apart:.1f} mm from its place in {whole.Name}")
+            flagged.add(el.id())
+    return not problems, {"parts": measured, "problems": problems[:12], "found": len(problems)}
 
 
 def write_bcf(issues):
@@ -1474,6 +1518,8 @@ try:
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:
             check(key, fn)
+    if any(f["op"] in ("insert_step", "insert_assembly") for f in job["features"]):
+        check("step_parts", c_step_parts)
     if job["outputs"].get("quantities"):
         check("quantities_csv", c_quantities_csv)
     if job["outputs"].get("step"):

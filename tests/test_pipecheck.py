@@ -214,3 +214,10 @@ def test_a_raised_face_belongs_to_its_flange():
     front = [m for m in pc.mouths(*raised) if m["facing"] @ X > 0]
     assert len(front) == 1 and front[0]["at"][0] == pytest.approx(20) and front[0]["od"] == pytest.approx(220, abs=0.2)
     assert front[0]["bolts"][1] == 8 and front[0]["bolts"][0] == pytest.approx(180, abs=1)
+
+
+def test_bend_radii_are_the_published_ones():
+    """ASME B16.9 long radius elbows, centre to end in inches: https://texasflange.com/butt-weld-fittings/elbow-long-radius/"""
+    inches = {15: 1.5, 20: 1.5, 25: 1.5, 32: 1.88, 40: 2.25, 50: 3, 65: 3.75, 80: 4.5, 100: 6, 125: 7.5, 150: 9, 200: 12, 250: 15, 300: 18}
+    assert set(inches) == set(pc.BENDS)
+    assert all(abs(pc.BENDS[d] - i * 25.4) <= 0.6 for d, i in inches.items())

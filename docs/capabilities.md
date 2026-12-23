@@ -76,7 +76,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A door's tag drawn over its own swing (64 % of the arc still visible) | The drawings check; tags now keep 2 mm of paper off swings and stairs where there is space |
 | A tampered schedule (a false width, a false quantity, a false sill, a wrong tag, a missing tag, a tag without a visible outline) | All six found by the schedule check |
 | A tampered steel frame (a column moved, one turned a quarter, one lowered, a beam lowered, one too long, a web too thick) | All six found by the columns and beams checks |
-| A pump's base plate 250 mm out of place: the exact form of a STEP part lost the part's own position in its assembly | Looking at the preview. The converter now keeps it, and `step_match` compares positions as well as sizes |
+| A pump's base plate 250 mm out of place: the exact form of a STEP part lost the part's own position in its assembly | Looking at the preview. The converter now keeps it, and every inserted STEP part is compared with its source, position included, also when the job doesn't ask |
 | Drawings of finely curved parts that never finished (a mesh copied again for every corner) | The plant room: over 100 s before the fix, 18 s after |
 | Pipe bends turning the wrong way in files that don't say what unit angles are in | The pipe tests; models now declare radians |
 | A tampered plant room (a bend moved 5 mm, a pipe 12 mm too thick, a flange turned 10°, a joint missing from the model's data, a pump moved 400 mm, a false bend count) | All six found by the pipes check, and the moved pump by the clearance check too |
