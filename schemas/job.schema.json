@@ -1185,6 +1185,77 @@
           "additionalProperties": false
         },
         {
+          "description": "A run of steel pipe from one end to the other as one system (IfcDistributionSystem) of pipes, long radius bends, tees and weld neck flanges. It goes straight out of each nozzle, then along the moves in `via`; what they leave out is filled in along X, Y and Z with the fewest bends. It does not steer round obstacles: the check fails if it runs into something, so add moves. Fit and connection only: no pressure, flow, slope, supports or valves.",
+          "properties": {
+            "op": {
+              "const": "pipe"
+            },
+            "name": {
+              "type": "string",
+              "description": "The line's name, e.g. P-101: used for its pieces and in pipes.csv."
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "size": {
+              "type": "string",
+              "description": "DN15, DN20, DN25, DN32, DN40, DN50, DN65, DN80, DN100, DN125, DN150, DN200, DN250 or DN300."
+            },
+            "wall_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Wall thickness, when the user gives one (default: a usual one for the size)."
+            },
+            "from": {
+              "$ref": "#/$defs/pipe_end"
+            },
+            "to": {
+              "$ref": "#/$defs/pipe_end"
+            },
+            "via": {
+              "type": "array",
+              "maxItems": 100,
+              "description": "Moves in order: {\"z_mm\": 2400} goes along Z to that height above the storey, {\"x_mm\": ...} and {\"y_mm\": ...} along X or Y to that coordinate, {\"at_mm\": [x, y, z]} straight to a point.",
+              "items": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "x_mm": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "y_mm": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "z_mm": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "at_mm": {
+                    "$ref": "#/$defs/position_mm"
+                  }
+                }
+              }
+            },
+            "material": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Its material as the user names it, e.g. P235GH. Leave it out when they don't say."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "size",
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "A whole STEP assembly as one IfcElementAssembly; each solid (or the listed `solids`) becomes a part named <name>/<STEP part name>.",
           "properties": {
             "op": {
@@ -1513,6 +1584,52 @@
               "minLength": 3
             }
           }
+        },
+        "clearance": {
+          "description": "Free space to keep beside equipment, e.g. for maintenance. The zone is a box beside its bounding box, as wide as that side, from the storey's floor up to height_mm. Anything in it fails the job.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "around",
+              "sides",
+              "distance_mm"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "around": {
+                "$ref": "#/$defs/ref"
+              },
+              "sides": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "+x",
+                    "-x",
+                    "+y",
+                    "-y"
+                  ]
+                },
+                "description": "In the equipment's own axes, as in its STEP file, so they turn with it."
+              },
+              "distance_mm": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height_mm": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "default": 2000
+              },
+              "ignore": {
+                "type": "string",
+                "minLength": 3,
+                "description": "A selector for elements that may be there, e.g. the pipe on that side."
+              }
+            }
+          }
         }
       }
     },
@@ -1733,6 +1850,47 @@
           "additionalProperties": false
         }
       ]
+    },
+    "pipe_end": {
+      "description": "One end of a pipe run. On equipment: {\"on\": \"$pump\", \"facing\": \"+x\"}; its nozzle (a flat round end with a bore, plain or flanged) is found from its geometry, and facing and near_mm are in the equipment's OWN axes, as in its STEP file. A branch from an earlier pipe of this job: {\"on\": \"$p101\", \"near_mm\": [x, y, z], \"facing\": \"+z\"}, in the model's axes; it cuts a tee into that pipe. An open end: {\"at_mm\": [x, y, z], \"facing\": \"+x\"}.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "$ref": "#/$defs/ref",
+          "description": "The equipment (or an assembly: all its parts are searched), or an earlier pipe of this job."
+        },
+        "facing": {
+          "enum": [
+            "+x",
+            "-x",
+            "+y",
+            "-y",
+            "+z",
+            "-z"
+          ],
+          "description": "The way the nozzle, the branch or the open end points: away from the equipment, away from the main pipe, or out of the open pipe."
+        },
+        "near_mm": {
+          "$ref": "#/$defs/position_mm",
+          "description": "Which nozzle, when several face that way (in the equipment's own axes); for a branch, where along the pipe (model XY, height above the storey)."
+        },
+        "at_mm": {
+          "$ref": "#/$defs/position_mm",
+          "description": "Where an open end is: the model's XY and the height of the pipe's middle above the storey."
+        },
+        "out_mm": {
+          "$ref": "#/$defs/num",
+          "description": "How far to go straight out before the first bend (default: the flange, the bend and 100 mm)."
+        },
+        "flange": {
+          "enum": [
+            "PN16",
+            "CLASS150"
+          ],
+          "description": "The flange standard. Left out, a flanged nozzle gets its match and a plain one is welded; give it to put a flange on an open end."
+        }
+      }
     }
   }
 }

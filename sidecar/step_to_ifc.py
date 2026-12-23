@@ -15,7 +15,9 @@ from pathlib import Path
 import ifcopenshell
 import ifcopenshell.geom as g
 from build123d import import_step
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.BRepTools import BRepTools
+from OCP.TopLoc import TopLoc_Location
 
 MAX_SOLIDS = 500
 MESH_TOL_MM, MESH_ANGLE_RAD = 0.1, 0.1  # chord error 0.1 mm, 0.1 rad: volume within ~0.2% of the exact solid
@@ -28,6 +30,14 @@ def faceted(out, solid):
     faces = [out.createIfcFace([out.createIfcFaceOuterBound(out.createIfcPolyLoop([pts[a], pts[b], pts[c]]), True)])
              for a, b, c in tris if len({a, b, c}) == 3]
     return out.createIfcFacetedBrep(out.createIfcClosedShell(faces)), len(faces)
+
+
+def in_place(shape):
+    """The shape with its place in the assembly worked into its surfaces: the exact writer ignores a shape's own location."""
+    where = shape.Location()
+    if where.IsIdentity():
+        return shape
+    return BRepBuilderAPI_Transform(shape.Located(TopLoc_Location()), where.Transformation(), True).Shape()
 
 
 def labelled_solids(node, inherited=None):
@@ -56,7 +66,7 @@ def main(step: Path, prefix: Path, source_name: str | None = None) -> int:
     for i, s in enumerate(solids):
         tmp = Path(tempfile.gettempdir()) / f"blender_mcp_{os.getpid()}_{i}.brep"
         try:
-            BRepTools.Write_s(s.wrapped, str(tmp))
+            BRepTools.Write_s(in_place(s.wrapped), str(tmp))
             brep = tmp.read_text()
         finally:
             tmp.unlink(missing_ok=True)
@@ -71,6 +81,7 @@ def main(step: Path, prefix: Path, source_name: str | None = None) -> int:
                       "exact_item_id": exact.id() if exact else None,  # IfcProductDefinitionShape (IFC4 only)
                       "faceted_item_id": mesh.id(), "triangles": triangles,  # IfcFacetedBrep (IFC2X3 and IFC4)
                       "volume_mm3": s.volume, "bbox_mm": [bb.size.X, bb.size.Y, bb.size.Z],
+                      "min_mm": [bb.min.X, bb.min.Y, bb.min.Z],
                       "face_types": faces, "faces": sum(faces.values())})
     out.write(str(prefix.with_name(prefix.name + ".geom.ifc")))
     prefix.with_name(prefix.name + ".facts.json").write_text(json.dumps({

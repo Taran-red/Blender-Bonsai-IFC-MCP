@@ -2,10 +2,10 @@
 
 Always checked: schema validity, every named element present, (ifc_edit) every base element kept unless removed by the
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
-From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, ids.
+From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, clearance, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
 columns, beams, stairs, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
-and railcheck.py).
+and railcheck.py). pipes (every run: its pieces, joints, ends, route and pipes.csv, measured with pipecheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
 """
@@ -181,13 +181,14 @@ def c_step_match():
             rel = abs(vol - solid["volume_mm3"]) / solid["volume_mm3"]
             size = (verts.max(0) - verts.min(0)).tolist()
             bb_err = max(abs(x - y) for x, y in zip(sorted(size), sorted(solid["bbox_mm"])))
+            off = max(abs(x - y) for x, y in zip(verts.min(0).tolist(), solid["min_mm"]))  # its place in the STEP file's own axes
             # A faceted solid (IFC2X3 target, or a surface 0.8 can't write exactly) has no exact faces to compare.
-            good = (faceted or surf == want_faces) and rel <= item.get("volume_rel_tol", 0.01) and bb_err <= item.get("bbox_tol_mm", 0.5)
+            good = (faceted or surf == want_faces) and rel <= item.get("volume_rel_tol", 0.01) and max(bb_err, off) <= item.get("bbox_tol_mm", 0.5)
             ok &= good
             rows.append({"element": str(item["element"]) if len(targets) == 1 else el.Name, "ok": good, "geometry": "faceted" if faceted else "exact",
                          "part": source.get("SourcePart"), "exact_faces": surf, "want_faces": want_faces,
                          "volume_mm3": round(vol, 1), "want_volume_mm3": round(solid["volume_mm3"], 1), "volume_rel_err": round(float(rel), 5),
-                         "bbox_mm": [round(x, 2) for x in size], "want_bbox_mm": solid["bbox_mm"]})
+                         "bbox_mm": [round(x, 2) for x in size], "want_bbox_mm": solid["bbox_mm"], "out_of_place_mm": round(off, 2)})
     return ok, {"rows": rows}
 
 
@@ -1230,6 +1231,168 @@ def c_slab_openings():
     return not problems, {"openings": rows, "problems": problems[:12]}
 
 
+def c_pipes():
+    """Every pipe run as the job describes it: its pieces are open, true to size and meet; each end sits on its nozzle, in its tee or
+    where the job left it open; the moves are followed; it runs into nothing; ports, lengths and pipes.csv say the same. Going through
+    a wall, floor or roof is a warning: it needs an opening."""
+    import ifcopenshell.util.system as us
+    import pipecheck as pc
+    rows, problems, warnings, runs, measured, loose_ends = [], [], [], {}, {}, []
+
+    def fine(el):  # small round parts: the scene's own mesh is too coarse to measure
+        s = ifcopenshell.geom.settings()
+        s.set("use-world-coords", True)
+        s.set("mesher-angular-deflection", 0.2)
+        s.set("mesher-linear-deflection", 0.0005)
+        g = ifcopenshell.geom.create_shape(s, el).geometry
+        return np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3)
+    made = built("pipe")
+    open_at = {}
+    sizes = {s.id(): (f["size"], value(f, "wall_mm") if "wall_mm" in f else None) for f, s in made}
+    for f, system in made:
+        od, wall = pc.expected(f["size"], value(f, "wall_mm") if "wall_mm" in f else None)
+        m = {"pipes": [], "bends": [], "tees": 0, "flanges": 0}
+        els = [e for rel in system.IsGroupedBy for e in rel.RelatedObjects if e.is_a("IfcElement")]
+        for el in els:
+            mesh, kind = fine(el), ue.get_predefined_type(el)
+            open_at[el.id()] = pc.mouths(*mesh)
+            if kind == "BEND":
+                got = pc.bend(*mesh, od, wall)
+                m["bends"].append(got["angle"])
+                want = pc.BENDS[int("".join(c for c in f["size"] if c.isdigit()))]
+                if not got["problems"] and abs(got["radius_mm"] - want) > 1:
+                    got["problems"].append(f"bends at {got['radius_mm']:g} mm, expected {want}")
+            elif kind == "JUNCTION":
+                got = pc.tee(open_at[el.id()], od, wall)
+                m["tees"] += 1
+            elif kind == "CONNECTOR":
+                got = pc.flange(*mesh, od, wall, f["size"])
+                m["flanges"] += 1
+            else:
+                got = pc.straight(*mesh, od, wall)
+                m["pipes"].append(got["length_mm"])
+                if job["outputs"].get("quantities"):
+                    stored = quantities_si(ifc, el).get("Qto_PipeSegmentBaseQuantities", {}).get("Length")
+                    if stored and abs(stored[0] * 1000 - got["length_mm"]) > 1:
+                        got["problems"].append(f"its length is stored as {stored[0]:.3f} m, measured {got['length_mm'] / 1000:.3f} m")
+            if "material" in f and f["material"] not in [x.Name for x in ue.get_materials(el) if x]:
+                got["problems"].append(f"isn't of {f['material']}")
+            problems += [f"{el.Name} {p}" for p in got["problems"]]
+        runs[system.id()] = {e.id() for e in els}
+        measured[f["name"]] = m
+    pairs, loose = pc.joints(open_at)
+    joined = {frozenset(p) for p in pairs}
+    for a, b in pairs:  # what meets is connected in the model's own terms too
+        linked = {us.get_port_element(q) for p in us.get_ports(ifc.by_id(a)) for q in [us.get_connected_port(p)] if q}
+        if ifc.by_id(b) not in linked:
+            problems.append(f"{ifc.by_id(a).Name} and {ifc.by_id(b).Name} meet but their ports aren't connected")
+    for f, system in made:
+        mine, floor = runs[system.id()], placement_mm(res.element(f["container"]))[2, 3]
+        ends, held = [m for i, m in loose if i in mine], []
+        for which in ("from", "to"):
+            e = f[which]
+            say = f"{f['name']} ({which})"
+            if "on" not in e:
+                at, way = np.array([float(res.value(c)) for c in e["at_mm"]]) + [0, 0, floor], np.eye(3)["xyz".index(e["facing"][1])] * (1 if e["facing"][0] == "+" else -1)
+                hit = [m for m in ends if np.linalg.norm(m["at"] - at) <= 1 and m["facing"] @ way > 0.9999]
+                if not hit:
+                    problems.append(f"{say}: isn't open at {[round(float(c)) for c in at]} facing {e['facing']}")
+                held.append({which: "open end"})
+            elif (target := res.element(e["on"])).id() in runs:
+                main = runs[target.id()]
+                joint = [(b if a in mine else a, a if a in mine else b) for a, b in map(tuple, joined) if len({a, b} & mine) == 1 and len({a, b} & main) == 1]
+                near = np.array([float(res.value(c)) for c in e["near_mm"]]) + [0, 0, floor]
+                way = np.eye(3)["xyz".index(e["facing"][1])] * (1 if e["facing"][0] == "+" else -1)
+                hit = False
+                for t, _ in joint:
+                    if ue.get_predefined_type(ifc.by_id(t)) == "JUNCTION" and len(open_at[t]) == 3:
+                        got = pc.tee(open_at[t], *pc.expected(*sizes[target.id()]))
+                        if got["way"] is not None and got["branch"]["facing"] @ way > 0.999 and abs((got["branch"]["at"] - near) @ got["way"]) <= 1:
+                            hit = True
+                if not hit:
+                    problems.append(f"{say}: isn't joined to a tee in {target.Name} at that place")
+                held.append({which: f"tee in {target.Name}"})
+                continue
+            else:
+                parts = [p for p in [target, *ue.get_decomposition(target)] if getattr(p, "Representation", None)]
+                nozzles = [m for p in parts for m in pc.mouths(*fine(p))]
+                tried = sorted(((pc.meets(m, nozzles), k) for k, m in enumerate(ends)), key=lambda r: (len(r[0]["problems"]), r[0].get("gap_mm", 1e9), r[1]))
+                got = tried[0][0] if tried else {"problems": ["the run has no open end left"]}
+                problems += [f"{say}: {p}" for p in got["problems"][:2]]
+                held.append({which: target.Name, **{k: x for k, x in got.items() if k != "problems"}})
+                hit = [ends[tried[0][1]]] if tried and not got["problems"] else []
+            ends = [m for m in ends if not any(m is h for h in hit)]
+        for m in ends:
+            loose_ends.append(f"{f['name']} is open at {[round(float(c)) for c in m['at']]}, where nothing joins it")
+        moves = [{k.removesuffix("_mm"): [float(res.value(c)) + (floor if i == 2 else 0) for i, c in enumerate(x)] if k == "at_mm"
+                  else float(res.value(x)) + (floor if k == "z_mm" else 0) for k, x in m.items()} for m in f.get("via", [])]
+        missed = pc.moves_missed([m for i in mine for m in open_at[i]], moves)
+        problems += [f"{f['name']} doesn't follow its move {x}" for x in missed]
+        m = measured[f["name"]]
+        rows.append({"pipe": f["name"], "size": f["size"], "pipe_m": round(sum(m["pipes"]) / 1000, 3), "bends": len(m["bends"]), "tees": m["tees"],
+                     "flanges": m["flanges"], "ends": held})
+    every = set().union(*runs.values())
+    group = {i: s for s, ids in runs.items() for i in ids}
+    links = {i: {i} for i in every}
+    for a, b in map(tuple, joined):  # what hangs together
+        whole = links[a] | links[b]
+        for i in whole:
+            links[i] = whole
+    for s, ids in runs.items():
+        if ids and len({frozenset(links[i]) for i in ids}) > 1:
+            problems.append(f"{ifc.by_id(s).Name} is in {len({frozenset(links[i]) for i in ids})} separate pieces")
+    others = [e for e in scene()["elements"]]
+    hits = scene()["tree"].clash_intersection_many([ifc.by_id(i) for i in every], others, tolerance=0.001, check_all=True) if every else []
+    seen = set()
+    for h in hits:
+        a, b = h.a.id(), h.b.id()
+        a, b = (a, b) if a in every else (b, a)
+        if a == b or frozenset((a, b)) in joined or frozenset((a, b)) in seen:
+            continue
+        seen.add(frozenset((a, b)))
+        name, other = ifc.by_id(group[a]).Name, ifc.by_id(b)
+        if b not in every and any(other.is_a(c) for c in ("IfcWall", "IfcSlab", "IfcRoof", "IfcCovering", "IfcCurtainWall")):
+            say = f"{name} goes through {other.Name or other.is_a()}: it needs an opening there"
+            warnings += [say] if say not in warnings else []
+        else:
+            problems.append(f"{ifc.by_id(a).Name} runs into {other.Name or other.is_a()} ({h.distance * 1000:.0f} mm)")
+            flagged.add(a)
+    problems += pc.list_problems(pc.read_list(folder / "pipes.csv"), measured)
+    problems += loose_ends  # last: mostly what follows from the faults above
+    return not problems, {"pipes": rows, "joints": len(pairs), "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def c_clearance():
+    """The free space the job asks for beside equipment: nothing in the way, other than what `ignore` names."""
+    import pipecheck as pc
+    rows, ok = [], True
+    for item in v["clearance"]:
+        el = res.element(item["around"])
+        parts = [p for p in [el, *ue.get_decomposition(el)] if p.id() in scene()["mesh"]]
+        if not parts:
+            raise ValueError(f"{item['around']} has no geometry to keep space around")
+        m = placement_mm(el)
+        if abs(m[2, 2] - 1) > 1e-6:
+            raise ValueError(f"{el.Name}: space can only be kept beside something that stands upright")
+        own = lambda verts: (verts - m[:3, 3]) @ m[:3, :3]  # noqa: E731
+        verts = np.vstack([own(scene()["mesh"][p.id()][0]) for p in parts])
+        st = storey_of(el)
+        floor = (placement_mm(st)[2, 3] if st else 0) - m[2, 3]
+        skip = {p.id() for p in parts} | ({e.id() for e in sel.filter_elements(ifc, item["ignore"])} if "ignore" in item else set())
+        for zone in pc.zones(verts.min(0), verts.max(0), item["sides"], item["distance_mm"], floor, item.get("height_mm", 2000)):
+            there = []
+            for e in scene()["elements"]:
+                if e.id() not in skip:
+                    far = pc.reaches(own(scene()["mesh"][e.id()][0]), scene()["mesh"][e.id()][1], zone["lo"], zone["hi"])
+                    if far:
+                        there.append((far, e.Name or e.is_a()))
+                        flagged.add(e.id())
+            ok &= not there
+            rows.append({"around": el.Name, "side": zone["side"], "distance_mm": item["distance_mm"], "ok": not there,
+                         **({"in_the_way": [f"{n} ({s:.0f} mm of it)" for s, n in sorted(there, reverse=True)[:8]]} if there else {})})
+    return ok, {"zones": rows}
+
+
 flagged = set()  # entity ids the layout check points at: red in the previews
 
 
@@ -1288,8 +1451,9 @@ def c_bonsai_and_preview():
         ok, why = render_preview(folder / "preview.png", shown)
         previews["preview.png"] = {"ok": ok, "detail": why, "frames": "whole model"}
         named = [e for k, e in aliases.items() if k not in ("project", "site", "building", "body") and e.is_a("IfcProduct")]
-        named += [p for e in named if not e.Representation for p in (ue.get_parts(e) or [])]  # assemblies: their parts
-        focus_ids = {e.id() for e in named if e.Representation}
+        named += [p for e in aliases.values() if e.is_a("IfcSystem") for r in e.IsGroupedBy for p in r.RelatedObjects]  # a pipe run's pieces
+        named += [p for e in named if not getattr(e, "Representation", None) for p in (ue.get_parts(e) or [])]  # assemblies: their parts
+        focus_ids = {e.id() for e in named if getattr(e, "Representation", None)}
         focus = [loaded[i] for i in focus_ids if i in loaded]
         if focus and len(focus) < len(shown):
             ok2, why2 = render_preview(folder / "preview_focus.png", focus, isolate=True)
@@ -1307,7 +1471,7 @@ try:
     if job["document_type"] == "ifc_edit":
         check("base_preserved", c_base_preserved)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
-                    ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("ids", c_ids)):
+                    ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:
             check(key, fn)
     if job["outputs"].get("quantities"):
@@ -1317,7 +1481,7 @@ try:
     if swing_jobs() or native.get("door_swings"):
         check("door_swings", c_door_swings)
     for op, name, fn in (("column", "columns", c_columns), ("beam", "beams", c_beams), ("stair", "stairs", c_stairs), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
-                         ("curved_wall", "curved_walls", c_curved_walls)):
+                         ("curved_wall", "curved_walls", c_curved_walls), ("pipe", "pipes", c_pipes)):
         if native.get("built", {}).get(op) or of_kind(op):
             check(name, fn)
     if job["outputs"].get("drawings"):

@@ -21,7 +21,8 @@ SYNONYMS = {"wall": "host", "slab": "host", "storey": "container", "story": "con
             "position_mm": "location_mm", "position": "location_mm", "origin_mm": "location_mm", "origin": "location_mm",
             "rotation": "rotation_z_deg", "polygon_mm": "outline_mm", "points_mm": "outline_mm", "alias": "as", "id": "as",
             "sill_height_mm": "sill_mm", "elevation_mm": "base_mm", "class": "ifc_class", "function": "call",
-            "arguments": "args", "direction": "direction_deg", "slope_deg": "pitch_deg", "angle_deg": "pitch_deg"}
+            "arguments": "args", "route": "via", "waypoints": "via", "path_mm": "via", "dn": "size", "diameter": "size", "nominal_size": "size",
+            "start": "from", "end": "to", "nozzle": "on", "direction": "direction_deg", "slope_deg": "pitch_deg", "angle_deg": "pitch_deg"}
 
 
 @lru_cache(maxsize=1)
@@ -177,9 +178,9 @@ def _shapes(name="shapes"):
     return module
 
 
-def _unbuildable(f, parameters, stair=None):
-    """Why this wall, column, beam, stair, railing or roof can't be built, or None (also when a number isn't known until the run). stair:
-    the feature a railing goes on."""
+def _unbuildable(f, parameters, stair=None, pipes=None):
+    """Why this wall, column, beam, stair, railing, roof or pipe can't be built, or None (also when a number isn't known until the run).
+    stair: the feature a railing goes on. pipes: the earlier pipe features by alias."""
     shapes = _shapes()
     def n(field, default=None, of=f): return _number(of.get(field, default), parameters)
     def many(field, *keys): return [{**p, **{k: n(k + "_mm", 0, p) for k in keys if k + "_mm" in p}} for p in f.get(field, [])]
@@ -231,8 +232,60 @@ def _unbuildable(f, parameters, stair=None):
             numbers = [*size, n("pitch_deg"), n("thickness_mm"), n("overhang_mm", 0)]
             if None not in [*numbers, *(w[k] for w in wings for k in ("offset", "width", "length"))]:
                 shapes.roof(f["shape"], *numbers, ridge=f.get("ridge"), low_side=f.get("low_side"), wings=wings)
+        elif f["op"] == "pipe":
+            return _unbuildable_pipe(f, parameters, pipes or {})
     except ValueError as exc:
         return str(exc)
+
+
+def _unbuildable_pipe(f, parameters, pipes):
+    piping = _shapes("piping")
+    n = lambda v: _number(v, parameters)  # noqa: E731
+    wall = n(f["wall_mm"]) if "wall_mm" in f else None
+    size = piping.pipe_size(f["size"], wall)
+    for which in ("from", "to"):
+        main = pipes.get(str(f[which].get("on"))[1:])
+        if main:
+            try:
+                piping.tee_reach(piping.pipe_size(main["size"]), size)
+            except ValueError as exc:
+                return f"{which}: {exc}"
+    if "on" in f["from"] or "on" in f["to"]:
+        return None  # the nozzle is only known in the run
+    ends = [f["from"], f["to"]]
+    moves = [{k.removesuffix("_mm"): [n(c) for c in v] if k == "at_mm" else n(v) for k, v in m.items()} for m in f.get("via", [])]
+    at = [[n(c) for c in e["at_mm"]] for e in ends]
+    out = [n(e["out_mm"]) if "out_mm" in e else None for e in ends]
+    known = [*at[0], *at[1], *(c for m in moves for v in m.values() for c in (v if isinstance(v, list) else [v])),
+             *(o for o, e in zip(out, ends) if "out_mm" in e)]
+    if None not in known:
+        hold = tuple(piping.FLANGES[e["flange"]][size["dn"]][5] if "flange" in e else 0.0 for e in ends)
+        piping.route(at[0], -piping.FACINGS[ends[0]["facing"]], at[1], -piping.FACINGS[ends[1]["facing"]], moves, size["radius"], hold, tuple(out))
+
+
+def _pipe_fields(f, pipes, places):
+    """What is wrong with the mix of fields at a pipe's ends. places: aliases of storeys and the like, which have no nozzles."""
+    out = []
+    for which in ("from", "to"):
+        e = f[which]
+        if "on" not in e:
+            if "at_mm" not in e or "facing" not in e:
+                out.append(f"{which}: an open end needs at_mm and facing (or give `on`, the equipment or pipe it joins)")
+            if "near_mm" in e:
+                out.append(f"{which}: near_mm picks a nozzle of `on`; an open end has at_mm")
+            continue
+        name = str(e["on"])[1:]
+        if "at_mm" in e:
+            out.append(f"{which}: at_mm is for an open end; with `on` the nozzle or near_mm says where")
+        elif isinstance(e["on"], str) and name in places:
+            out.append(f"{which}: `on` must be a piece of equipment or an earlier pipe, not {e['on']}")
+        elif name in pipes:
+            missing = [k for k in ("near_mm", "facing") if k not in e]
+            if missing:
+                out.append(f"{which}: a branch from another pipe needs {' and '.join(missing)}: where along it, and which way it leaves")
+            if "flange" in e:
+                out.append(f"{which}: a branch is welded into a tee; leave out flange")
+    return out
 
 
 def _railing_fields(f, stairs):
@@ -323,7 +376,7 @@ def _rules(job) -> list[str]:
         elif deps[name]["kind"] != kind:
             problems.append(f"{where}: dependency '{name}' must be kind '{kind}', not '{deps[name]['kind']}'")
 
-    defined, stairs = set(PREDEFINED), {}
+    defined, stairs, pipes, places = set(PREDEFINED), {}, {}, set(PREDEFINED)
     for i, f in enumerate(features):
         where = f"features[{i}] ({f['op']})"
         for name in sorted(_aliases_used(f) - defined):
@@ -369,14 +422,21 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: landing {k}: gap_mm is the space between the flights of a half turn; leave it out")
         if f["op"] == "railing":
             problems += [f"{where}: {p}" for p in _railing_fields(f, stairs)]
+        if f["op"] == "pipe":
+            problems += [f"{where}: {p}" for p in _pipe_fields(f, pipes, places)]
+        if f["op"] in ("place", "remove") and str(f["element"])[1:] in pipes:
+            problems.append(f"{where}: {f['element']} is a pipe of this job: it follows its ends, so change those (or leave the pipe out) instead")
         if f["op"] == "stair" and "as" in f:
             stairs[f["as"]] = f
-        if f["op"] in ("wall", "column", "beam", "stair", "railing", "roof") and not any(p.startswith(where) for p in problems):
-            why = _unbuildable(f, job["parameters"], stairs.get(str(f.get("on"))[1:]))
+        if f["op"] in ("wall", "column", "beam", "stair", "railing", "roof", "pipe") and not any(p.startswith(where) for p in problems):
+            why = _unbuildable(f, job["parameters"], stairs.get(str(f.get("on"))[1:]), pipes)
             if why:
                 problems.append(f"{where}: {why}")
+        if f["op"] == "pipe" and "as" in f:
+            pipes[f["as"]] = f
         if f["op"] == "new_project":
             defined |= {s["as"] for s in f.get("storeys", []) if "as" in s}
+            places |= {s["as"] for s in f.get("storeys", []) if "as" in s}
         if "as" in f:
             if f["as"] in defined:
                 problems.append(f"{where}: alias '{f['as']}' is already defined")

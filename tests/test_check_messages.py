@@ -191,3 +191,62 @@ def test_columns_and_beams_are_accepted(feature):
     ({k: v for k, v in BEAM.items() if k != "top_mm"}, "top_mm")])
 def test_columns_and_beams_that_cannot_be_built(feature, says):
     assert says in only(check(room(feature)))
+
+
+# ---- pipes
+
+FREE = {"at_mm": [0, 0, 1000], "facing": "-x"}
+MAIN = {"op": "pipe", "name": "P-1", "container": "$g", "size": "DN100", "from": FREE, "to": {"at_mm": [4000, 0, 1000], "facing": "+x"}, "as": "p1"}
+
+
+def run(**fields):
+    return {**{k: v for k, v in MAIN.items() if k != "as"}, "name": "P-2", **fields}
+
+
+@pytest.mark.parametrize("fields", [
+    {},
+    {"via": [{"x_mm": 1000}, {"z_mm": {"sum": [2000, 400]}}, {"at_mm": [3000, 0, 2400]}, {"z_mm": 1000}]},
+    {"size": "DN50", "from": {"on": "$p1", "near_mm": [2000, 0, 1000], "facing": "+z"}, "to": {"at_mm": [2000, 0, 3000], "facing": "+z"}},
+    {"wall_mm": 6.3, "material": "S235", "from": {**FREE, "flange": "PN16", "out_mm": 500}},
+])
+def test_pipes_that_can_be_built(fields):
+    assert check(room(MAIN, run(**fields))) == []
+
+
+@pytest.mark.parametrize("fields,says", [
+    ({"size": "DN90"}, "unknown pipe size 'DN90'"),
+    ({"wall_mm": 80}, "doesn't fit DN100"),
+    ({"from": {"at_mm": [0, 0, 1000]}}, "from: an open end needs at_mm and facing"),
+    ({"from": {"on": "$p1", "facing": "+z"}}, "from: a branch from another pipe needs near_mm"),
+    ({"from": {"on": "$p1", "near_mm": [2000, 0, 1000], "facing": "+z", "flange": "PN16"}}, "from: a branch is welded into a tee"),
+    ({"from": {"on": "$p1", "at_mm": [2000, 0, 1000], "facing": "+z"}}, "from: at_mm is for an open end"),
+    ({"from": {"on": "$g"}}, "from: `on` must be"),
+    ({"size": "DN150", "from": {"on": "$p1", "near_mm": [2000, 0, 1000], "facing": "+z"}}, "larger than the pipe it leaves"),
+    ({"via": [{"x_mm": 2000}, {"y_mm": 100}, {"x_mm": 3000}]}, "the leg from [2000, 0, 1000]"),
+    ({"via": [{"x_mm": 2000, "y_mm": 100}]}, "via/0"),
+])
+def test_a_pipe_that_cannot_be_built_says_why(fields, says):
+    problems = check(room(MAIN, run(**fields)))
+    assert any(says in p for p in problems), problems
+
+
+def test_a_pipe_is_not_moved_or_removed():
+    p = check(room(MAIN, {"op": "place", "element": "$p1", "location_mm": [0, 0, 0]}))
+    assert len(p) == 1 and "follows its ends" in p[0]
+
+
+def test_what_people_call_a_pipe_s_fields():
+    p = " ".join(check(room({**{k: v for k, v in MAIN.items() if k not in ("size", "as")}, "dn": "DN100", "route": [{"x_mm": 1000}]})))
+    assert "did you mean 'size'" in p and "did you mean 'via'" in p
+
+
+@pytest.mark.parametrize("item,says", [
+    ({"around": "$w1", "sides": ["+x"], "distance_mm": 800}, None),
+    ({"around": "$w1", "sides": ["+x", "-y"], "distance_mm": 800, "height_mm": 2100, "ignore": "IfcDoor"}, None),
+    ({"around": "$w1", "sides": [], "distance_mm": 800}, "sides"), ({"around": "$w1", "sides": ["+z"], "distance_mm": 800}, "+z"),
+    ({"around": "$nope", "sides": ["+x"], "distance_mm": 800}, "$nope"), ({"around": "$w1", "sides": ["+x"], "distance_mm": 0}, "0")])
+def test_room_to_work_around_something(item, says):
+    job = room()
+    job["validation"]["clearance"] = [item]
+    problems = check(job)
+    assert problems == [] if says is None else says in only(problems)

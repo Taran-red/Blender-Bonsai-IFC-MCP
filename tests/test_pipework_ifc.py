@@ -1,0 +1,182 @@
+"""Pipe runs as real IFC (blender/pipework.py), in millimetre and metre models and in IFC2X3, measured from their geometry with
+the verifier's code. Needs IfcOpenShell 0.9 like test_elements_ifc.py; skipped otherwise."""
+import math
+
+import numpy as np
+import pytest
+
+from test_elements_ifc import model  # noqa: I001  (also puts blender/ on the path, and skips without IfcOpenShell 0.9)
+
+import ifcopenshell.api as api  # noqa: E402
+import ifcopenshell.geom  # noqa: E402
+import ifcopenshell.util.element as ue  # noqa: E402
+import ifcopenshell.util.system as us  # noqa: E402
+import ifcopenshell.validate  # noqa: E402
+
+import pipecheck as pc  # noqa: E402
+import pipework  # noqa: E402
+from common import Resolver, matrix_mm  # noqa: E402
+from elements import model_units  # noqa: E402
+
+KINDS = [("IFC4", "MILLI"), ("IFC4", None), ("IFC2X3", "MILLI")]
+
+
+def fine(el):
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", True)
+    s.set("mesher-angular-deflection", 0.2)
+    s.set("mesher-linear-deflection", 0.0005)
+    g = ifcopenshell.geom.create_shape(s, el).geometry
+    return np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3)
+
+
+class Plant:
+    """A model with equipment to pipe up."""
+
+    def __init__(self, version="IFC4", prefix="MILLI"):
+        self.ifc, make = model(version, prefix)
+        self.body = next(c for c in self.ifc.by_type("IfcGeometricRepresentationSubContext") if c.ContextIdentifier == "Body")
+        self.aliases = {"g": self.ifc.by_type("IfcBuildingStorey")[0], "u": self.ifc.by_type("IfcBuildingStorey")[1]}
+
+    def equipment(self, alias, at, turn=0, flanged=None, od=114.3, bore=107.1, long=200):
+        """Something with one nozzle: a hollow stub from its origin out along its own +X, `long` mm, or a flange (od, circle, n, hole)."""
+        f, u = self.ifc, lambda v: float(model_units(self.ifc, v))
+        circle = lambda x, y, d: f.createIfcCircle(f.createIfcAxis2Placement2D(f.createIfcCartesianPoint((u(x), u(y)))), u(d / 2))  # noqa: E731
+        holes = [circle(0, 0, bore)]
+        if flanged:
+            od, pcd, n, hole = flanged
+            holes += [circle(pcd / 2 * math.cos(a), pcd / 2 * math.sin(a), hole) for a in (np.arange(n) + 0.5) * 2 * math.pi / n]
+        profile = f.createIfcArbitraryProfileDefWithVoids("AREA", None, circle(0, 0, od), holes)
+        place = f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((0.0, 0.0, 0.0)), f.createIfcDirection((1.0, 0.0, 0.0)),
+                                            f.createIfcDirection((0.0, 1.0, 0.0)))
+        solid = f.createIfcExtrudedAreaSolid(profile, place, f.createIfcDirection((0.0, 0.0, 1.0)), u(long))
+        el = api.root.create_entity(f, ifc_class="IfcBuildingElementProxy", name=alias)
+        api.spatial.assign_container(f, relating_structure=self.aliases["g"], products=[el])
+        api.geometry.edit_object_placement(f, product=el, matrix=matrix_mm(at, turn), is_si=True)
+        api.geometry.assign_representation(f, product=el, representation=f.createIfcShapeRepresentation(self.body, "Body", "SweptSolid", [solid]))
+        self.aliases[alias] = el
+        return el
+
+    def pipe(self, alias, **f):
+        run = pipework.pipe(self.ifc, Resolver(self.ifc, {}, self.aliases), self.body, {"name": alias.upper(), "container": "$g", "size": "DN100", **f})
+        self.aliases[alias] = run
+        return run
+
+    def open_ends(self, run):
+        """(pairs that meet, open mouths) over a run's pieces, measured."""
+        return pc.joints({p.id(): pc.mouths(*fine(p)) for p in pipework.members(run)})
+
+
+def kinds(run):
+    return [ue.get_predefined_type(p) or p.is_a() for p in pipework.members(run)]
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_a_welded_run_joins_two_nozzles(version, prefix):
+    p = Plant(version, prefix)
+    a, b = p.equipment("a", [0, 0, 500]), p.equipment("b", [4000, 2000, 900], 180)
+    run = p.pipe("p", **{"from": {"on": "$a", "facing": "+x"}, "to": {"on": "$b", "facing": "+x"}, "via": [{"z_mm": 2400}]}, material="S235")
+    pipework.finish(p.ifc)
+    assert run.is_a("IfcSystem") and run.Name == "P"
+    pieces = pipework.members(run)
+    assert all(q.is_a("IfcFlowSegment") or q.is_a("IfcFlowFitting") for q in pieces)
+    assert [m.Name for m in ue.get_materials(pieces[0])] == ["S235"]
+    pairs, loose = p.open_ends(run)
+    assert len(pairs) == len(pieces) - 1 and len(loose) == 2
+    for _, end in loose:
+        assert any(pc.meets(end, pc.mouths(*fine(e)))["problems"] == [] for e in (a, b)), end
+    for q in pieces:
+        m = (pc.straight if q.is_a("IfcFlowSegment") else pc.bend)(*fine(q), *pc.expected("DN100"))
+        assert m["problems"] == [], (q.Name, m)
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(p.ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_flanges_bolt_on_with_their_holes_in_line(version, prefix):
+    p = Plant(version, prefix)
+    a = p.equipment("a", [0, 0, 500], 30, flanged=(220, 180, 8, 18), long=20)
+    run = p.pipe("p", **{"from": {"on": "$a", "facing": "+x"}, "to": {"at_mm": [3000, 4000, 2000], "facing": "+z"}})
+    pieces = pipework.members(run)
+    assert kinds(run)[0] == "CONNECTOR" or version == "IFC2X3"
+    first = pc.mouths(*fine(pieces[0]))
+    face = max(first, key=lambda m: m["od"])
+    met = pc.meets(face, pc.mouths(*fine(a)))
+    assert met["problems"] == [] and met["joined"] == "bolted"
+    _, loose = p.open_ends(run)
+    far = max((m for _, m in loose), key=lambda m: m["at"][2])
+    assert np.allclose(far["at"], (3000, 4000, 2000), atol=0.1) and np.allclose(far["facing"], (0, 0, 1), atol=1e-3)
+
+
+def test_a_branch_goes_into_a_tee():
+    p = Plant()
+    run = p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [3000, 0, 1000], "facing": "+x"}})
+    branch = p.pipe("q", size="DN50", **{"from": {"on": "$p", "near_mm": [1200, 0, 1000], "facing": "+z"},
+                                         "to": {"at_mm": [1200, 1500, 2500], "facing": "+y"}})
+    assert kinds(run) == ["RIGIDSEGMENT", "JUNCTION", "RIGIDSEGMENT"] and kinds(branch) == ["RIGIDSEGMENT", "BEND", "RIGIDSEGMENT"]
+    tee = pipework.members(run)[1]
+    got = pc.mouths(*fine(tee))
+    assert sorted(round(m["od"]) for m in got) == [60, 114, 114]
+    pairs, loose = pc.joints({q.id(): pc.mouths(*fine(q)) for r in (run, branch) for q in pipework.members(r)})
+    assert len(pairs) == 5 and len(loose) == 3
+    assert len(p.ifc.by_type("IfcPipeSegment")) == 4  # the pipe it was cut from is gone
+
+
+def test_every_joint_is_a_connection_between_ports():
+    p = Plant()
+    a = p.equipment("a", [0, 0, 500])
+    run = p.pipe("p", **{"from": {"on": "$a", "facing": "+x"}, "to": {"at_mm": [1500, 0, 2500], "facing": "+z"}})
+    pipework.finish(p.ifc)
+    pieces = pipework.members(run)
+    assert [q.Name for q in pieces] == ["P pipe 1", "P bend 1", "P pipe 2"]
+    for one, two in zip(pieces, pieces[1:]):
+        assert two in {us.get_port_element(us.get_connected_port(x)) for x in us.get_ports(one) if us.get_connected_port(x)}
+    assert [r.RelatedElement for r in a.ConnectedTo] == [pieces[0]]
+
+
+def test_the_nozzle_of_a_part_in_an_assembly():
+    p = Plant()
+    part = p.equipment("a", [1000, 0, 500])
+    whole = api.root.create_entity(p.ifc, ifc_class="IfcElementAssembly", name="skid", predefined_type="NOTDEFINED")
+    api.geometry.edit_object_placement(p.ifc, product=whole, matrix=matrix_mm([1000, 0, 0]), is_si=True)
+    api.aggregate.assign_object(p.ifc, relating_object=whole, products=[part])
+    api.geometry.edit_object_placement(p.ifc, product=part, matrix=matrix_mm([1000, 0, 500]), is_si=True)
+    p.aliases["skid"] = whole
+    run = p.pipe("p", **{"from": {"on": "$skid", "near_mm": [200, 0, 500], "facing": "+x"}, "to": {"at_mm": [3000, 0, 500], "facing": "+x"}})
+    _, loose = p.open_ends(run)
+    assert min(m["at"][0] for _, m in loose) == pytest.approx(1200, abs=0.1)
+
+
+def test_a_bend_declares_what_its_angle_is_in():
+    """Without a unit for angles IfcOpenShell sweeps them backwards, and other programs may read degrees."""
+    p = Plant()
+    assert not [u for u in p.ifc.by_type("IfcSIUnit") if u.UnitType == "PLANEANGLEUNIT"]
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [1200, 1500, 1000], "facing": "+y"}})
+    assert [u.Name for u in p.ifc.by_type("IfcSIUnit") if u.UnitType == "PLANEANGLEUNIT"] == ["RADIAN"]
+    assert len(p.ifc.by_type("IfcUnitAssignment")[0].Units) == 4  # and the length, area and volume units are still there
+
+
+def test_heights_are_above_the_storey():
+    p = Plant()
+    run = p.pipe("p", container="$u", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [3000, 0, 1000], "facing": "+x"}})
+    assert fine(pipework.members(run)[0])[0][:, 2].mean() == pytest.approx(4000, abs=1)
+
+
+def test_mistakes_name_the_pipe_and_the_end():
+    p = Plant()
+    p.equipment("a", [0, 0, 500], od=60.3, bore=54.5)
+    free = {"at_mm": [3000, 0, 500], "facing": "+x"}
+    with pytest.raises(ValueError, match="pipe 'P'.*from.*60.3.*DN50"):
+        p.pipe("p", **{"from": {"on": "$a", "facing": "+x"}, "to": free})
+    with pytest.raises(ValueError, match="pipe 'P'.*from.*no nozzle"):
+        p.pipe("p", **{"from": {"on": "$a", "facing": "+y"}, "to": free})
+
+
+def test_the_list_covers_every_run(tmp_path):
+    p = Plant()
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [3000, 0, 1000], "facing": "+x"}})
+    p.pipe("q", size="DN50", **{"from": {"on": "$p", "near_mm": [1200, 0, 1000], "facing": "+z"}, "to": {"at_mm": [1200, 0, 2500], "facing": "+z"}})
+    pipework.write_list(p.ifc, tmp_path / "pipes.csv")
+    measured = {"P": {"pipes": [1095.0, 1695.0], "bends": [], "tees": 1, "flanges": 0}, "Q": {"pipes": [1411.0], "bends": [], "tees": 0, "flanges": 0}}
+    assert pc.list_problems(pc.read_list(tmp_path / "pipes.csv"), measured) == []

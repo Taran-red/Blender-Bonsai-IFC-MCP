@@ -95,6 +95,9 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 - A **steel frame** of 9 columns and 16 beams (HEA 200, IPE 300, IPE 200) from one step per member and three loops. The
   checker measures each one's place, length and cross-section against the published section tables, and says what
   every beam end rests on.
+- A **plant room**: a tank and two pumps from STEP files joined by five pipe runs in DN100 and DN50, with bends, tees and
+  flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
+  in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line.
 - **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the
   same number in a tag beside every door and window on the plans.
 
@@ -105,6 +108,9 @@ alignment; slabs from any outline; openings with doors and windows (also in othe
 assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters and rotations; property sets;
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
 and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
+
+**Newest, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees and PN16
+or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
 
 **Newer, tested on fewer models:** columns and level beams (steel sections by name, or your own rectangle, round, I, box or pipe); door and window schedules with tags on the plans; stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
 and gable, hip and shed roofs, with wings for L, T, U and cross plans (IFC4 and IFC2X3, millimetre and metre models); the layout check for parts that float, sit on the wrong
@@ -123,6 +129,9 @@ far: a typed steel column.
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
   name is HEA, HEB and IPE; other series need their sizes.
+- Pipe design: no pressure, flow, stress or insulation, and no valves, reducers, supports, slope, gaskets or bolts. A run
+  goes where the job sends it and doesn't look for a way round obstacles; the check fails when it runs into something.
+  Bends are 90° only. On plans, pipes above the cut (1.2 m over the floor) aren't shown, and lines carry no names or dimensions.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
@@ -221,6 +230,9 @@ Ask for what you want in plain words. The agent reads the main skill and writes 
 > Open `C:\projects\office.ifc` and add a 1.2 × 1.5 m window to the east wall of Level 1, 900 mm sill. Don't change
 > anything else.
 
+> Put these two pumps and the tank in the plant room, connect them with DN100 pipe, keep 800 mm clear for maintenance, and
+> give me the drawings and a pipe list.
+
 > Put the pump skid from `skid.step` on the ground floor at (4000, 2500) and check it doesn't clash with anything.
 
 The agent calls `check_job`, then `run_job`, looks at the preview and reports which checks passed, with the path
@@ -271,9 +283,9 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 
 | Part | What you can use |
 |---|---|
-| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `pipe`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
 | Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; elevations named by TrueNorth, a north arrow and door swings on plans) |
-| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls and slab openings the job makes are measured in the model |
+| Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `clearance`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls, slab openings and pipe runs the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:
 [blender_mcp/skills/blender-mcp/SKILL.md](blender_mcp/skills/blender-mcp/SKILL.md). The schema is

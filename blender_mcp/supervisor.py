@@ -33,7 +33,8 @@ ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blen
           "blender/standby.py", "blender/layoutcheck.py", "blender/shapes.py",
           "blender/elementcheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py",
           "blender/railings.py", "blender/railcheck.py", "blender/schedule.py", "blender/schedulecheck.py",
-          "blender/framing.py", "blender/framecheck.py"]
+          "blender/framing.py", "blender/framecheck.py",
+          "blender/piping.py", "blender/pipework.py", "blender/pipecheck.py"]
 
 
 class Rejected(ValueError):
@@ -148,6 +149,8 @@ def declared_outputs(job):
     """Extra files a job's outputs ask for; each must exist and be non-empty to publish."""
     out = job["outputs"]
     names = ["quantities.csv"] if out.get("quantities") else []
+    if any(f["op"] == "pipe" for f in job["features"]):
+        names.append("pipes.csv")
     if out.get("step"):
         names += [out["step"]["file"], "step_readback.json"]
     if out.get("drawings"):

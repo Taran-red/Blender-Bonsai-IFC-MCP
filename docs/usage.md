@@ -67,6 +67,11 @@ files in [samples/](../samples)).
   earlier in the job, round its landings too; `{"container": "$upper", "path_mm": [[x, y], ...]}` stands on a floor, e.g.
   round a stairwell (`closed` joins the ends). `height_mm` is 1000 and `gap_mm` 100 unless given. See
   `jobs/examples/demo-corner-house-r2.json`.
+- `pipe`: a run of steel pipe from one end to the other, with long radius bends, tees and flanges. An end is a nozzle of a piece
+  of equipment (`{"on": "$pump", "facing": "-x"}`, found from its geometry; `facing` and `near_mm` are in the equipment's own
+  axes), a branch from an earlier pipe (`{"on": "$p101", "near_mm": [x, y, z], "facing": "+y"}`, which cuts a tee into it), or an
+  open end (`{"at_mm": [x, y, z], "facing": "+x"}`). `via` lists moves in order: `{"z_mm": 2600}`, `{"x_mm": 5200}` or
+  `{"at_mm": [x, y, z]}`; what is left out is filled in along the axes. See `jobs/examples/demo-plant-room-r1.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first
@@ -107,7 +112,7 @@ unit, written `{"model_mm": 200}`.
 
 ### Checks (`validation`)
 `expect_counts`, `expect_props`, `expect_bbox_mm` (size, and `min_mm` for position), `expect_quantities`,
-`step_match` (inserted STEP solids against their source), `clash`, `ids` (an IDS file), `layout`, `allow_removed`. Always
+`step_match` (inserted STEP solids against their source: size, volume, faces and position), `clash`, `clearance`, `ids` (an IDS file), `layout`, `allow_removed`. Always
 checked too: schema validity (edits are judged only on errors they add), every alias present, every original element
 kept (edits), Bonsai loads every element, previews render and aren't blank. Outputs get their own checks:
 quantities, STEP export (read back and compared), drawings (read back and measured).
@@ -122,7 +127,14 @@ Columns, beams, stairs, railings, roofs, curved walls and slab openings are meas
 - **Railings**: the rail's height all along it, no gap wider than asked, and every post and baluster standing on a step or a
   floor. The default sizes are rules of thumb too: check the local building code.
 - **Curved walls**: both radii, the ends, the height, and each opening's place.
+- **Pipes**: every piece's size, bend radius and angle, every joint, both ends on their nozzles (bolt holes in line) or where the
+  job left them open, every move followed, nothing run into, and `pipes.csv` equal to the measured pieces. Going through a
+  wall, floor or roof is a warning: cut an opening for it. Fit and connection only: no pressure, flow or strength.
 - **Roofs**: the whole plan covered, wings included, pitch, thickness and overhang. Anything sticking into the roof is a warning.
+
+`clearance` keeps space free beside equipment: `[{"around": "$pump", "sides": ["+y", "-y"], "distance_mm": 800}]`. The zone is as
+wide as that side of its bounding box and reaches from the floor to `height_mm` (2000). `ignore` is a selector for what
+may be there.
 
 The **layout check** looks at every part the job made or moved: does it touch something, stand on its own storey, and lie
 near the building? By default it only warns (`warnings` in the result, and the part is red in the previews).
@@ -172,6 +184,7 @@ Everything is published to `runs/<job_id>/verified/`:
 | `quantities.csv` | `outputs.quantities` |
 | `<name>.step` | `outputs.step` |
 | `drawing-*.svg`, `drawings.png`, `drawings.pdf` | `outputs.drawings` |
+| `pipes.csv` | The job has pipe runs: pipe per line with cut lengths, bends, tees, flanges |
 | `schedule.csv` | With drawings, when the model has doors or windows |
 | `clashes.bcf` | Any clash found (open it in a BIM tool) |
 | `worker.log`, `verify.log` | Always |

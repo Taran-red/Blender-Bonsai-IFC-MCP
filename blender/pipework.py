@@ -1,0 +1,264 @@
+"""Pipe runs as IFC: one system (IfcDistributionSystem, IfcSystem in IFC2X3) per run, whose members are its pipes, bends, tees and
+flanges, each a solid of its own with a shared type. The numbers come from piping.py; the verifier measures with pipecheck.py.
+
+An end is on a piece of equipment made or loaded earlier (its nozzle is found from its geometry), a tee on an earlier run of this
+job, or free. finish() numbers the pieces and connects them through ports once the job's features are done, because a later branch
+cuts a tee into an earlier run.
+"""
+import csv
+import math
+
+import numpy as np
+import ifcopenshell.api as api
+import ifcopenshell.api.geometry
+import ifcopenshell.api.material
+import ifcopenshell.api.system
+import ifcopenshell.api.type
+import ifcopenshell.geom
+import ifcopenshell.util.element as ue
+import ifcopenshell.util.unit as uu
+
+import piping
+from elements import contain, declare_radians, model_units, num, set_kind, world_si
+
+RUNS = {}  # GlobalId of a run's system -> its numbers and the GlobalIds of its pieces, in order
+KINDS = {"pipe": ("Segment", "RIGIDSEGMENT"), "bend": ("Fitting", "BEND"), "tee": ("Fitting", "JUNCTION"), "flange": ("Fitting", "CONNECTOR")}
+
+
+def members(system):
+    """A run's pieces in order, from its start to its end."""
+    here = {e.GlobalId: e for r in system.IsGroupedBy for e in r.RelatedObjects}
+    return [here[g] for g in RUNS[system.GlobalId]["els"]]
+
+
+# --- solids, in the piece's own axes (mm)
+
+def _axes(ifc, at=(0, 0, 0), axis=(0, 0, 1), ref=(1, 0, 0)):
+    return ifc.createIfcAxis2Placement3D(ifc.createIfcCartesianPoint([float(model_units(ifc, v)) for v in at]),
+                                         ifc.createIfcDirection([float(v) for v in axis]), ifc.createIfcDirection([float(v) for v in ref]))
+
+
+def _flat(ifc, x=0.0, y=0.0):
+    return ifc.createIfcAxis2Placement2D(ifc.createIfcCartesianPoint([float(model_units(ifc, v)) for v in (x, y)]))
+
+
+def _push(ifc, profile, depth, **placed):
+    return ifc.createIfcExtrudedAreaSolid(profile, _axes(ifc, **placed), ifc.createIfcDirection((0.0, 0.0, 1.0)), float(model_units(ifc, depth)))
+
+
+def _turn(ifc, profile, angle, centre=(0, 0, 0), way=(0, 1, 0), **placed):
+    axis = ifc.createIfcAxis1Placement(ifc.createIfcCartesianPoint([float(model_units(ifc, v)) for v in centre]), ifc.createIfcDirection([float(v) for v in way]))
+    return ifc.createIfcRevolvedAreaSolid(profile, _axes(ifc, **placed), axis, angle / uu.calculate_unit_scale(ifc, "PLANEANGLEUNIT"))
+
+
+def _solids(ifc, p, size):
+    """(representation type, items) of one piece."""
+    u = lambda v: float(model_units(ifc, v))  # noqa: E731
+    pipe = lambda s: ifc.createIfcCircleHollowProfileDef("AREA", s["name"], _flat(ifc), u(s["od"] / 2), u(s["wall"]))  # noqa: E731
+    if p["kind"] == "pipe":
+        return "SweptSolid", [_push(ifc, pipe(size), np.linalg.norm(p["end"] - p["start"]))]
+    if p["kind"] == "bend":
+        return "SweptSolid", [_turn(ifc, pipe(size), math.radians(p["angle"]), centre=(p["radius"], 0, 0))]
+    if p["kind"] == "tee":
+        rod = lambda d: ifc.createIfcCircleProfileDef("AREA", None, _flat(ifc), u(d / 2))  # noqa: E731
+        half, up, small, spare = p["half"], p["up"], p["branch"], size["od"] / 10
+        along = {"axis": (1, 0, 0), "ref": (0, 1, 0)}
+        both = ifc.createIfcBooleanResult("UNION", _push(ifc, rod(size["od"]), 2 * half, at=(-half, 0, 0), **along), _push(ifc, rod(small["od"]), up))
+        for bore in (_push(ifc, rod(size["od"] - 2 * size["wall"]), 2 * (half + spare), at=(-half - spare, 0, 0), **along),
+                     _push(ifc, rod(small["od"] - 2 * small["wall"]), up + spare)):
+            both = ifc.createIfcBooleanResult("DIFFERENCE", both, bore)
+        return "CSG", [both]
+    across, thick, circle, count, hole, long, neck = piping.FLANGES[p["standard"]][size["dn"]]
+    ring = lambda x, y, d: ifc.createIfcCircle(_flat(ifc, x, y), u(d / 2))  # noqa: E731
+    bore = size["od"] - 2 * size["wall"]
+    turns = 2 * math.pi * np.arange(count) / count  # the first hole is along the piece's own X
+    disc = ifc.createIfcArbitraryProfileDefWithVoids("AREA", None, ring(0, 0, across), [
+        ring(0, 0, bore), *(ring(circle / 2 * math.cos(t), circle / 2 * math.sin(t), hole) for t in turns)])
+    end = 0.15 * long  # straight part where it is welded to the pipe
+    outline = [(bore / 2, thick), (neck / 2, thick), (size["od"] / 2, long - end), (size["od"] / 2, long), (bore / 2, long)]
+    pts = [ifc.createIfcCartesianPoint((u(x), u(y))) for x, y in outline]
+    hub = ifc.createIfcArbitraryClosedProfileDef("AREA", None, ifc.createIfcPolyline([*pts, pts[0]]))
+    return "SweptSolid", [_push(ifc, disc, thick), _turn(ifc, hub, 2 * math.pi, axis=(0, -1, 0))]
+
+
+def _placed(p):
+    """The piece's own axes in the world, in metres: Z along a pipe, into a bend, out of a tee's branch, into the run at a flange."""
+    if p["kind"] == "flange":
+        at, z, x = p["at"], -p["facing"], p["hole"]
+    elif p["kind"] == "tee":
+        at, z, x = p["at"], p["facing"], p["way"]
+    elif p["kind"] == "bend":
+        at, z, x = p["start"], p["way_in"], p["way_out"]
+    else:
+        at, z = p["start"], (p["end"] - p["start"]) / np.linalg.norm(p["end"] - p["start"])
+        x = np.eye(3)[0 if abs(z[0]) < 0.9 else 1]
+    x = x - (x @ z) * z
+    x /= np.linalg.norm(x)
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = x, np.cross(z, x), z, np.asarray(at) / 1000
+    m[np.abs(m) < 1e-12] = 0
+    return m
+
+
+def _openings(p):
+    """Where a piece is open, start first: (point, way out)."""
+    if p["kind"] == "flange":
+        return [(p["at"], p["facing"]), (p["at"] - p["facing"] * p["length"], -p["facing"])]
+    if p["kind"] == "tee":
+        return [(p["at"] - p["way"] * p["half"], -p["way"]), (p["at"] + p["way"] * p["half"], p["way"]), (p["at"] + p["facing"] * p["up"], p["facing"])]
+    way = (p["end"] - p["start"]) / np.linalg.norm(p["end"] - p["start"])
+    return [(p["start"], -p.get("way_in", way)), (p["end"], p.get("way_out", way))]
+
+
+def _type(ifc, p, size, material):
+    what, kind = KINDS[p["kind"]]
+    name = {"pipe": lambda: f"{size['name']} pipe {size['od']:g} x {size['wall']:g}", "bend": lambda: f"{size['name']} bend {p['angle']:.0f} deg",
+            "tee": lambda: f"{size['name']} x {p['branch']['name']} tee", "flange": lambda: f"{size['name']} {p['standard']} weld neck flange"}[p["kind"]]()
+    ifc_class = f"IfcPipe{what}Type"
+    for t in ifc.by_type(ifc_class):
+        mats = [m.Name for m in ue.get_materials(t)]
+        if t.Name == name and t.PredefinedType == kind and mats == ([material] if material else []):
+            return t
+    made = api.root.create_entity(ifc, ifc_class=ifc_class, name=name, predefined_type=kind)
+    if material:
+        stuff = next((m for m in ifc.by_type("IfcMaterial") if m.Name == material), None) or api.material.add_material(ifc, name=material)
+        api.material.assign_material(ifc, products=[made], type="IfcMaterial", material=stuff)
+    return made
+
+
+def _element(ifc, body, run, p):
+    what, kind = KINDS[p["kind"]]
+    old = ifc.schema == "IFC2X3"
+    el = api.root.create_entity(ifc, ifc_class=f"IfcFlow{what}" if old else f"IfcPipe{what}", name=f"{run['name']} {p['kind']}")
+    if not old:
+        set_kind(el, kind)
+    contain(ifc, ifc.by_guid(run["container"]), el)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=_placed(p))
+    api.type.assign_type(ifc, related_objects=[el], relating_type=_type(ifc, p, run["size"], run["material"]))
+    kind, items = _solids(ifc, p, run["size"])
+    api.geometry.assign_representation(ifc, product=el, representation=ifc.createIfcShapeRepresentation(body, body.ContextIdentifier, kind, items))
+    return el
+
+
+# --- the ends
+
+def _nozzles(ifc, el):
+    """Every nozzle of an element or an assembly's parts, in its own axes (mm)."""
+    s = ifcopenshell.geom.settings()
+    s.set("mesher-angular-deflection", 0.2)
+    s.set("mesher-linear-deflection", 0.0005)
+    into, found = np.linalg.inv(world_si(ifc, el)), []
+    parts = [p for p in [el, *ue.get_decomposition(el)] if getattr(p, "Representation", None)]
+    if not parts:
+        raise ValueError(f"{el.Name or el.is_a()} has no geometry to find a nozzle on")
+    for part in parts:
+        g = ifcopenshell.geom.create_shape(s, part).geometry
+        m = into @ world_si(ifc, part)
+        verts = (np.array(g.verts).reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]) * 1000
+        found += piping.rings(verts, np.array(g.faces).reshape(-1, 3))
+    return piping.outermost(found)
+
+
+def _end(ifc, res, body, e, size, floor):
+    """One end of a run: {"at", "way" (the run leaves along it), "flange", "hole", "out", "meets"}."""
+    out = {"flange": None, "hole": None, "out": num(res, e["out_mm"]) if "out_mm" in e else None, "meets": None}
+    spot = lambda k: np.array([num(res, c) for c in e[k]]) if k in e else None  # noqa: E731
+    lift = np.array([0, 0, floor])
+    if "on" not in e:
+        return {**out, "at": spot("at_mm") + lift, "way": -piping.FACINGS[e["facing"]], "flange": e.get("flange")}
+    target = res.element(e["on"])
+    if target.GlobalId in RUNS:
+        run = RUNS[target.GlobalId]
+        i, new, at = piping.tee(run["pieces"], spot("near_mm") + lift, piping.FACINGS[e["facing"]], run["size"], size)
+        api.root.remove_product(ifc, product=ifc.by_guid(run["els"][i]))
+        made = [_element(ifc, body, run, p) for p in new]
+        api.system.assign_system(ifc, products=made, system=target)
+        run["pieces"][i:i + 1], run["els"][i:i + 1] = new, [m.GlobalId for m in made]
+        return {**out, "at": at, "way": piping.FACINGS[e["facing"]], "meets": next(m.GlobalId for m, p in zip(made, new) if p["kind"] == "tee")}
+    ring = piping.pick_ring(_nozzles(ifc, target), e.get("facing"), spot("near_mm"))
+    m = world_si(ifc, target)
+    return {**out, "at": m[:3, :3] @ ring["at"] + m[:3, 3] * 1000, "way": m[:3, :3] @ ring["facing"], "flange": piping.joint(size, ring, e.get("flange")),
+            "hole": m[:3, :3] @ ring["hole"] if ring["bolts"] else None, "meets": target.GlobalId}
+
+
+# --- the run
+
+def pipe(ifc, res, body, f):
+    """A run of pipe from one end to the other: straight out of each nozzle, along the moves in `via`, and along the axes for the rest."""
+    say = f"pipe '{f['name']}': "
+    try:
+        size = piping.pipe_size(f["size"], num(res, f["wall_mm"]) if "wall_mm" in f else None)
+        container = res.element(f["container"])
+        floor = world_si(ifc, container)[2, 3] * 1000
+        ends = []
+        for which in ("from", "to"):
+            try:
+                ends.append(_end(ifc, res, body, f[which], size, floor))
+            except ValueError as exc:
+                raise ValueError(f"{which}: {exc}") from None
+        a, b = ends
+        moves = [{"at": np.array([num(res, c) for c in m["at_mm"]]) + [0, 0, floor]} if "at_mm" in m else
+                 {k[0]: num(res, v) + (floor if k == "z_mm" else 0) for k, v in m.items()} for m in f.get("via", [])]
+        hold = tuple(piping.FLANGES[e["flange"]][size["dn"]][5] if e["flange"] else 0.0 for e in ends)
+        line = piping.route(a["at"], a["way"], b["at"], b["way"], moves, size["radius"], hold, (a["out"], b["out"]))
+    except ValueError as exc:
+        raise ValueError(say + str(exc)) from None
+    declare_radians(ifc)
+    system = api.system.add_system(ifc)
+    system.Name = f["name"]
+    run = {"name": f["name"], "size": size, "container": container.GlobalId, "material": f.get("material"),
+           "pieces": piping.pieces(line, size, a["flange"], b["flange"], (a["hole"], b["hole"])), "meets": (a["meets"], b["meets"])}
+    made = [_element(ifc, body, run, p) for p in run["pieces"]]
+    api.system.assign_system(ifc, products=made, system=system)
+    run["els"] = [m.GlobalId for m in made]
+    RUNS[system.GlobalId] = run
+    return system
+
+
+def _mine(ifc):
+    """The runs made in this file whose pieces are all still there."""
+    for guid, run in RUNS.items():
+        try:
+            yield run, [ifc.by_guid(g) for g in run["els"]], ifc.by_guid(guid)
+        except RuntimeError:
+            pass  # another file's, or a later feature removed some of it
+
+
+def finish(ifc):
+    """Number each run's pieces, give each a port at every opening, and connect what meets."""
+    ports = {}
+    for run, els, _ in _mine(ifc):
+        count = {}
+        for p, el in zip(run["pieces"], els):
+            count[p["kind"]] = count.get(p["kind"], 0) + 1
+            el.Name = f"{run['name']} {p['kind']} {count[p['kind']]}"
+            ports[el.GlobalId] = []
+            for at, way in _openings(p):
+                port = api.system.add_port(ifc)
+                port.Name = f"{el.Name} port {len(ports[el.GlobalId]) + 1}"
+                m = _placed({"kind": "pipe", "start": at, "end": at + way})
+                api.geometry.edit_object_placement(ifc, product=port, matrix=m, is_si=True)
+                api.system.assign_port(ifc, element=el, port=port)
+                api.geometry.edit_object_placement(ifc, product=port, matrix=m, is_si=True)
+                ports[el.GlobalId].append(port)
+        for one, two in zip(els, els[1:]):
+            api.system.connect_port(ifc, ports[one.GlobalId][1], ports[two.GlobalId][0])
+    for run, els, _ in _mine(ifc):
+        for guid, el, k in zip(run["meets"], (els[0], els[-1]), (0, 1)):
+            if guid in ports:  # a tee: its third opening
+                api.system.connect_port(ifc, ports[guid][2], ports[el.GlobalId][k])
+            elif guid:
+                try:
+                    api.geometry.connect_element(ifc, relating_element=ifc.by_guid(guid), related_element=el)
+                except RuntimeError:
+                    pass  # the equipment was removed later
+
+
+def write_list(ifc, path):
+    """pipes.csv: per run its metres of pipe with the cut lengths, and its fittings."""
+    rows = [r for run, _, _ in _mine(ifc) for r in piping.listed(run["name"], run["size"], run["pieces"])]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, ["Line", "Item", "Size", "Quantity", "Unit", "Cut lengths (mm)"])
+        w.writeheader()
+        w.writerows(rows)
+    return len(rows)

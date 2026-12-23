@@ -86,7 +86,20 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     an eaves side. Make the larger rectangle the main part.
     Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
     (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings).
-  Not covered: sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
+  - `pipe`: a run of steel pipe from one end to the other, made of pipes, 90° long radius bends, tees and weld neck flanges.
+    `name` (the line, P-101), `container`, `size` (DN15-DN300), `from`, `to`, optional `via`, `wall_mm`, `material`. An end is one of:
+    a nozzle, `{"on": "$pump", "facing": "+x"}`: a flat round end with a bore, found from the equipment's geometry. `facing` and
+    `near_mm` are in the equipment's **own** axes, as in its STEP file. When several fit, the run fails and lists them with
+    their positions: copy the right one into `near_mm`. A flanged nozzle gets its matching flange, a plain one is welded;
+    a branch, `{"on": "$p101", "near_mm": [x, y, z], "facing": "+y"}`: a tee cut into an earlier pipe (model XY, height above the
+    storey), on a straight stretch of it, in the same or a smaller size;
+    an open end, `{"at_mm": [x, y, z], "facing": "+x"}`, `facing` pointing out of the pipe, with `"flange": "PN16"` if it has one.
+    `via` steers it: `[{"z_mm": 2600}, {"x_mm": 5200}]` goes up to 2.6 m above the storey, then along X to 5200. It doesn't look for
+    a way round anything: the job fails when it runs into something, so add a move. Cut an `opening` where it passes through a
+    wall, larger than the pipe (without one it is a warning). The job writes `pipes.csv` (cut lengths, bends, tees, flanges).
+    Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
+    pressure, flow, stress or supports. Example: `jobs/examples/demo-plant-room-r1.json`.
+  Not covered: valves, reducers, pipe supports, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (sloping members, other profiles, material layers, types, MEP, relationships). Before writing one, read the
@@ -114,7 +127,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   STEP units (mm, inch) and model units (mm, metre) are converted for you; job numbers stay mm.
 - `insert_assembly` brings a whole STEP assembly in as one IfcElementAssembly: every solid (or `solids: [...]`)
   becomes a part named `<name>/<STEP part name>`. Prefer it to one `insert_step` per part. `step_match` on the
-  assembly alias checks every part.
+  assembly alias checks every part, its position too. A part with a filleted edge comes in as triangles and can slow drawings down.
 - A STEP file's parts are listed after any run that stages it, in `runs/<job_id>/verified/inputs/<dep>.facts.json`
   (or `partial/attempt-N/inputs/`): `label`, `bbox_mm`, `volume_mm3`, `face_types` per solid. Read it to pick
   `solid` indexes; don't guess them from the file name.
@@ -179,14 +192,15 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 ## 4. Validation (always write one)
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
-every product with geometry, previews render and aren't blank. Columns, beams, stairs, railings, roofs and slab openings the job makes are measured
-in the finished model (`columns`, `beams`, `stairs`, `railings`, `roofs`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
+every product with geometry, previews render and aren't blank. Columns, beams, stairs, railings, roofs, pipes and slab openings the job makes are measured
+in the finished model (`columns`, `beams`, `stairs`, `railings`, `roofs`, `pipes`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`
 to allow some); do that for whole buildings. The stair limits are rules of thumb, not a building code: say so. Add what proves *this* job did what was asked:
 `expect_counts`, `expect_props`, `expect_bbox_mm` (size, and `min_mm` for where it is), `step_match` for every inserted
 STEP solid or assembly, `expect_quantities` (SI: m, m², m³; e.g. a wall's `NetSideArea` after its openings, worked out
-by hand first), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching is not a clash), `ids` (an `ids`
+by hand first), `clearance` (`[{"around": "$pump", "sides": ["+y", "-y"], "distance_mm": 800}]`: nothing within 800 mm of those
+sides, in the equipment's own axes, up to `height_mm` 2000; `ignore`: a selector), `clash` (selector queries a/b, `max`, `tolerance_mm`; touching is not a clash), `ids` (an `ids`
 dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `quantities_csv` / `step_export` /
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's

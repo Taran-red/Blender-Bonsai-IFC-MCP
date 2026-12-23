@@ -45,6 +45,13 @@ def model_units(ifc, mm):
     return mm * 0.001 / uu.calculate_unit_scale(ifc)
 
 
+def declare_radians(ifc):
+    """Say what angles are in, for a model that doesn't: IfcOpenShell sweeps a solid backwards when no unit is given."""
+    if uu.get_project_unit(ifc, "PLANEANGLEUNIT") is None:
+        given = ifc.by_type("IfcProject")[0].UnitsInContext
+        given.Units = [*given.Units, ifc.createIfcSIUnit(None, "PLANEANGLEUNIT", None, "RADIAN")]
+
+
 def contain(ifc, container, el):
     if container.is_a("IfcSpatialStructureElement") or container.is_a("IfcSpatialElement"):
         api.spatial.assign_container(ifc, relating_structure=container, products=[el])

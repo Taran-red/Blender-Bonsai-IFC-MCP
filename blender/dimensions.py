@@ -284,8 +284,9 @@ class Model:
             s.set("mesher-angular-deflection", 0.05)
             try:
                 g = ifcopenshell.geom.create_shape(s, el).geometry
-                self._mesh[el.id()] = ([[c * 1000 for c in g.verts[i:i + 3]] for i in range(0, len(g.verts), 3)],
-                                       [g.faces[i:i + 3] for i in range(0, len(g.faces), 3)])
+                verts, faces = g.verts, g.faces  # each read copies the whole list, so read them once
+                self._mesh[el.id()] = ([[c * 1000 for c in verts[i:i + 3]] for i in range(0, len(verts), 3)],
+                                       [faces[i:i + 3] for i in range(0, len(faces), 3)])
             except RuntimeError:  # no usable geometry: nothing to measure
                 self._mesh[el.id()] = ([], [])
         return self._mesh[el.id()]

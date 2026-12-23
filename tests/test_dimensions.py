@@ -186,3 +186,21 @@ def test_a_row_ends_with_the_building_not_with_a_cutting_box():
     wall = rect(0, 0, 10000, 200)
     poking = [{"lo": 9000, "hi": 10150, "near": 0, "bridge": True}]
     assert [x for x, _ in dim.front(wall, poking)] == [0, 10000]
+
+
+def test_a_mesh_is_read_once(monkeypatch):
+    """IfcOpenShell copies the whole list each time .verts is read: reading it per corner took minutes for one pipe bend."""
+    geom = pytest.importorskip("ifcopenshell.geom")
+    reads = []
+
+    class Shape:
+        geometry = property(lambda self: self)
+        verts = property(lambda self: reads.append("verts") or (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0))
+        faces = property(lambda self: reads.append("faces") or (0, 1, 2))
+
+    monkeypatch.setattr(geom, "create_shape", lambda *a: Shape())
+    model = object.__new__(dim.Model)
+    model._mesh = {}
+    el = type("El", (), {"id": lambda self: 7})()
+    assert model.mesh(el) == ([[0, 0, 0], [1000, 0, 0], [0, 1000, 0]], [(0, 1, 2)])
+    assert sorted(reads) == ["faces", "verts"]

@@ -29,6 +29,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-bracket-r2` | The bracket moved to the wall face: exact geometry (7 planes + 10 cylinders, same as the CAD kernel), volume error 0.18 %, wall kept |
 | `skid-assembly-r1` | An 8-part pump skid inserted as one assembly, every part matched to its STEP solid |
 | `skid-ifc4-r1` | The skid as its own IFC4 model: frame, nozzle and motor exact; the tank (filleted, torus face) faceted |
+| `demo-plant-room-r1` | A tank and two pumps (made-up samples from `samples/make_plant_samples.py`) joined by 5 pipe runs: 15.2 m of pipe in 14 pieces, 7 bends, 2 tees, 6 PN16 flanges, 26 joints. Every flange 0 mm off its nozzle with the bolt holes in line, 800 mm free on three sides of both pumps, `pipes.csv` equal to the measured pieces, 8 drawings at 1:50 |
 | `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
 
 ## Working on another tool's model
@@ -75,6 +76,11 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A door's tag drawn over its own swing (64 % of the arc still visible) | The drawings check; tags now keep 2 mm of paper off swings and stairs where there is space |
 | A tampered schedule (a false width, a false quantity, a false sill, a wrong tag, a missing tag, a tag without a visible outline) | All six found by the schedule check |
 | A tampered steel frame (a column moved, one turned a quarter, one lowered, a beam lowered, one too long, a web too thick) | All six found by the columns and beams checks |
+| A pump's base plate 250 mm out of place: the exact form of a STEP part lost the part's own position in its assembly | Looking at the preview. The converter now keeps it, and `step_match` compares positions as well as sizes |
+| Drawings of finely curved parts that never finished (a mesh copied again for every corner) | The plant room: over 100 s before the fix, 18 s after |
+| Pipe bends turning the wrong way in files that don't say what unit angles are in | The pipe tests; models now declare radians |
+| A tampered plant room (a bend moved 5 mm, a pipe 12 mm too thick, a flange turned 10°, a joint missing from the model's data, a pump moved 400 mm, a false bend count) | All six found by the pipes check, and the moved pump by the clearance check too |
+| A pipe through a wall with no hole, and one through two other pipes | The pipes check: a warning for the first, a failure for the second |
 | Outside and room dimensions that don't seem to add up (4,500 against 4,000) | A user reading the plan. Both were right, 250 mm walls apart; plans now say what each runs between |
 | The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |
 
@@ -86,6 +92,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Later jobs (Blender kept started in advance) | ~3–10 s |
 | Command-line run of the drawings + quantities house | ~14 s |
 | The two-storey cottage with drawings and quantities | ~14 s |
+| The plant room with quantities and drawings | ~55 s, plus Blender start-up |
 | Build + checks of a column grid: 15 / 200 / 800 columns (98 / 1,208 / 4,808 features) | ~3 s / ~4 s / ~9 s, plus Blender start-up |
 
 ## Limits

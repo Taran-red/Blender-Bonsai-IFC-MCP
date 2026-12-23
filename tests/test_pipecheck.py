@@ -1,0 +1,216 @@
+"""The verifier's own measuring of pipe runs (blender/pipecheck.py): what is open where, what joins what, and the sizes. The
+meshes are made by the tests, not by the generator."""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "blender"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pipecheck as pc  # noqa: E402
+from pipemesh import counterbore, flange_mesh, joined, lathe, shoulder, tube  # noqa: E402
+
+X, Y, Z = np.eye(3)
+OD, WALL = 114.3, 3.6
+BORE = OD - 2 * WALL
+
+
+def pipe(at, way, long, od=OD, bore=BORE):
+    return tube(at, way, long, od, bore)
+
+
+def bend(at, way_in, way_out, radius, degrees=90, od=OD, bore=BORE, n=48):
+    """A bend from `at`, leaving along way_in and turning towards way_out."""
+    way_in, way_out = np.asarray(way_in, float), np.asarray(way_out, float)
+    centre, side = np.asarray(at, float) + way_out * radius, np.cross(way_in, way_out)
+    rings = []
+    for t in np.radians(np.linspace(0, degrees, n + 1)):
+        out = -way_out * np.cos(t) + way_in * np.sin(t)
+        a = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+        rings.append([centre + out * radius + (np.outer(np.cos(a), out) + np.outer(np.sin(a), side)) * d / 2 for d in (od, bore)])
+    verts = np.vstack([np.vstack(r) for r in rings])
+    faces, m = [], 72
+    for s in range(n):
+        for i in range(m):
+            j = (i + 1) % m
+            for shell, flip in ((0, False), (m, True)):
+                a, b = 2 * m * s + shell + i, 2 * m * s + shell + j
+                c, d = b + 2 * m, a + 2 * m
+                faces += [(a, c, b), (a, d, c)] if flip else [(a, b, c), (a, c, d)]
+    for s, flip in ((0, True), (n, False)):
+        for i in range(m):
+            j, o = (i + 1) % m, 2 * m * s
+            quad = [(o + i, o + j, o + m + j), (o + i, o + m + j, o + m + i)]
+            faces += [q[::-1] for q in quad] if flip else quad
+    return verts, np.array(faces)
+
+
+def test_a_pipe_is_open_at_both_ends():
+    got = sorted(pc.mouths(*pipe((0, 0, 0), X, 1000)), key=lambda m: m["at"][0])
+    assert len(got) == 2 and np.allclose(got[0]["facing"], -X, atol=1e-6) and np.allclose(got[1]["at"], (1000, 0, 0), atol=0.01)
+    assert got[1]["od"] == pytest.approx(OD, abs=0.2) and got[1]["bore"] == pytest.approx(BORE, abs=0.2)
+
+
+def test_a_flange_is_open_at_its_face_and_its_neck_and_shows_its_bolts():
+    whole = joined(flange_mesh((0, 0, 0), X, 220, BORE, 20, 180, 8, 18), pipe((20, 0, 0), X, 32))
+    got = sorted(pc.mouths(*whole), key=lambda m: m["at"][0])
+    assert [round(m["at"][0]) for m in got] == [0, 52]
+    circle, count = got[0]["bolts"]
+    assert circle == pytest.approx(180, abs=1) and count == 8 and got[1]["bolts"] is None
+
+
+def test_a_straight_pipe_is_measured():
+    m = pc.straight(*pipe((100, 0, 0), Z, 2500), OD, WALL)
+    assert m["problems"] == [] and m["length_mm"] == pytest.approx(2500, abs=0.1)
+    assert "across" in " ".join(pc.straight(*pipe((0, 0, 0), Z, 2500, 88.9, 82.5), OD, WALL)["problems"])
+    assert "wall" in " ".join(pc.straight(*pipe((0, 0, 0), Z, 2500, OD, OD - 12), OD, WALL)["problems"])
+
+
+def test_a_bend_is_measured():
+    m = pc.bend(*bend((0, 0, 0), X, Z, 152), OD, WALL)
+    assert m["problems"] == [] and m["angle"] == pytest.approx(90, abs=0.2) and m["radius_mm"] == pytest.approx(152, abs=1)
+    assert pc.bend(*bend((0, 0, 0), X, Z, 152, 45), OD, WALL)["angle"] == pytest.approx(45, abs=0.2)
+
+
+def run():
+    return {"a": pipe((0, 0, 0), X, 848), "b": bend((848, 0, 0), X, Z, 152), "c": pipe((1000, 0, 152), Z, 1848)}
+
+
+def joints(parts):
+    return pc.joints({k: pc.mouths(*m) for k, m in parts.items()})
+
+
+def test_pieces_that_meet_are_joined_and_the_rest_is_open():
+    pairs, loose = joints(run())
+    assert {frozenset(p) for p in pairs} == {frozenset("ab"), frozenset("bc")}
+    assert sorted((k, tuple(np.round(m["at"]))) for k, m in loose) == [("a", (0, 0, 0)), ("c", (1000, 0, 2000))]
+
+
+@pytest.mark.parametrize("moved", [(5, 0, 0), (0, 3, 0), (-4, 0, 0)])
+def test_a_gap_a_step_or_an_overlap_is_not_a_joint(moved):
+    parts = run()
+    v, f = parts["a"]
+    parts["a"] = (v + moved, f)
+    pairs, loose = joints(parts)
+    assert {frozenset(p) for p in pairs} == {frozenset("bc")} and len(loose) == 4
+
+
+def test_a_change_of_size_is_not_a_joint():
+    pairs, _ = joints({"a": pipe((0, 0, 0), X, 500), "b": pipe((500, 0, 0), X, 500, 60.3, 54.5)})
+    assert pairs == []
+
+
+def end(at=(0, 0, 0), facing=X, od=OD, bolts=None):
+    return {"at": np.array(at, float), "facing": np.array(facing, float), "od": od, "bore": BORE, "bolts": bolts, "hole": None}
+
+
+def test_an_end_on_a_nozzle():
+    nozzle = pipe((-250, 0, 0), X, 250, 114, 90)
+    ok = pc.meets(end(facing=-X), pc.mouths(*nozzle))
+    assert ok["problems"] == [] and ok["gap_mm"] < 0.1 and ok["off_centre_mm"] < 0.1
+    assert "12.0 mm short" in pc.meets(end((12, 0, 0), -X), pc.mouths(*nozzle))["problems"][0]
+    assert "4.0 mm off" in pc.meets(end((0, 4, 0), -X), pc.mouths(*nozzle))["problems"][0]
+    turned = np.array([-np.cos(0.05), np.sin(0.05), 0])
+    assert "2.9 degrees" in pc.meets(end((0, 0, 0), turned), pc.mouths(*nozzle))["problems"][0]
+
+
+def test_an_end_that_is_nowhere_near_a_nozzle():
+    assert "no open end" in pc.meets(end((900, 0, 0), -X), pc.mouths(*pipe((-250, 0, 0), X, 250)))["problems"][0]
+
+
+def test_flanges_must_bolt_together():
+    other = joined(flange_mesh((-22, 0, 0), X, 229, 102, 22, 190.5, 8, 19), pipe((-60, 0, 0), X, 38, OD, 102))
+    good = pc.meets(end(facing=-X, od=230, bolts=(190.5, 8)), pc.mouths(*other))
+    assert good["problems"] == [] and good["joined"] == "bolted"
+    turned = {**end(facing=-X, od=230, bolts=(190.5, 8)), "hole": pc.mouths(*other)[0]["hole"] @ [[1, 0, 0], [0, np.cos(0.2), -np.sin(0.2)], [0, np.sin(0.2), np.cos(0.2)]]}
+    assert "holes" in pc.meets(turned, pc.mouths(*other))["problems"][0] and "line up" in pc.meets(turned, pc.mouths(*other))["problems"][0]
+    assert "bolt circle" in pc.meets(end(facing=-X, od=220, bolts=(180, 8)), pc.mouths(*other))["problems"][0]
+    assert "flange" in pc.meets(end(facing=-X), pc.mouths(*other))["problems"][0]
+
+
+def test_reading_the_list(tmp_path):
+    p = tmp_path / "pipes.csv"
+    p.write_text("Line,Item,Size,Quantity,Unit,Cut lengths (mm)\nP-1,Pipe,DN100 (114.3 x 3.6),2.696,m,1848; 848\n"
+                 "P-1,Bend 90 deg,DN100,1,pcs,\n", encoding="utf-8")
+    measured = {"P-1": {"pipes": [848.0, 1848.0], "bends": [90.0], "tees": 0, "flanges": 0}}
+    assert pc.list_problems(pc.read_list(p), measured) == []
+    measured["P-1"]["pipes"] = [848.0, 1700.0]
+    assert "1848" in pc.list_problems(pc.read_list(p), measured)[0]
+    measured["P-1"] = {"pipes": [848.0, 1848.0], "bends": [90.0, 90.0], "tees": 0, "flanges": 1}
+    assert len(pc.list_problems(pc.read_list(p), measured)) == 2
+    assert "P-2" in pc.list_problems(pc.read_list(p), {**measured, "P-2": measured["P-1"]})[-1]
+
+
+# --- room to work around equipment
+
+BOX = (np.array([0.0, 0, 50]), np.array([1000.0, 800, 2000]))
+
+
+def block(lo, hi):
+    lo, hi = np.array(lo, float), np.array(hi, float)
+    v = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)])
+    f = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]
+    return v, np.array(f)
+
+
+def test_what_reaches_into_a_zone():
+    assert pc.reaches(*block((900, 100, 0), (1500, 200, 100)), *BOX) == pytest.approx(100, abs=0.5)
+    assert pc.reaches(*block((1000, 0, 0), (1500, 800, 3000)), *BOX) == 0  # stands against it
+    assert pc.reaches(*block((-500, -500, -200), (3000, 3000, 0)), *BOX) == 0  # the floor
+    assert pc.reaches(*pipe((-500, 400, 1000), X, 3000), *BOX) > 100  # goes right through, with no corner inside
+    assert pc.reaches(*block((-10, -10, 0), (1010, 810, 2100)), *BOX) > 0  # swallows it whole
+
+
+def test_zones_beside_equipment():
+    lo, hi = np.array([0.0, 0, 100]), np.array([1000.0, 600, 900])
+    zones = pc.zones(lo, hi, ["+x", "-y"], 800, floor=0, height=2000)
+    assert [(z["side"], z["lo"].tolist(), z["hi"].tolist()) for z in zones] == [
+        ("+x", [1000, 0, 20], [1800, 600, 2000]), ("-y", [0, -800, 20], [1000, 0, 2000])]
+
+
+# --- the checker's own tables against the generator's: both were typed in, so a slip in either shows
+
+def test_both_tables_say_the_same():
+    import piping
+    assert pc.PIPES == {d: s[:2] for d, s in piping.SIZES.items()}
+    assert pc.BENDS == {d: s[2] for d, s in piping.SIZES.items()}
+    assert pc.FACES == {n: {d: (f[0], f[2], f[3]) for d, f in t.items()} for n, t in piping.FLANGES.items()}
+
+
+def test_a_flange_is_measured():
+    whole = joined(flange_mesh((0, 0, 0), X, 220, BORE, 20, 180, 8, 18), pipe((20, 0, 0), X, 32))
+    assert pc.flange(*whole, OD, WALL, "DN100") == {"standard": "PN16", "problems": []}
+    other = joined(flange_mesh((0, 0, 0), X, 200, BORE, 20, 160, 8, 18), pipe((20, 0, 0), X, 32))
+    assert "no DN100 flange" in pc.flange(*other, OD, WALL, "DN100")["problems"][0]
+
+
+def open_at(*mouths):
+    return [{"at": np.array(a, float), "facing": np.array(w, float), "od": od, "bore": od - 2 * wall, "bolts": None, "hole": None}
+            for a, w, od, wall in mouths]
+
+
+def test_a_tee_is_open_three_ways():
+    good = open_at(((-105, 0, 0), -X, OD, WALL), ((105, 0, 0), X, OD, WALL), ((0, 0, 89), Z, 60.3, 2.9))
+    m = pc.tee(good, OD, WALL)
+    assert m["problems"] == [] and np.allclose(m["way"], X) or np.allclose(m["way"], -X)
+    assert "open" in pc.tee(good[:2], OD, WALL)["problems"][0]
+
+
+def test_moves_are_followed():
+    ends = open_at(((0, 0, 500), -X, OD, WALL), ((700, 0, 652), -Z, OD, WALL), ((700, 0, 2248), Z, OD, WALL), ((852, 0, 2400), -X, OD, WALL))
+    assert pc.moves_missed(ends, [{"x": 700}, {"z": 2400}, {"at": [700, 0, 2400]}]) == []
+    assert pc.moves_missed(ends, [{"x": 710}, {"at": [700, 30, 2400]}]) == ["x_mm 710", "at_mm [700, 30, 2400]"]
+
+
+def test_a_face_round_a_shaft_or_at_the_bottom_of_a_hole_is_not_open():
+    assert pc.mouths(*shoulder()) == []
+    assert [round(m["od"]) for m in pc.mouths(*counterbore())] == [400]
+    assert len(pc.mouths(*lathe((0, 0, 0), X, [(0, 0), (57, 0), (57, 250), (45, 250), (45, 20), (0, 20)]))) == 1
+
+
+def test_a_raised_face_belongs_to_its_flange():
+    raised = joined(flange_mesh((0, 0, 0), X, 220, 158, 18, 180, 8, 18), tube((18, 0, 0), X, 2, 158, BORE))
+    front = [m for m in pc.mouths(*raised) if m["facing"] @ X > 0]
+    assert len(front) == 1 and front[0]["at"][0] == pytest.approx(20) and front[0]["od"] == pytest.approx(220, abs=0.2)
+    assert front[0]["bolts"][1] == 8 and front[0]["bolts"][0] == pytest.approx(180, abs=1)

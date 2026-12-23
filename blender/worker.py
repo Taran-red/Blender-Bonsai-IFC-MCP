@@ -23,6 +23,7 @@ try:
     for mod in ("project", "unit", "context", "root", "aggregate", "spatial", "geometry", "pset"):
         importlib.import_module(f"ifcopenshell.api.{mod}")
     import elements  # noqa: E402  (needs ifcopenshell, so imported here)
+    import pipework  # noqa: E402
     from elements import curved_quantities, railing_length, sloped_quantities  # noqa: E402
     native["ifcopenshell"] = ifcopenshell.version
 except Exception as exc:  # Bonsai/IfcOpenShell missing: the host is not ready
@@ -51,6 +52,7 @@ def op_new_project(f_):
     api.unit.assign_unit(ifc, units=[api.unit.add_si_unit(ifc, unit_type="LENGTHUNIT", prefix="MILLI"),
                                      api.unit.add_si_unit(ifc, unit_type="AREAUNIT"),
                                      api.unit.add_si_unit(ifc, unit_type="VOLUMEUNIT")])
+    elements.declare_radians(ifc)
     aliases["body"] = body_context(ifc)
     if "true_north_deg" in f_:  # anticlockwise from +Y, as IfcOpenShell defines it
         import ifcopenshell.api.georeference  # noqa: F401  (loads api.georeference)
@@ -330,7 +332,7 @@ def element_op(build):
         el = build(ifc, res, aliases["body"], f_)
         if "as" in f_:
             aliases[f_["as"]] = el
-        if f_["op"] in ("slab_opening", "column", "beam", "stair", "railing", "roof"):  # the verifier measures each of these against the job
+        if f_["op"] in ("slab_opening", "column", "beam", "stair", "railing", "roof", "pipe"):  # the verifier measures each of these against the job
             native.setdefault("built", {}).setdefault(f_["op"], []).append(el.GlobalId)
         elif f_["op"] == "wall" and "through_mm" in f_:
             native.setdefault("built", {}).setdefault("curved_wall", []).append(el.GlobalId)
@@ -346,6 +348,7 @@ OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "op
        "slab_opening": element_op(elements.slab_opening), "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "column": element_op(elements.column), "beam": element_op(elements.beam),
+       "pipe": element_op(pipework.pipe),
        "new_project": op_new_project, "open_model": op_open_model, "api": op_api, "place": op_place,
        "pset": op_pset, "insert_step": op_insert_step, "insert_assembly": op_insert_assembly, "remove": op_remove}
 
@@ -355,6 +358,10 @@ try:
         progress(native["stage"], feature.get("call") or feature.get("name") or feature.get("dependency") or "")
         OPS[feature["op"]](feature)
         res = Resolver(ifc, job["parameters"], aliases)
+    if any(f["op"] == "pipe" for f in job["features"]):
+        native["stage"] = "pipes"
+        pipework.finish(ifc)
+        native["pipe_list_rows"] = pipework.write_list(ifc, folder / "pipes.csv")
     if job["outputs"].get("quantities"):
         progress("quantities", "ifc5d")
         native["quantities"] = take_quantities(job["outputs"]["quantities"])
