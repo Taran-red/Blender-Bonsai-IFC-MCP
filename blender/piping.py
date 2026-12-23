@@ -537,3 +537,30 @@ def listed(line, size, run):
     for (_, item, across), n in sorted(count.items()):
         add(item, across, n, "pcs")
     return rows
+
+
+# --- holes through walls and floors
+
+def crossings(verts, faces, start, way):
+    """Where a line runs inside a solid: [(in, out, the flattest angle it meets a face at there, as a cosine)], in mm from start."""
+    a, b, c = (np.asarray(verts, float)[np.asarray(faces, int)[:, i]] for i in range(3))
+    n = np.cross(b - a, c - a)
+    size = np.linalg.norm(n, axis=1)
+    n = n / np.maximum(size, 1e-12)[:, None]
+    slope = n @ way
+    hit = (size > 1e-6) & (np.abs(slope) > 1e-6)
+    a, b, c, n, slope = a[hit], b[hit], c[hit], n[hit], slope[hit]
+    t = ((a - start) * n).sum(1) / slope
+    at = start + t[:, None] * way
+    inside = np.ones(len(t), bool)
+    for p, q in ((a, b), (b, c), (c, a)):  # a hair over each edge counts, or a line through the seam of two triangles meets neither
+        side = q - p
+        inside &= (np.cross(side, at - p) * n).sum(1) >= -0.01 * np.linalg.norm(side, axis=1)
+    out, begun = [], None
+    for x, s in sorted(zip(t[inside], slope[inside])):
+        if s < 0:
+            begun = (x, -s) if begun is None else begun
+        elif begun is not None:
+            out.append((float(begun[0]), float(x), float(min(begun[1], s))))
+            begun = None
+    return [k for k in out if k[1] - k[0] > 1]

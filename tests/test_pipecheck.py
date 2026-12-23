@@ -318,3 +318,16 @@ def test_valve_lengths_are_the_published_ones():
                               "ball": [None if d == 125 else v for d, v in zip(dns, inch)]}}
     for table in (pc.VALVES, piping.VALVES):
         assert {s: {k: [t.get(d) for d in dns] for k, t in kinds.items()} for s, kinds in table.items()} == published
+
+
+# --- holes
+
+def test_a_hole_is_round_centred_and_as_wide_as_asked():
+    run = [((0, 0, 0), (4000, 0, 0)), ((4000, 0, 0), (4000, 0, 3000))]
+    drum = lambda y=0, r=82.15, z=0: tube((1850, y, z), X, 300, 2 * r, 2 * r - 0.1)[0]  # noqa: E731
+    assert pc.hole(drum(), run, 114.3, 25) == []
+    assert "4 mm off" in pc.hole(drum(y=4), run, 114.3, 25)[0]
+    assert "leaves 15 mm" in pc.hole(drum(r=72.15), run, 114.3, 25)[0]
+    square = np.array([(x, y, z) for x in (1850, 2150) for y in (-82, 82) for z in (-82, 82)], float)
+    assert "round" in pc.hole(square, run, 114.3, 25)[0]
+    assert "nowhere near" in pc.hole(drum(z=900), run, 114.3, 25)[0]

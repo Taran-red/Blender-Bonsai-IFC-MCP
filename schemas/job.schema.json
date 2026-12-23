@@ -1277,6 +1277,10 @@
                 }
               }
             },
+            "hole_margin_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Cut a round hole, this much clear all round the pipe, through every wall, floor, roof or covering it crosses. Leave it out to cut none."
+            },
             "material": {
               "type": "string",
               "minLength": 1,

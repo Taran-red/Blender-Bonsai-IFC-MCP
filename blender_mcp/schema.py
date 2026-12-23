@@ -253,6 +253,9 @@ def _unbuildable_pipe(f, parameters, pipes):
     twice = sorted({v["name"] for v in f.get("valves", []) if [w["name"] for w in f["valves"]].count(v["name"]) > 1})
     if twice:
         return f"valves: {twice[0]} twice; give each valve its own name"
+    margin = n(f["hole_margin_mm"]) if "hole_margin_mm" in f else None
+    if margin is not None and not 0 <= margin <= 300:
+        return f"hole_margin_mm must be 0 to 300, not {margin:g}: the free space all round the pipe in the holes cut for it"
     if "on" in f["from"] or "on" in f["to"]:
         return None  # the nozzle is only known in the run
     ends = [f["from"], f["to"]]

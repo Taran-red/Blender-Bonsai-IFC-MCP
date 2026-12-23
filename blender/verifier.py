@@ -1338,7 +1338,7 @@ def c_pipe_plans():
 def c_pipes():
     """Every pipe run as the job describes it: its pieces are open, true to size and meet; each end sits on its nozzle, in its tee or
     where the job left it open; the moves are followed; it runs into nothing; ports, lengths and pipes.csv say the same. Going through
-    a wall, floor or roof is a warning: it needs an opening."""
+    a wall, floor or roof is a warning, or a fault when the job asked for holes: those are measured too."""
     import ifcopenshell.util.system as us
     import pipecheck as pc
     rows, problems, warnings, runs, measured, loose_ends = [], [], [], {}, {}, []
@@ -1499,6 +1499,15 @@ def c_pipes():
     for s, ids in runs.items():
         if ids and len({frozenset(links[i]) for i in ids}) > 1:
             problems.append(f"{ifc.by_id(s).Name} is in {len({frozenset(links[i]) for i in ids})} separate pieces")
+    margins = {s.GlobalId: (f, s, value(f, "hole_margin_mm")) for f, s in made if "hole_margin_mm" in f}
+    for f, s, margin in margins.values():
+        straights = [[x["at"] for x in open_at[i]] for i in runs[s.id()] if len(open_at[i]) == 2 and ifc.by_id(i).is_a("IfcFlowSegment")]
+        cut = [(rel.RelatingBuildingElement, rel.RelatedOpeningElement) for rel in ifc.by_type("IfcRelVoidsElement")
+               if rel.RelatedOpeningElement.Name == f"Hole for {f['name']}"]
+        next(r for r in rows if r["pipe"] == f["name"])["holes"] = sorted(host.Name or host.is_a() for host, _ in cut)
+        for host, op in cut:
+            problems += [f"{f['name']}: its hole in {host.Name or host.is_a()} {x}" for x in
+                         pc.hole(shape_mm(op)[0], straights, pc.expected(f["size"], value(f, "wall_mm") if "wall_mm" in f else None)[0], margin)]
     others = [e for e in scene()["elements"]]
     hits = scene()["tree"].clash_intersection_many([ifc.by_id(i) for i in every], others, tolerance=0.001, check_all=True) if every else []
     seen = set()
@@ -1510,8 +1519,11 @@ def c_pipes():
         seen.add(frozenset((a, b)))
         name, other = ifc.by_id(group[a]).Name, ifc.by_id(b)
         if b not in every and any(other.is_a(c) for c in ("IfcWall", "IfcSlab", "IfcRoof", "IfcCovering", "IfcCurtainWall")):
-            say = f"{name} goes through {other.Name or other.is_a()}: it needs an opening there"
-            warnings += [say] if say not in warnings else []
+            say = f"{name} goes through {other.Name or other.is_a()}: "
+            if ifc.by_id(group[a]).GlobalId in margins:  # the job asked for its holes to be cut
+                problems += [say + "no hole is cut there, or it is too small"] if say + "no hole is cut there, or it is too small" not in problems else []
+            else:
+                warnings += [say + "it needs an opening there"] if say + "it needs an opening there" not in warnings else []
         else:
             problems.append(f"{ifc.by_id(a).Name} runs into {other.Name or other.is_a()} ({h.distance * 1000:.0f} mm)")
             flagged.add(a)

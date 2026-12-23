@@ -208,6 +208,7 @@ def run(**fields):
     {"via": [{"x_mm": 1000}, {"z_mm": {"sum": [2000, 400]}}, {"at_mm": [3000, 0, 2400]}, {"z_mm": 1000}]},
     {"size": "DN50", "from": {"on": "$p1", "near_mm": [2000, 0, 1000], "facing": "+z"}, "to": {"at_mm": [2000, 0, 3000], "facing": "+z"}},
     {"valves": [{"name": "V-1", "kind": "gate", "near_mm": [1000, 0, 1000]}, {"name": "V-2", "kind": "check", "near_mm": [3000, 0, 1000], "height_mm": 300}]},
+    {"hole_margin_mm": 25},
     {"wall_mm": 6.3, "material": "S235", "from": {**FREE, "flange": "PN16", "out_mm": 500}},
 ])
 def test_pipes_that_can_be_built(fields):
@@ -233,6 +234,8 @@ def test_pipes_that_can_be_built(fields):
     ({"valves": [{"name": "V-1", "kind": "gate", "near_mm": [1000, 0, 1000]}, {"name": "V-1", "kind": "ball", "near_mm": [3000, 0, 1000]}]}, "V-1 twice"),
     ({"valves": [{"name": "V-1", "kind": "butterfly", "near_mm": [2000, 0, 1000]}]}, "'gate'"),
     ({"size": "DN125", "valves": [{"name": "V-1", "kind": "ball", "near_mm": [2000, 0, 1000], "flange": "CLASS150"}]}, "length_mm"),
+    ({"hole_margin_mm": -5}, "hole_margin_mm must be 0 to 300"),
+    ({"hole_margin_mm": 2500}, "hole_margin_mm must be 0 to 300"),
 ])
 def test_a_pipe_that_cannot_be_built_says_why(fields, says):
     problems = check(room(MAIN, run(**fields)))

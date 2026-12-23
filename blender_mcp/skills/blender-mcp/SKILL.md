@@ -99,8 +99,10 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     storey), on a straight stretch of it, in the same or a smaller size;
     an open end, `{"at_mm": [x, y, z], "facing": "+x"}`, `facing` pointing out of the pipe, with `"flange": "PN16"` if it has one.
     `via` steers it: `[{"z_mm": 2600}, {"x_mm": 5200}]` goes up to 2.6 m above the storey, then along X to 5200. It doesn't look for
-    a way round anything: the job fails when it runs into something, so add a move. Cut an `opening` where it passes through a
-    wall, larger than the pipe (without one it is a warning). The job writes `pipes.csv` (cut lengths, bends, tees, reducers, flanges, valves by name).
+    a way round anything: the job fails when it runs into something, so add a move. Where it passes through a
+    wall, floor, roof or covering, `"hole_margin_mm": 25` cuts a round hole with that much clear all round (without it, or an `opening`
+    of your own, it is a warning). Only plain, straight pipe can go through: a bend, flange or valve inside the wall stops the job.
+    Ask before cutting: holes in load-bearing walls and floors are the engineer's decision, and fire sealing isn't modelled. The job writes `pipes.csv` (cut lengths, bends, tees, reducers, flanges, valves by name).
     `valves`: `[{"name": "V-101", "kind": "gate", "near_mm": [x, y, z]}]` (`gate`, `globe`, `ball` or `check`; model XY, height above the
     storey) bolts each between two flanges in the straight nearest to that point. The handle points up, or along +X on a riser; turn it
     with `stem` (`"-y"`) when it is in the way. The length over the flanges is the standard one for its kind; the **height is a rough
@@ -109,7 +111,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     the user wants them. A check valve's direction isn't modelled: tell the user.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
     pressure, flow, stress or supports. Examples:
-    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, and `demo-plant-room-r3.json` with valves.
+    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, and `demo-plant-room-r4.json` with holes cut by the pipes.
   Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, pipe supports, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover

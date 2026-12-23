@@ -27,18 +27,19 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Holes for pipes**: cut the opening where a run goes through a wall or floor, with a margin | Today it is a warning and a hand-placed `opening` | The warning is gone and the hole is centred on the pipe | S |
-| 2 | **45° bends** | Shorter runs and offsets | Moves along a diagonal, angle and radius measured | M |
-| 3 | **Pipe supports** at a given spacing | Long runs hang in the air | Each support touches the pipe and a floor, wall or beam | M |
-| 4 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
-| 5 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
-| 6 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
-| 7 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
+| 1 | **45° bends** | Shorter runs and offsets | Moves along a diagonal, angle and radius measured | M |
+| 2 | **Pipe supports** at a given spacing | Long runs hang in the air | Each support touches the pipe and a floor, wall or beam | M |
+| 3 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
+| 4 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
+| 5 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
+| 6 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
 
 ## Later
 
 - Reducers: halfway along a line or at an open end; eccentric ones on upright nozzles (flat side towards a wall); the curved shape real
   ones have (they are straight cones, with the right ends and length); a wall thickness for the nozzle's end (`wall_mm` is the pipe's).
+- Holes for pipes: sleeves, fire sealing and lintels, one opening for several pipes, curtain walls, holes round a tee's branch, holes named on
+  drawings or in a list.
 - Valves: a maker's STEP part as the valve; butterfly, safety and control valves, actuators; which way a check valve opens; heights from a
   published table (today a rule of thumb, and `height_mm`); valves with other ends than flanges; their names on plans.
 - Pipes: sloping runs, insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
@@ -69,6 +70,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-23 | Holes for pipes: `hole_margin_mm` cuts a round, centred hole through each wall or floor a run crosses | Only on request, because cutting structure silently would be wrong. A test file had been skipped as a whole in Blender's Python, with no failure: compare the number of tests with the last round's |
 | 2026-12-23 | Valves in a run: gate, globe, ball and check, with standard lengths, by name in `pipes.csv` | A test of the connection points found an older fault: flanges at the end of a straight had theirs numbered backwards, up to 52 mm apart, and no check looked. The check of the plans found hair-thin spikes in the outlines of round parts. Butterfly, safety and control valves were left for later |
 | 2026-12-23 | Reducers on nozzles, concentric and eccentric, smaller or larger than the pipe | Every check passed while the eccentric ones came out black on the drawings: 96 flat strips each, every edge drawn. IFC4's tapered solid is smooth. Lengths came from a published table before the first line of code |
 | 2026-12-23 | Pipes on plans: dashed above the cut, each line's name and size beside it (`pipe_plans`) | The check found cracks left in the outlines that the picture didn't show, and first took 27 s of its own: time a new check too. Three of its tests passed without the code they were for: take the code out once to see them fail |

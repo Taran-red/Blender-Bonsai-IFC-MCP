@@ -463,3 +463,29 @@ def reaches(verts, faces, lo, hi):
     up = p[ok, 2] + s * u[ok, 2] + t * w[ok, 2]
     hits = (s >= 0) & (t >= 0) & (s + t <= 1) & (up > mid[2])
     return float((hi - lo).max()) if hits.sum() % 2 else 0.0
+
+
+def hole(verts, straights, od, margin):
+    """What is wrong with a hole cut for a pipe (its corners): round, centred on the straight that goes through it, and this much clear
+    all round. straights: both ends of each straight pipe of the run."""
+    best = None
+    for one, two in np.asarray(straights, float):
+        way = (two - one) / np.linalg.norm(two - one)
+        along = (verts - one) @ way
+        if along.max() < 0 or along.min() > np.linalg.norm(two - one):
+            continue
+        off = verts - one - along[:, None] * way
+        middle = np.array([(off @ k).max() + (off @ k).min() for k in np.eye(3)]) / 2
+        if best is None or np.linalg.norm(middle) < np.linalg.norm(best[0]):
+            best = middle, off, way
+    if best is None or np.linalg.norm(best[0]) > od:
+        return ["is nowhere near the pipe"]
+    middle, off, best_way = best
+    if np.linalg.norm(middle) > 1:
+        return [f"is {np.linalg.norm(middle):.0f} mm off the pipe's middle"]
+    r = np.linalg.norm(off, axis=1)
+    side = off[np.argmax(r)] / r.max()
+    turn = np.sort(np.arctan2(np.cross(side, off) @ best_way, off @ side))
+    if np.ptp(r) > 1 or np.diff([*turn, turn[0] + 2 * np.pi]).max() > 0.6:
+        return ["isn't round"]
+    return [f"leaves {r.mean() - od / 2:.0f} mm round the pipe, expected {margin:g}"] if abs(r.mean() - od / 2 - margin) > 1 else []

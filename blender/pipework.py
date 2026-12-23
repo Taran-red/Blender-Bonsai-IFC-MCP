@@ -10,8 +10,10 @@ import math
 
 import numpy as np
 import ifcopenshell.api as api
+import ifcopenshell.api.feature
 import ifcopenshell.api.geometry
 import ifcopenshell.api.material
+import ifcopenshell.api.root
 import ifcopenshell.api.system
 import ifcopenshell.api.type
 import ifcopenshell.geom
@@ -19,7 +21,7 @@ import ifcopenshell.util.element as ue
 import ifcopenshell.util.unit as uu
 
 import piping
-from elements import contain, declare_radians, model_units, num, set_kind, world_si
+from elements import OPENING_PAD_MM, contain, declare_radians, model_units, num, set_kind, world_si
 
 RUNS = {}  # GlobalId of a run's system -> its numbers and the GlobalIds of its pieces, in order
 KINDS = {"pipe": ("Segment", "RIGIDSEGMENT"), "bend": ("Fitting", "BEND"), "tee": ("Fitting", "JUNCTION"), "flange": ("Fitting", "CONNECTOR"),
@@ -309,12 +311,71 @@ def pipe(ifc, res, body, f):
     system = api.system.add_system(ifc)
     system.Name = f["name"]
     run = {"name": f["name"], "size": size, "container": container.GlobalId, "material": f.get("material"),
-           "pieces": parts, "meets": (a["meets"], b["meets"])}
+           "pieces": parts, "meets": (a["meets"], b["meets"]), "hole_margin": num(res, f["hole_margin_mm"]) if "hole_margin_mm" in f else None}
     made = [_element(ifc, body, run, p) for p in run["pieces"]]
     api.system.assign_system(ifc, products=made, system=system)
     run["els"] = [m.GlobalId for m in made]
     RUNS[system.GlobalId] = run
     return system
+
+
+def _lines(run, els):
+    """A run's straight lines: [(start, way, [(from, to, kind, name)] in mm along it)]. A bend, or a step to the side, ends one."""
+    out = []
+    for p, el in zip(run["pieces"], els):
+        if p["kind"] == "bend":
+            out.append(None)
+            continue
+        (one, _), (two, _) = _openings(p)[:2]
+        last = out[-1] if out else None
+        if last is None or np.linalg.norm(np.cross(one - last[0], last[1])) > 0.5 or np.linalg.norm(np.cross(two - last[0], last[1])) > 0.5:
+            last = (one, (two - one) / np.linalg.norm(two - one), [])
+            out.append(last)
+        last[2].append((*sorted(((one - last[0]) @ last[1], (two - last[0]) @ last[1])), p["kind"], el.Name))
+    return [x for x in out if x]
+
+
+def _holes(ifc, runs):
+    """Cut a round hole, centred on the pipe, wherever a run that asks for it goes through a wall, floor, roof or covering. One that is
+    open there already is left alone."""
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", True)
+    hosts = []
+    for host in (e for c in ("IfcWall", "IfcSlab", "IfcRoof", "IfcCovering") for e in ifc.by_type(c)):
+        if host.Representation:
+            g = ifcopenshell.geom.create_shape(s, host).geometry
+            v = np.array(g.verts).reshape(-1, 3) * 1000
+            hosts.append((host, v, np.array(g.faces).reshape(-1, 3), v.min(0), v.max(0)))
+    for run, els in runs:
+        body = els[0].Representation.Representations[0].ContextOfItems
+        wide, lines = run["size"]["od"] + 2 * run["hole_margin"], _lines(run, els)
+        for i, (start, way, parts) in enumerate(lines):
+            long = max(q for _, q, _, _ in parts)
+            box = np.sort([start, start + way * long], axis=0)
+            for host, v, tri, lo, hi in hosts:
+                if (box[1] < lo - 1).any() or (box[0] > hi + 1).any():
+                    continue
+                for a, b, slope in piping.crossings(v, tri, start, way):
+                    if b < 1 or a > long - 1:
+                        continue
+                    say, name = f"pipe '{run['name']}': ", host.Name or host.is_a()
+                    if a < -1 or b > long + 1:
+                        end = (a < -1 and i == 0) or (b > long + 1 and i == len(lines) - 1)
+                        raise ValueError(f"{say}it {'ends' if end else 'turns'} inside {name}, where a round hole can't help: move that "
+                                         f"{'end' if end else 'turn'} out of it, or cut an opening yourself and leave out hole_margin_mm")
+                    stuck = sorted((kind != "valve", n) for p, q, kind, n in parts if kind != "pipe" and q > a + 1 and p < b - 1)
+                    if stuck:
+                        raise ValueError(f"{say}{stuck[0][1]} sits inside {name}: move it, so that only plain pipe goes through")
+                    if slope < 0.7:
+                        raise ValueError(f"{say}it meets {name} at too flat an angle for a round hole: cut an opening yourself")
+                    pad = OPENING_PAD_MM + wide / 2 * math.sqrt(1 - min(slope, 1) ** 2) / slope
+                    op = api.root.create_entity(ifc, ifc_class="IfcOpeningElement", name=f"Hole for {run['name']}")
+                    m = _placed({"kind": "pipe", "start": start + way * (a - pad), "end": start + way * (b + pad)})
+                    api.geometry.edit_object_placement(ifc, product=op, matrix=m, is_si=True)
+                    disc = ifc.createIfcCircleProfileDef("AREA", None, _flat(ifc), float(model_units(ifc, wide / 2)))
+                    api.geometry.assign_representation(ifc, product=op, representation=ifc.createIfcShapeRepresentation(
+                        body, "Body", "SweptSolid", [_push(ifc, disc, b - a + 2 * pad)]))
+                    api.feature.add_feature(ifc, feature=op, element=host)
 
 
 def _mine(ifc):
@@ -327,7 +388,7 @@ def _mine(ifc):
 
 
 def finish(ifc):
-    """Number each run's pieces, give each a port at every opening, and connect what meets."""
+    """Number each run's pieces, give each a port at every opening, connect what meets, and cut the holes the runs ask for."""
     ports = {}
     for run, els, _ in _mine(ifc):
         count, here = {}, None
@@ -358,6 +419,8 @@ def finish(ifc):
                     api.geometry.connect_element(ifc, relating_element=ifc.by_guid(guid), related_element=el)
                 except RuntimeError:
                     pass  # the equipment was removed later
+    if asked := [(run, els) for run, els, _ in _mine(ifc) if run["hole_margin"] is not None]:
+        _holes(ifc, asked)
 
 
 def write_list(ifc, path):

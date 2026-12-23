@@ -32,6 +32,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-plant-room-r1` | A tank and two pumps (made-up samples from `samples/make_plant_samples.py`) joined by 5 pipe runs: 15.2 m of pipe in 14 pieces, 7 bends, 2 tees, 6 PN16 flanges, 26 joints. Every flange 0 mm off its nozzle with the bolt holes in line, 800 mm free on three sides of both pumps, `pipes.csv` equal to the measured pieces, 8 drawings at 1:50 |
 | `demo-plant-room-r2` | The same plant room with a DN150 suction line on the DN100 nozzles of the tank and the pumps: 3 eccentric reducers with a level top, each measured for both sizes, its length and its level side; 29 joints, every flange 0 mm off its nozzle, `pipes.csv` equal to the measured pieces |
 | `demo-plant-room-r3` | The same plant room with 7 valves: a ball valve on the tank's fill line, a gate valve before each pump, a check valve and a gate valve after each. Each measured for its length (EN 558), place on the pipe, handle direction and both flanges; 57 joints, 800 mm still free beside the pumps, every valve in `pipes.csv` by name |
+| `demo-plant-room-r4` | The same again without hand-placed openings: P-100 and P-103 cut their own round holes through the west and east walls, 25 mm clear all round, each measured for its size and centre |
 | `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
 
 ## Working on another tool's model

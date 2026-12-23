@@ -13,6 +13,7 @@ import ifcopenshell.util.element as ue  # noqa: E402
 import ifcopenshell.util.system as us  # noqa: E402
 import ifcopenshell.validate  # noqa: E402
 
+import elements  # noqa: E402
 import pipecheck as pc  # noqa: E402
 import pipework  # noqa: E402
 from common import Resolver, matrix_mm  # noqa: E402
@@ -280,3 +281,86 @@ def test_connected_ports_are_at_the_same_place():
     joined = [(x, us.get_connected_port(x)) for x in p.ifc.by_type("IfcDistributionPort") if us.get_connected_port(x)]
     assert len(joined) == 12
     assert [f"{a.Name} - {b.Name}" for a, b in joined if np.linalg.norm(place_of(a) - place_of(b)) > 0.1] == []
+
+
+# ---- holes through walls and floors
+
+def wall(p, name="W", start=(2000, -1000), end=(2000, 1000), thick=200, height=3000):
+    el = elements.wall(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {
+        "name": name, "container": "$g", "start_mm": list(start), "end_mm": list(end), "height_mm": height, "thickness_mm": thick})
+    p.aliases[name.lower()] = el
+    return el
+
+
+def straight_through(p, z=1500, **f):
+    return p.pipe("p", **{"from": {"at_mm": [0, 0, z], "facing": "-x"}, "to": {"at_mm": [4000, 0, z], "facing": "+x"}, **f})
+
+
+def cut_by(host):
+    return [r.RelatedOpeningElement for r in host.HasOpenings]
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_a_round_hole_is_cut_where_the_pipe_goes_through_a_wall(version, prefix):
+    p = Plant(version, prefix)
+    w = wall(p)
+    straight_through(p, hole_margin_mm=25)
+    pipework.finish(p.ifc)
+    hole, = cut_by(w)
+    v = fine(hole)[0]
+    assert np.allclose((v.min(0) + v.max(0))[1:] / 2, [0, 1500], atol=0.5), "centred on the pipe"
+    assert np.allclose(np.ptp(v, axis=0)[1:], 114.3 + 50, atol=1)
+    assert v[:, 0].min() < 1900 and v[:, 0].max() > 2100, "right through"
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(p.ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def test_no_hole_unless_the_job_asks():
+    p = Plant()
+    w = wall(p)
+    straight_through(p)
+    pipework.finish(p.ifc)
+    assert cut_by(w) == []
+
+
+def test_only_what_the_pipe_crosses_is_cut_also_when_it_is_made_later():
+    p = Plant()
+    straight_through(p, hole_margin_mm=25)
+    near, far, beside = wall(p, "A", (1000, -1000), (1000, 1000)), wall(p, "B", (3000, -1000), (3000, 1000)), wall(p, "C", (0, 500), (4000, 500))
+    pipework.finish(p.ifc)
+    assert [len(cut_by(x)) for x in (near, far, beside)] == [1, 1, 0]
+
+
+def test_a_hole_that_is_already_there_is_enough():
+    p = Plant()
+    w = wall(p)
+    elements.opening(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {
+        "name": "mine", "host": "$w", "offset_mm": 850, "sill_mm": 1350, "width_mm": 300, "height_mm": 300})
+    straight_through(p, hole_margin_mm=25)
+    pipework.finish(p.ifc)
+    assert len(cut_by(w)) == 1
+
+
+def test_a_riser_goes_through_a_floor():
+    p = Plant()
+    s = elements.slab(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {
+        "name": "S", "container": "$u", "outline_mm": [[-1000, -1000], [1000, -1000], [1000, 1000], [-1000, 1000]], "depth_mm": 200})
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 500], "facing": "-z"}, "to": {"at_mm": [0, 0, 4500], "facing": "+z"}}, hole_margin_mm=30)
+    pipework.finish(p.ifc)
+    hole, = cut_by(s)
+    v = fine(hole)[0]
+    assert np.allclose((v.min(0) + v.max(0))[:2] / 2, 0, atol=0.5) and np.allclose(np.ptp(v, axis=0)[:2], 114.3 + 60, atol=1)
+
+
+@pytest.mark.parametrize("run,says", [
+    ({"from": {"at_mm": [0, 0, 1500], "facing": "-x"}, "via": [{"x_mm": 2000}], "to": {"at_mm": [4000, 3000, 1500], "facing": "+x"}}, "turns inside W"),
+    ({"from": {"at_mm": [2000, 0, 1500], "facing": "-x"}, "to": {"at_mm": [4000, 0, 1500], "facing": "+x"}}, "ends inside W"),
+    ({"from": {"at_mm": [0, 0, 1500], "facing": "-x"}, "to": {"at_mm": [4000, 0, 1500], "facing": "+x"},
+      "valves": [{"name": "V-1", "kind": "gate", "near_mm": [2000, 0, 1500]}]}, "V-1 sits inside W")])
+def test_what_a_round_hole_cannot_solve_is_said(run, says):
+    p = Plant()
+    wall(p, end=(2000, 4000))
+    p.pipe("p", **run, hole_margin_mm=25)
+    with pytest.raises(ValueError, match=says):
+        pipework.finish(p.ifc)

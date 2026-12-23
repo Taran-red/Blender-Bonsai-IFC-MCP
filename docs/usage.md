@@ -78,6 +78,8 @@ files in [samples/](../samples)).
   straights nearest to those points. Their length is the standard one for the kind unless you give `length_mm`; give `height_mm`
   from the maker's sheet, because the default is a rough guess. `stem` turns the handle (`"+y"`). `pipes.csv` lists each by name.
   See `jobs/examples/demo-plant-room-r3.json`.
+  `"hole_margin_mm": 25` cuts a round hole, 25 mm clear all round the pipe, through each wall, floor, roof or covering it crosses.
+  Without it nothing is cut and the result warns. See `jobs/examples/demo-plant-room-r4.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first
