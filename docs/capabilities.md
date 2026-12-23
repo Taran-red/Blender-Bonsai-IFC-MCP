@@ -35,6 +35,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-plant-room-r4` | The same again without hand-placed openings: P-100 and P-103 cut their own round holes through the west and east walls, 25 mm clear all round, each measured for its size and centre |
 | `demo-plant-room-r5` | The same again with pump A's suction line laid at 45°: a diagonal move, two 45° bends and the gate valve on the slant, each bend's angle, radius and corner measured |
 | `demo-plant-room-r6` | The same again with the pipes held up by posts on the floor, each support measured to touch its pipe and what holds it, and the distances between them compared with what the job asks |
+| `demo-plant-room-r7` | The same again with two columns where the discharge lines ran. The first run failed and suggested a way round for both lines; with those moves pasted in, every check passes |
 | `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
 
 ## Working on another tool's model

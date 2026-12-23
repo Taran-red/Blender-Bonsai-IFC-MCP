@@ -466,3 +466,165 @@ def test_supports_stay_out_of_space_the_job_keeps_free(version, prefix):
     pipework.finish(p.ifc, free)
     got = held(p)
     assert got and not any(pc.reaches(*fine(e), lo, hi) for e in got for lo, hi in boxes)
+
+
+# ---- a way round what a run hits
+
+def post(p, name, at, wide=400, height=3000, base=0, container="$g"):
+    el = elements.column(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {"name": name, "container": container, "at_mm": at, "height_mm": height,
+                         "base_mm": base, "profile": {"shape": "rectangle", "width_mm": wide, "depth_mm": wide}})
+    p.aliases[name.lower()] = el
+    return el
+
+
+def hits(p):
+    """The pairs of solid things that run into each other, by name."""
+    tree, s = ifcopenshell.geom.tree(backend="opencascade.trianglebvh"), ifcopenshell.geom.settings()
+    els = [e for e in p.ifc.by_type("IfcElement") if e.Representation and not e.is_a("IfcFeatureElement")]
+    it = ifcopenshell.geom.iterator(s, p.ifc, 1, include=els)
+    assert it.initialize()
+    while True:
+        tree.add_element(it.get())
+        if not it.next():
+            break
+    pairs = {frozenset((h.a.id(), h.b.id())) for h in tree.clash_intersection_many(els, els, tolerance=0.001, check_all=True)}
+    return {frozenset(p.ifc.by_id(i).Name.split()[0] for i in k) for k in pairs if len(k) == 2}
+
+
+def blocked(version="IFC4", prefix="MILLI", via=None, storey="$g", **more):
+    p = Plant(version, prefix)
+    slab(p)
+    post(p, "Post", [4000, 0], container=storey)
+    p.pipe("p", **{"container": storey, "from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [9000, 0, 1000], "facing": "+x"}},
+           **({"via": via} if via else {}), **more)
+    return p
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+@pytest.mark.parametrize("storey", ["$g", "$u"])
+def test_a_blocked_run_gets_moves_that_go_round(version, prefix, storey):
+    p = blocked(version, prefix, storey=storey)
+    way = pipework.finish(p.ifc)["P"]
+    assert frozenset(("P", "Post")) in hits(p) and set(way) == {"via"}
+    again = blocked(version, prefix, via=way["via"], storey=storey)
+    assert pipework.finish(again.ifc) == {} and frozenset(("P", "Post")) not in hits(again)
+    assert all(set(m) <= {"x_mm", "y_mm", "z_mm"} for m in way["via"]) and len(way["via"]) <= 3
+
+
+def test_nothing_is_suggested_for_a_run_that_is_fine():
+    p = Plant()
+    wall(p)
+    straight_through(p)  # through a wall: a warning, and an opening is what it needs
+    p.equipment("one", [0, 2000, 1000])
+    p.equipment("two", [5000, 2000, 1000], turn=180)
+    p.pipe("q", **{"from": {"on": "$one", "facing": "+x"}, "to": {"on": "$two", "facing": "+x"}})
+    p.pipe("r", **{"from": {"on": "$q", "near_mm": [2500, 2000, 1000], "facing": "+y"}, "to": {"at_mm": [2500, 4000, 1000], "facing": "+y"}})
+    assert pipework.finish(p.ifc) == {}
+
+
+def two(via=None):
+    p = Plant()
+    slab(p)
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [6000, 0, 1000], "facing": "+x"}})
+    p.pipe("q", **{"from": {"at_mm": [3000, -1800, 1000], "facing": "-y"}, "to": {"at_mm": [3000, 1800, 1000], "facing": "+y"}}, **({"via": via} if via else {}))
+    return p
+
+
+def test_when_two_runs_cross_the_later_one_gives_way():
+    way = pipework.finish(two().ifc)
+    assert set(way) == {"Q"}
+    p = two(way["Q"]["via"])
+    assert pipework.finish(p.ifc) == {} and not hits(p) - {frozenset(("P",)), frozenset(("Q",))}
+
+
+def test_a_run_through_space_to_keep_free_gets_a_way_round_it():
+    p = Plant()
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [9000, 0, 1000], "facing": "+x"}})
+    free = [(np.array([[(4000, 5000)[i & 1], (-500, 500)[i >> 1 & 1], (20, 2000)[i >> 2]] for i in range(8)], float), pipework.BOX)]
+    via = pipework.finish(p.ifc, free)["P"]["via"]
+    p = Plant()
+    run = p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [9000, 0, 1000], "facing": "+x"}}, via=via)
+    assert pipework.finish(p.ifc, free) == {}
+    assert not any(pc.reaches(*fine(e), free[0][0].min(0), free[0][0].max(0)) for e in pipework.members(run))
+
+
+def test_no_way_round_says_so_and_a_later_error_still_carries_the_way():
+    p = Plant()
+    slab(p)
+    post(p, "Post", [3000, 0], wide=20000, height=9000, base=-1000)
+    p.pipe("p", **{"from": {"at_mm": [-9000, 0, 1000], "facing": "-x"}, "to": {"at_mm": [15000, 0, 1000], "facing": "+x"}})
+    assert pipework.finish(p.ifc) == {"P": {"via": None}}
+    p = blocked(supports={"spacing_mm": 4000, "from": "above"})
+    with pytest.raises(ValueError, match=r"supports: nothing to hold it.*P also runs into something; a way round: \"via\": \[\{"):
+        pipework.finish(p.ifc)
+
+
+def test_a_valve_that_loses_its_place_is_mentioned():
+    p = blocked(valves=[{"name": "V-1", "kind": "gate", "near_mm": [4000, 0, 1000]}])
+    way = pipework.finish(p.ifc)["P"]
+    assert way["via"] and "V-1" in way["note"]
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_quantities_of_a_member_without_a_material(version, prefix):
+    """IfcOpenShell looks for the material's density and fell over when there is none."""
+    qto = pytest.importorskip("ifc5d.qto")
+    from common import quantify
+    p = Plant(version, prefix)
+    el = post(p, "Post", [4000, 0])
+    got = quantify(p.ifc, {el}, qto.rules["IFC4QtoBaseQuantities"])[el]["Qto_ColumnBaseQuantities"]
+    assert got["Length"] == pytest.approx(float(model_units(p.ifc, 3000))) and not got.get("GrossWeight")
+
+
+def branched(at, via=None, far=None, **more):
+    """P with a post in its way at x = 6000, and Q off it at x = `at` with a post in its own way."""
+    p = Plant()
+    slab(p, x=(-500, 12500), y=(-2000, 6000))
+    post(p, "Post", [6000, 0])
+    post(p, "Pole", [at, 3000])
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [12000, 0, 1000], "facing": "+x"}}, **({"via": via} if via else {}), **more)
+    p.pipe("q", **{"from": {"on": "$p", "near_mm": [at, 0, 1000], "facing": "+y"}, "to": {"at_mm": [at, 6000, 1000], "facing": "+y"}}, **({"via": far} if far else {}))
+    return p
+
+
+def test_a_branch_whose_tee_stays_put_gets_its_own_way_in_the_same_go():
+    ways = pipework.finish(branched(2500).ifc)
+    assert set(ways) == {"P", "Q"} and all(set(w) == {"via"} for w in ways.values()), "and P needs no word about Q"
+    p = branched(2500, ways["P"]["via"], ways["Q"]["via"])
+    assert pipework.finish(p.ifc) == {}
+
+
+def test_a_branch_of_a_line_with_a_valve_gets_its_own_way_too():
+    valve = [{"name": "V-1", "kind": "gate", "near_mm": [1000, 0, 1000]}]
+    ways = pipework.finish(branched(2500, valves=valve).ifc)
+    assert set(ways) == {"P", "Q"} and all(set(w) == {"via"} for w in ways.values())
+
+
+def test_a_branch_whose_tee_has_to_move_waits():
+    ways = pipework.finish(branched(6200).ifc)
+    assert "Q branches off it" in ways["P"]["note"] and ways["Q"] == {"wait": "P"}
+    assert pipework.say_way("Q", ways["Q"]) == "it branches off P: move that first, then run the job again"
+
+
+def beside_a_machine(via=None, machines=(2950,), tall=3000):
+    """A post in the way of P; the shorter way round it lies over a low machine, where no support can stand."""
+    p = Plant()
+    slab(p, x=(-500, 12500), y=(-6000, 6000))
+    post(p, "Post", [6000, -100], wide=1000, height=tall)
+    for i, y in enumerate(machines):
+        post(p, f"Machine{i}", [6000, y], wide=5000, height=700)
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [12000, 0, 1000], "facing": "+x"}},
+           supports={"spacing_mm": 1400, "from": "floor"}, **({"via": via} if via else {}))
+    return p
+
+
+def test_the_way_round_can_be_held_up_too():
+    way = pipework.finish(beside_a_machine().ifc)["P"]
+    assert set(way) == {"via"}
+    p = beside_a_machine(way["via"])
+    assert pipework.finish(p.ifc) == {} and not hits(p) - {frozenset(("P",))}
+
+
+def test_a_way_that_cannot_be_held_up_says_so():
+    way = pipework.finish(beside_a_machine(machines=(2950, -3150), tall=9000).ifc)["P"]  # tall: or it goes over the post
+    assert way["via"] and "its supports don't fit there: nothing to hold it within" in way["note"]

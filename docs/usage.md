@@ -87,6 +87,11 @@ files in [samples/](../samples)).
   is shortest at each place; `"from": "floor"`, `"above"` or `"wall"` keeps to one kind. `spacing_mm` is the most pipe between two
   supports (risers not counted, and half of it to an open end); without it, a [published table](https://www.engineeringtoolbox.com/piping-support-d_362.html)
   for steel pipe with water is used, such as 4.25 m for DN100. See `jobs/examples/demo-plant-room-r6.json`.
+  When a run hits something, or crosses space `validation.clearance` keeps free, the failed check comes with a way round to paste
+  into the pipe: `P-104: a way round: "via": [{"z_mm": 2600}, {"y_mm": 2340}]`. It keeps 50 mm clear of everything (25 mm at bends), goes
+  through a wall only when it has to, and looks for a line your supports fit on. It says so when a valve or a branch needs another
+  `near_mm`, or when it finds no way. Nothing is changed for you, and the next run checks the new line like any other. Doors and
+  walkways it doesn't know: keep them free with `clearance`. See `jobs/examples/demo-plant-room-r7.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first

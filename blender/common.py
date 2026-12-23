@@ -60,6 +60,25 @@ def placement(resolver, feature):
     return matrix_mm(loc, rot)
 
 
+def quantify(ifc, elements, rules):
+    """ifc5d's quantities. A layer or section without a material has no weight: IfcOpenShell 0.9 falls over it, so say so in its place."""
+    import ifc5d.qto as qto
+    import ifcopenshell.util.element as ue
+    density = ue.get_element_mass_density
+
+    def known(element):
+        try:
+            return density(element)
+        except AttributeError:
+            return None
+
+    ue.get_element_mass_density = known
+    try:
+        return qto.quantify(ifc, elements, rules)
+    finally:
+        ue.get_element_mass_density = density
+
+
 def _scale_mm(v):
     """mm -> metres, through nested lists (e.g. a polyline)."""
     if isinstance(v, list):

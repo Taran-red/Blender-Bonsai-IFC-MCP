@@ -1575,9 +1575,15 @@ def c_pipes():
         else:
             problems.append(f"{ifc.by_id(a).Name} runs into {other.Name or other.is_a()} ({h.distance * 1000:.0f} mm)")
             flagged.add(a)
+    problems = ways_round(problems) + problems
     problems += pc.list_problems(pc.read_list(folder / "pipes.csv"), measured)
     problems += loose_ends  # last: mostly what follows from the faults above
     return not problems, {"pipes": rows, "joints": len(pairs), "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def ways_round(problems):
+    """What the worker suggests for the runs these problems are about: untested here, the next run of the job is measured like any other."""
+    return [f"{name}: {say}" for name, say in native.get("ways_round", {}).items() if any(p.startswith(f"{name} ") for p in problems)]
 
 
 def c_clearance():
@@ -1608,7 +1614,8 @@ def c_clearance():
             ok &= not there
             rows.append({"around": el.Name, "side": zone["side"], "distance_mm": item["distance_mm"], "ok": not there,
                          **({"in_the_way": [f"{n} ({s:.0f} mm of it)" for s, n in sorted(there, reverse=True)[:8]]} if there else {})})
-    return ok, {"zones": rows}
+    ways = ways_round([t for r in rows for t in r.get("in_the_way", [])])
+    return ok, {"zones": rows, **({"problems": ways} if ways else {})}
 
 
 flagged = set()  # entity ids the layout check points at: red in the previews

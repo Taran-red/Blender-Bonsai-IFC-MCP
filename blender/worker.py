@@ -10,7 +10,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import Resolver, cli, matrix_mm, placement, progress, quantities_si, write_json  # noqa: E402
+from common import Resolver, cli, matrix_mm, placement, progress, quantify, quantities_si, write_json  # noqa: E402
 
 START = time.time()
 folder, job = cli()
@@ -254,7 +254,7 @@ def take_quantities(spec):
     elements = {e for e in sel.filter_elements(ifc, query)
                 if e.is_a("IfcProduct") and e.Representation and not any(e.is_a(c) for c in NOT_QUANTIFIED)}
     rules = qto.rules["IFC4QtoBaseQuantities"]
-    results = qto.quantify(ifc, elements, rules)
+    results = quantify(ifc, elements, rules)
     for guid in native.get("built", {}).get("roof", []):  # measure roof slabs along their slope, not on plan
         for part in ue.get_parts(ifc.by_guid(guid)):
             sizes = results.get(part, {}).get("Qto_SlabBaseQuantities")
@@ -361,7 +361,8 @@ try:
         res = Resolver(ifc, job["parameters"], aliases)
     if any(f["op"] == "pipe" for f in job["features"]):
         native["stage"] = "pipes"
-        pipework.finish(ifc, pipework.kept_free(ifc, res, (job.get("validation") or {}).get("clearance", [])))
+        ways = pipework.finish(ifc, pipework.kept_free(ifc, res, (job.get("validation") or {}).get("clearance", [])))
+        native["ways_round"] = {name: pipework.say_way(name, way) for name, way in ways.items()}
         native["pipe_list_rows"] = pipework.write_list(ifc, folder / "pipes.csv")
     if job["outputs"].get("quantities"):
         progress("quantities", "ifc5d")

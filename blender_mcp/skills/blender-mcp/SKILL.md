@@ -101,8 +101,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     `via` steers it: `[{"z_mm": 2600}, {"x_mm": 5200}]` goes up to 2.6 m above the storey, then along X to 5200.
     `{"y_mm": 1500, "diagonal": true}` keeps going ahead while it slides over to y = 1500 at 45° (a height with `z_mm`): two 45° bends,
     a shorter pipe, and room for a small step where two 90° bends don't fit. Put a straight move between two diagonal ones. Don't work out
-    diagonals with `at_mm`: a slip gives an odd angle no fitting has, which is a warning. `via` doesn't look for
-    a way round anything: the job fails when it runs into something, so add a move. Where it passes through a
+    diagonals with `at_mm`: a slip gives an odd angle no fitting has, which is a warning. When a run hits
+    something or crosses space kept free, the job fails and the problem says `a way round: "via": [...]`: look whether that line makes sense
+    (it doesn't know doors, walkways or what the user prefers), put it in the pipe in place of its `via`, follow any note about valves or
+    branches, and run again under a new `job_id`. `it branches off P-103: move that first` means a second round. With no way round, ask the
+    user what may move. Tell the user when a line went another way than they asked. Where it passes through a
     wall, floor, roof or covering, `"hole_margin_mm": 25` cuts a round hole with that much clear all round (without it, or an `opening`
     of your own, it is a warning). Only plain, straight pipe can go through: a bend, flange or valve inside the wall stops the job.
     Ask before cutting: holes in load-bearing walls and floors are the engineer's decision, and fire sealing isn't modelled. The job writes `pipes.csv` (cut lengths, bends, tees, reducers, flanges, valves by name).
@@ -120,7 +123,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     sizes are rules of thumb and that loads, expansion and fixings are the engineer's.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
     pressure, flow, stress or the strength of supports. Examples:
-    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, `demo-plant-room-r5.json` with a diagonal, and `demo-plant-room-r6.json` with supports.
+    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, `demo-plant-room-r5.json` with a diagonal, `demo-plant-room-r6.json` with supports, and `demo-plant-room-r7.json` round two columns.
   Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, supports on risers, pipe guides and anchors, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
