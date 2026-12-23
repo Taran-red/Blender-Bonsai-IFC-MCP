@@ -345,15 +345,48 @@ def away(point, ends):
     return float(np.linalg.norm(a + t * (b - a) - point))
 
 
-def moves_missed(open_at, moves):
-    """The job's moves that a run doesn't follow: {"x": 700} needs a leg at x = 700, {"at": [x, y, z]} a leg whose line goes through it."""
+def odd_bends(angles):
+    """The bends' angles that no standard fitting has (45 or 90 degrees): those are cut from a bigger one."""
+    return [f"{a:g}" for a in sorted({round(a, 1) for a in angles}) if min(abs(a - 45), abs(a - 90)) > 0.15]
+
+
+def _corner(open_at, i, to, radius, slope):
+    """Does a leg this steep to axis i (1: along it, 0.707: at 45 degrees) turn in a bend whose corner is at `to` on that axis?"""
+    for o in open_at:
+        if abs(abs(o["facing"][i]) - slope) > 0.002:
+            continue
+        spot = o["at"] + o["facing"] * (to - o["at"][i]) / o["facing"][i]  # where its line gets there
+        cut = np.linalg.norm(spot - o["at"])
+        for p in open_at:
+            if abs(np.linalg.norm(spot - p["at"]) - cut) > MEET or np.linalg.norm(np.cross(spot - p["at"], p["facing"])) > MEET:
+                continue
+            for turn in (float(o["facing"] @ p["facing"]), -float(o["facing"] @ p["facing"])):  # an end may face either way along its leg
+                angle = math.acos(max(-1.0, min(1.0, turn)))
+                if math.radians(1) < angle < math.radians(91) and abs(radius * math.tan(angle / 2) - cut) <= MEET:
+                    return True
+    return False
+
+
+def moves_missed(open_at, moves, radius=0.0):
+    """The job's moves that a run doesn't follow: {"x": 700} needs a leg at x = 700 or one along X that turns off there in a bend (of this
+    radius), {"at": [x, y, z]} a leg whose line goes through it, {"x": 700, "diagonal": True} a leg at 45 degrees to X that turns there."""
+    def there(o, i, to):
+        """Is this end at `to`, on a leg that crosses the axis there or as the run's own end, not at a joint the pipe goes on from?"""
+        return abs(o["at"][i] - to) <= MEET and (abs(o["facing"][i]) < 0.7 or not any(
+            p is not o and np.linalg.norm(p["at"] - o["at"]) <= MEET for p in open_at))
+
     missed = []
     for m in moves:
-        (kind, to), = m.items()
+        (kind, to), = ((k, v) for k, v in m.items() if k != "diagonal")
         if kind == "at":
             if not any(np.linalg.norm(np.cross(np.asarray(to, float) - o["at"], o["facing"])) <= MEET for o in open_at):
                 missed.append("at_mm [" + ", ".join(f"{c:g}" for c in to) + "]")
-        elif not any(abs(o["at"]["xyz".index(kind)] - to) <= MEET for o in open_at):
+            continue
+        i = "xyz".index(kind)
+        if m.get("diagonal"):
+            if not _corner(open_at, i, to, radius, math.sqrt(0.5)):
+                missed.append(f"{kind}_mm {to:g} on a diagonal")
+        elif not any(there(o, i, to) for o in open_at) and not _corner(open_at, i, to, radius, 1.0):
             missed.append(f"{kind}_mm {to:g}")
     return missed
 

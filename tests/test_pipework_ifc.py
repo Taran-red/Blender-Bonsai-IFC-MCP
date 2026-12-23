@@ -364,3 +364,27 @@ def test_what_a_round_hole_cannot_solve_is_said(run, says):
     p.pipe("p", **run, hole_margin_mm=25)
     with pytest.raises(ValueError, match=says):
         pipework.finish(p.ifc)
+
+
+# ---- diagonals
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_a_diagonal_run_through_a_wall(version, prefix):
+    p = Plant(version, prefix)
+    w = wall(p, end=(2000, 2000))
+    run = p.pipe("p", **{"from": {"at_mm": [0, 0, 1500], "facing": "-x"}, "via": [{"x_mm": 1000}, {"y_mm": 1800, "diagonal": True}],
+                         "to": {"at_mm": [5000, 1800, 1500], "facing": "+x"}}, hole_margin_mm=25,
+                 valves=[{"name": "V-1", "kind": "ball", "near_mm": [1400, 400, 1500]}])
+    pipework.finish(p.ifc)
+    pairs, loose = p.open_ends(run)
+    assert len(pairs) == len(pipework.members(run)) - 1 and len(loose) == 2
+    bends = [pc.bend(*fine(q), *pc.expected("DN100")) for q in pipework.members(run) if ue.get_predefined_type(q) == "BEND"]
+    assert [(b["angle"], b["radius_mm"], b["problems"]) for b in bends] == [(45.0, 152.0, [])] * 2
+    hole, = cut_by(w)
+    straights = [[m["at"] for m in pc.mouths(*fine(q))] for q in pipework.members(run) if q.is_a("IfcFlowSegment")]
+    assert pc.hole(fine(hole)[0], straights, 114.3, 25) == []
+    ends = [m for q in pipework.members(run) for m in pc.mouths(*fine(q))]
+    assert pc.moves_missed(ends, [{"x": 1000}, {"y": 1800, "diagonal": True}], 152) == []
+    assert pc.moves_missed(ends, [{"x": 1010}, {"y": 1790, "diagonal": True}], 152) == ["x_mm 1010", "y_mm 1790 on a diagonal"]
+    ways = {round(abs(float(m["facing"][1])), 3) for q in pipework.members(run) for m in pc.mouths(*fine(q))}
+    assert ways == {0.0, 0.707}

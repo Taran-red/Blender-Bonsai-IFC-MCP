@@ -209,6 +209,7 @@ def run(**fields):
     {"size": "DN50", "from": {"on": "$p1", "near_mm": [2000, 0, 1000], "facing": "+z"}, "to": {"at_mm": [2000, 0, 3000], "facing": "+z"}},
     {"valves": [{"name": "V-1", "kind": "gate", "near_mm": [1000, 0, 1000]}, {"name": "V-2", "kind": "check", "near_mm": [3000, 0, 1000], "height_mm": 300}]},
     {"hole_margin_mm": 25},
+    {"via": [{"x_mm": 1000}, {"y_mm": 200, "diagonal": True}, {"x_mm": 3000}, {"y_mm": 0, "diagonal": True}]},
     {"wall_mm": 6.3, "material": "S235", "from": {**FREE, "flange": "PN16", "out_mm": 500}},
 ])
 def test_pipes_that_can_be_built(fields):
@@ -229,6 +230,9 @@ def test_pipes_that_can_be_built(fields):
     ({"size": "DN150", "from": {"on": "$p1", "near_mm": [2000, 0, 1000], "facing": "+z"}}, "larger than the pipe it leaves"),
     ({"via": [{"x_mm": 2000}, {"y_mm": 100}, {"x_mm": 3000}]}, "the leg from [2000, 0, 1000]"),
     ({"via": [{"x_mm": 2000, "y_mm": 100}]}, "via/0"),
+    ({"via": [{"at_mm": [2000, 0, 1000], "diagonal": True}]}, "via/0"),
+    ({"via": [{"diagonal": True}]}, "via/0"),
+    ({"via": [{"x_mm": 1000}, {"x_mm": 2000, "diagonal": True}]}, "already runs along X"),
     ({"valves": [{"name": "V-1", "kind": "gate", "near_mm": [50, 0, 1000]}]}, "V-1: a DN100 gate valve"),
     ({"valves": [{"name": "V-1", "kind": "gate", "near_mm": [2000, 0, 1000], "stem": "+x"}]}, "square"),
     ({"valves": [{"name": "V-1", "kind": "gate", "near_mm": [1000, 0, 1000]}, {"name": "V-1", "kind": "ball", "near_mm": [3000, 0, 1000]}]}, "V-1 twice"),

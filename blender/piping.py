@@ -310,7 +310,7 @@ def _trouble(pts, radius, hold):
 
 def route(a, da, b, db, moves, radius, hold=(0.0, 0.0), out=(None, None)):
     """Corner points of a run from `a` (leaving along da) to `b` (whose open end faces db). moves: {"x": 700} goes along X to
-    x = 700, {"at": [x, y, z]} straight to a point. What the moves leave out is filled in along the axes, with the fewest bends.
+    x = 700, {"at": [x, y, z]} straight to a point, {"y": 700, "diagonal": True} on ahead and sideways at once, at 45 degrees. What the moves leave out is filled in along the axes, with the fewest bends.
     hold: length of the flange at each end. out: how far to go straight out of each end (None: enough for the bend)."""
     a, da, b, db = (np.asarray(v, float) for v in (a, da, b, db))
     pts, moves = [a], [dict(m) for m in moves]
@@ -323,19 +323,31 @@ def route(a, da, b, db, moves, radius, hold=(0.0, 0.0), out=(None, None)):
             return [a, b]
     stubs = [hold[k] + radius + STUB if out[k] is None else float(out[k]) for k in (0, 1)]
 
-    def go(p, m):
+    for m, n in zip(moves, moves[1:]):
+        if m.get("diagonal") and n.get("diagonal"):
+            raise ValueError("it has two diagonal moves in a row: put a straight move between them")
+
+    def go(p, m, ahead):
         if "at" in m:
             return np.asarray(m["at"], float)
-        (axis, to), = m.items()
-        q = p.copy()
-        q["xyz".index(axis)] = to
+        (axis, to), = ((k, v) for k, v in m.items() if k != "diagonal")
+        q, i = p.copy(), "xyz".index(axis)
+        q[i] = to
+        if m.get("diagonal"):
+            if abs(ahead[i]) > 1e-6:
+                raise ValueError(f"its diagonal move to {axis}_mm {to:g} needs a pipe that goes another way, and this one already runs along {axis.upper()}")
+            q += ahead * abs(to - p[i])
         return q
 
-    first = go(a, moves[0]) - a if moves else np.zeros(3)
+    first = go(a, moves[0], da) - a if moves else np.zeros(3)
     if out[0] is not None or not (first @ da > SAME and np.linalg.norm(np.cross(first, da)) < SAME):
         pts.append(a + da * stubs[0])
+    ahead = da
     for m in moves:
-        pts.append(go(pts[-1], m))
+        to = go(pts[-1], m, ahead)
+        if not m.get("diagonal") and np.linalg.norm(to - pts[-1]) > SAME:
+            ahead = (to - pts[-1]) / np.linalg.norm(to - pts[-1])
+        pts.append(to)
     here = pts[-1]
     aims = [b + db * stubs[1]]
     if out[1] is None and (here - b) @ db > SAME:  # already far enough out: come in along the end's own axis from there

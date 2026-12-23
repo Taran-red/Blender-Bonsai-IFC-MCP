@@ -289,7 +289,7 @@ def pipe(ifc, res, body, f):
                 raise ValueError(f"{which}: {exc}") from None
         a, b = ends
         moves = [{"at": np.array([num(res, c) for c in m["at_mm"]]) + [0, 0, floor]} if "at_mm" in m else
-                 {k[0]: num(res, v) + (floor if k == "z_mm" else 0) for k, v in m.items()} for m in f.get("via", [])]
+                 {k.removesuffix("_mm"): v if k == "diagonal" else num(res, v) + (floor if k == "z_mm" else 0) for k, v in m.items()} for m in f.get("via", [])]
         hold = tuple((piping.FLANGES[e["flange"]][(e["reducer"]["size"] if e["reducer"] else size)["dn"]][5] if e["flange"] else 0.0)
                      + (e["reducer"]["length"] if e["reducer"] else 0.0) for e in ends)
         try:

@@ -1214,11 +1214,23 @@
             "via": {
               "type": "array",
               "maxItems": 100,
-              "description": "Moves in order: {\"z_mm\": 2400} goes along Z to that height above the storey, {\"x_mm\": ...} and {\"y_mm\": ...} along X or Y to that coordinate, {\"at_mm\": [x, y, z]} straight to a point.",
+              "description": "Moves in order: {\"z_mm\": 2400} goes along Z to that height above the storey, {\"x_mm\": ...} and {\"y_mm\": ...} along X or Y to that coordinate, {\"at_mm\": [x, y, z]} straight to a point. {\"y_mm\": 700, \"diagonal\": true} keeps going ahead while it slides over to that coordinate, at 45 degrees.",
               "items": {
                 "type": "object",
                 "minProperties": 1,
-                "maxProperties": 1,
+                "if": {
+                  "required": ["diagonal"]
+                },
+                "then": {
+                  "minProperties": 2,
+                  "maxProperties": 2,
+                  "not": {
+                    "required": ["at_mm"]
+                  }
+                },
+                "else": {
+                  "maxProperties": 1
+                },
                 "additionalProperties": false,
                 "properties": {
                   "x_mm": {
@@ -1232,6 +1244,9 @@
                   },
                   "at_mm": {
                     "$ref": "#/$defs/position_mm"
+                  },
+                  "diagonal": {
+                    "const": true
                   }
                 }
               }

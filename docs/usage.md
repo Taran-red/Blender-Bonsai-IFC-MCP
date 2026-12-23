@@ -74,6 +74,9 @@ files in [samples/](../samples)).
   `{"at_mm": [x, y, z]}`; what is left out is filled in along the axes. See `jobs/examples/demo-plant-room-r1.json`.
   On a nozzle of another size than the pipe, `"reducer": "concentric"`, `"eccentric_flat_top"` or `"eccentric_flat_bottom"` joins
   the two; `jobs/examples/demo-plant-room-r2.json` has a DN150 suction line on DN100 nozzles.
+  `{"y_mm": 1500, "diagonal": true}` slides over to y = 1500 at 45° while the pipe keeps going ahead, with a 45° bend at each end;
+  see `jobs/examples/demo-plant-room-r5.json`. Bends of other angles (from `at_mm` points) are built, but the result warns that they
+  must be cut from a standard one.
   `"valves": [{"name": "V-101", "kind": "gate", "near_mm": [x, y, z]}]` bolts valves (`gate`, `globe`, `ball`, `check`) into the
   straights nearest to those points. Their length is the standard one for the kind unless you give `length_mm`; give `height_mm`
   from the maker's sheet, because the default is a rough guess. `stem` turns the handle (`"+y"`). `pipes.csv` lists each by name.

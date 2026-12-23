@@ -1,0 +1,472 @@
+{
+ "schema_version": 1,
+ "job_id": "demo-plant-room-r5",
+ "document_type": "ifc_new",
+ "units": "mm",
+ "description": "The plant room of demo-plant-room-r4 with pump A's suction line laid at 45 degrees: a diagonal move, two 45 degree bends and the gate valve on the slant.",
+ "parameters": {
+  "pump_x": 4300,
+  "pump_a_y": 1500,
+  "pump_b_y": 3500,
+  "high": 2600
+ },
+ "dependencies": {
+  "pump": {
+   "kind": "step",
+   "path": "../../samples/pump-dn100.step"
+  },
+  "tank": {
+   "kind": "step",
+   "path": "../../samples/tank-dn100.step"
+  }
+ },
+ "features": [
+  {
+   "op": "new_project",
+   "name": "Plant Room",
+   "building": "Plant",
+   "storeys": [
+    {
+     "name": "Ground Floor",
+     "elevation_mm": 0,
+     "as": "ground"
+    }
+   ]
+  },
+  {
+   "op": "slab",
+   "name": "Floor",
+   "container": "$ground",
+   "outline_mm": [
+    [
+     0,
+     0
+    ],
+    [
+     8000,
+     0
+    ],
+    [
+     8000,
+     5000
+    ],
+    [
+     0,
+     5000
+    ]
+   ],
+   "top_mm": 0,
+   "as": "floor",
+   "depth_mm": 200
+  },
+  {
+   "op": "wall",
+   "name": "South Wall",
+   "container": "$ground",
+   "start_mm": [
+    0,
+    0
+   ],
+   "end_mm": [
+    8000,
+    0
+   ],
+   "height_mm": 3000,
+   "thickness_mm": 200,
+   "align": "left",
+   "as": "south"
+  },
+  {
+   "op": "wall",
+   "name": "East Wall",
+   "container": "$ground",
+   "start_mm": [
+    8000,
+    0
+   ],
+   "end_mm": [
+    8000,
+    5000
+   ],
+   "height_mm": 3000,
+   "thickness_mm": 200,
+   "align": "left",
+   "as": "east"
+  },
+  {
+   "op": "wall",
+   "name": "North Wall",
+   "container": "$ground",
+   "start_mm": [
+    8000,
+    5000
+   ],
+   "end_mm": [
+    0,
+    5000
+   ],
+   "height_mm": 3000,
+   "thickness_mm": 200,
+   "align": "left",
+   "as": "north"
+  },
+  {
+   "op": "wall",
+   "name": "West Wall",
+   "container": "$ground",
+   "start_mm": [
+    0,
+    5000
+   ],
+   "end_mm": [
+    0,
+    0
+   ],
+   "height_mm": 3000,
+   "thickness_mm": 200,
+   "align": "left",
+   "as": "west"
+  },
+  {
+   "op": "opening",
+   "name": "Double Door",
+   "host": "$south",
+   "offset_mm": 6000,
+   "width_mm": 1600,
+   "height_mm": 2200,
+   "fill": {
+    "ifc_class": "IfcDoor"
+   }
+  },
+  {
+   "op": "insert_step",
+   "dependency": "tank",
+   "ifc_class": "IfcTank",
+   "name": "Tank T-1",
+   "container": "$ground",
+   "location_mm": [
+    1200,
+    2500,
+    0
+   ],
+   "as": "tank"
+  },
+  {
+   "op": "insert_assembly",
+   "dependency": "pump",
+   "name": "Pump A",
+   "container": "$ground",
+   "location_mm": [
+    {
+     "param": "pump_x"
+    },
+    {
+     "param": "pump_a_y"
+    },
+    0
+   ],
+   "as": "pump_a"
+  },
+  {
+   "op": "insert_assembly",
+   "dependency": "pump",
+   "name": "Pump B",
+   "container": "$ground",
+   "location_mm": [
+    {
+     "param": "pump_x"
+    },
+    {
+     "param": "pump_b_y"
+    },
+    0
+   ],
+   "as": "pump_b"
+  },
+  {
+   "op": "pipe",
+   "name": "P-100",
+   "container": "$ground",
+   "size": "DN50",
+   "from": {
+    "at_mm": [
+     -200,
+     2500,
+     {
+      "param": "high"
+     }
+    ],
+    "facing": "-x"
+   },
+   "to": {
+    "on": "$tank",
+    "facing": "+z"
+   },
+   "valves": [
+    {
+     "name": "V-100",
+     "kind": "ball",
+     "near_mm": [
+      600,
+      2500,
+      {
+       "param": "high"
+      }
+     ]
+    }
+   ],
+   "as": "p100",
+   "hole_margin_mm": 25
+  },
+  {
+   "op": "pipe",
+   "name": "P-101",
+   "container": "$ground",
+   "size": "DN150",
+   "from": {
+    "on": "$tank",
+    "facing": "+x",
+    "reducer": "eccentric_flat_top"
+   },
+   "via": [
+    {
+     "x_mm": 2620
+    },
+    {
+     "y_mm": {
+      "param": "pump_a_y"
+     },
+     "diagonal": true
+    }
+   ],
+   "to": {
+    "on": "$pump_a",
+    "facing": "-x",
+    "reducer": "eccentric_flat_top"
+   },
+   "valves": [
+    {
+     "name": "V-101",
+     "kind": "gate",
+     "near_mm": [
+      3120,
+      2000,
+      400
+     ]
+    }
+   ],
+   "as": "p101"
+  },
+  {
+   "op": "pipe",
+   "name": "P-102",
+   "container": "$ground",
+   "size": "DN150",
+   "from": {
+    "on": "$p101",
+    "near_mm": [
+     2350,
+     2500,
+     400
+    ],
+    "facing": "+y"
+   },
+   "via": [
+    {
+     "y_mm": {
+      "param": "pump_b_y"
+     }
+    }
+   ],
+   "to": {
+    "on": "$pump_b",
+    "facing": "-x",
+    "reducer": "eccentric_flat_top"
+   },
+   "valves": [
+    {
+     "name": "V-102",
+     "kind": "gate",
+     "near_mm": [
+      3200,
+      {
+       "param": "pump_b_y"
+      },
+      400
+     ]
+    }
+   ],
+   "as": "p102"
+  },
+  {
+   "op": "pipe",
+   "name": "P-103",
+   "container": "$ground",
+   "size": "DN100",
+   "from": {
+    "on": "$pump_a",
+    "facing": "+z"
+   },
+   "via": [
+    {
+     "z_mm": {
+      "param": "high"
+     }
+    }
+   ],
+   "to": {
+    "at_mm": [
+     8200,
+     1500,
+     {
+      "param": "high"
+     }
+    ],
+    "facing": "+x"
+   },
+   "valves": [
+    {
+     "name": "V-103",
+     "kind": "check",
+     "near_mm": [
+      {
+       "param": "pump_x"
+      },
+      {
+       "param": "pump_a_y"
+      },
+      1050
+     ]
+    },
+    {
+     "name": "V-104",
+     "kind": "gate",
+     "near_mm": [
+      {
+       "param": "pump_x"
+      },
+      {
+       "param": "pump_a_y"
+      },
+      1650
+     ]
+    }
+   ],
+   "as": "p103",
+   "hole_margin_mm": 25
+  },
+  {
+   "op": "pipe",
+   "name": "P-104",
+   "container": "$ground",
+   "size": "DN100",
+   "from": {
+    "on": "$pump_b",
+    "facing": "+z"
+   },
+   "via": [
+    {
+     "z_mm": {
+      "param": "high"
+     }
+    },
+    {
+     "x_mm": 5200
+    }
+   ],
+   "to": {
+    "on": "$p103",
+    "near_mm": [
+     5200,
+     1500,
+     {
+      "param": "high"
+     }
+    ],
+    "facing": "+y"
+   },
+   "valves": [
+    {
+     "name": "V-105",
+     "kind": "check",
+     "near_mm": [
+      {
+       "param": "pump_x"
+      },
+      {
+       "param": "pump_b_y"
+      },
+      1050
+     ]
+    },
+    {
+     "name": "V-106",
+     "kind": "gate",
+     "near_mm": [
+      {
+       "param": "pump_x"
+      },
+      {
+       "param": "pump_b_y"
+      },
+      1650
+     ]
+    }
+   ],
+   "as": "p104"
+  }
+ ],
+ "outputs": {
+  "model": "demo-plant-room.ifc",
+  "quantities": true,
+  "drawings": {
+   "scale": 50,
+   "title_block": {
+    "project": "Plant Room"
+   }
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcDistributionSystem": 5,
+   "IfcTank": 1,
+   "IfcElementAssembly": 2,
+   "IfcValve": 7
+  },
+  "clearance": [
+   {
+    "around": "$pump_a",
+    "sides": [
+     "+y",
+     "-y",
+     "+x"
+    ],
+    "distance_mm": 800
+   },
+   {
+    "around": "$pump_b",
+    "sides": [
+     "+y",
+     "-y",
+     "+x"
+    ],
+    "distance_mm": 800
+   }
+  ],
+  "layout": {},
+  "step_match": [
+   {
+    "element": "$tank",
+    "dependency": "tank"
+   },
+   {
+    "element": "$pump_a",
+    "dependency": "pump"
+   },
+   {
+    "element": "$pump_b",
+    "dependency": "pump"
+   }
+  ]
+ }
+}

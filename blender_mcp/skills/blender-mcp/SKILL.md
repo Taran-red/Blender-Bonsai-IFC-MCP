@@ -86,7 +86,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     an eaves side. Make the larger rectangle the main part.
     Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
     (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings).
-  - `pipe`: a run of steel pipe from one end to the other, made of pipes, 90° long radius bends, tees, reducers, valves and weld neck flanges.
+  - `pipe`: a run of steel pipe from one end to the other, made of pipes, 90° and 45° long radius bends, tees, reducers, valves and weld neck flanges.
     `name` (the line, P-101), `container`, `size` (DN15-DN300), `from`, `to`, optional `via`, `valves`, `wall_mm`, `material`. An end is one of:
     a nozzle, `{"on": "$pump", "facing": "+x"}`: a flat round end with a bore, found from the equipment's geometry. `facing` and
     `near_mm` are in the equipment's **own** axes, as in its STEP file. When several fit, the run fails and lists them with
@@ -98,7 +98,10 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     a branch, `{"on": "$p101", "near_mm": [x, y, z], "facing": "+y"}`: a tee cut into an earlier pipe (model XY, height above the
     storey), on a straight stretch of it, in the same or a smaller size;
     an open end, `{"at_mm": [x, y, z], "facing": "+x"}`, `facing` pointing out of the pipe, with `"flange": "PN16"` if it has one.
-    `via` steers it: `[{"z_mm": 2600}, {"x_mm": 5200}]` goes up to 2.6 m above the storey, then along X to 5200. It doesn't look for
+    `via` steers it: `[{"z_mm": 2600}, {"x_mm": 5200}]` goes up to 2.6 m above the storey, then along X to 5200.
+    `{"y_mm": 1500, "diagonal": true}` keeps going ahead while it slides over to y = 1500 at 45° (a height with `z_mm`): two 45° bends,
+    a shorter pipe, and room for a small step where two 90° bends don't fit. Put a straight move between two diagonal ones. Don't work out
+    diagonals with `at_mm`: a slip gives an odd angle no fitting has, which is a warning. `via` doesn't look for
     a way round anything: the job fails when it runs into something, so add a move. Where it passes through a
     wall, floor, roof or covering, `"hole_margin_mm": 25` cuts a round hole with that much clear all round (without it, or an `opening`
     of your own, it is a warning). Only plain, straight pipe can go through: a bend, flange or valve inside the wall stops the job.
@@ -111,7 +114,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     the user wants them. A check valve's direction isn't modelled: tell the user.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
     pressure, flow, stress or supports. Examples:
-    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, and `demo-plant-room-r4.json` with holes cut by the pipes.
+    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, and `demo-plant-room-r5.json` with a diagonal.
   Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, pipe supports, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover

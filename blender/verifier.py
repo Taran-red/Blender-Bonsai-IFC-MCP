@@ -1480,13 +1480,14 @@ def c_pipes():
             measured[f["name"]]["valves"].append(f"{v['name']} {v['kind']} {got['standard']} {got['length_mm']:g} mm {f['size'].upper()}")
         problems += [f"{f['name']} has a valve {n} the job doesn't ask for" for n in mesh_of]
         moves = [{k.removesuffix("_mm"): [float(res.value(c)) + (floor if i == 2 else 0) for i, c in enumerate(x)] if k == "at_mm"
-                  else float(res.value(x)) + (floor if k == "z_mm" else 0) for k, x in m.items()} for m in f.get("via", [])]
+                  else x if k == "diagonal" else float(res.value(x)) + (floor if k == "z_mm" else 0) for k, x in m.items()} for m in f.get("via", [])]
         asked = sum("reducer" in f[w] for w in ("from", "to"))
         if asked != sum(i in styles for i in mine):
             problems.append(f"{f['name']} has {sum(i in styles for i in mine)} reducers, expected {asked}")
-        missed = pc.moves_missed([m for i in mine for m in open_at[i]], moves)
+        missed = pc.moves_missed([m for i in mine for m in open_at[i]], moves, pc.BENDS[int(f["size"].upper().replace("DN", ""))])
         problems += [f"{f['name']} doesn't follow its move {x}" for x in missed]
         m = measured[f["name"]]
+        warnings += [f"{f['name']} has a bend of {a} degrees: no standard fitting has that, so it must be cut from a 90 degree one" for a in pc.odd_bends(m["bends"])]
         rows.append({"pipe": f["name"], "size": f["size"], "pipe_m": round(sum(m["pipes"]) / 1000, 3), "bends": len(m["bends"]), "tees": m["tees"],
                      "flanges": m["flanges"], **{k: m[k] for k in ("reducers", "valves") if m[k]}, "ends": held})
     every = set().union(*runs.values())

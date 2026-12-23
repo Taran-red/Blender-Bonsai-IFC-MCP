@@ -259,7 +259,8 @@ def _unbuildable_pipe(f, parameters, pipes):
     if "on" in f["from"] or "on" in f["to"]:
         return None  # the nozzle is only known in the run
     ends = [f["from"], f["to"]]
-    moves = [{k.removesuffix("_mm"): [n(c) for c in v] if k == "at_mm" else n(v) for k, v in m.items()} for m in f.get("via", [])]
+    moves = [{k.removesuffix("_mm"): [n(c) for c in v] if k == "at_mm" else v if k == "diagonal" else n(v)
+              for k, v in m.items()} for m in f.get("via", [])]
     at = [[n(c) for c in e["at_mm"]] for e in ends]
     out = [n(e["out_mm"]) if "out_mm" in e else None for e in ends]
     known = [*at[0], *at[1], *(c for m in moves for v in m.values() for c in (v if isinstance(v, list) else [v])),

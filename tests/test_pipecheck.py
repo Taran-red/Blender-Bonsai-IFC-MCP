@@ -331,3 +331,44 @@ def test_a_hole_is_round_centred_and_as_wide_as_asked():
     square = np.array([(x, y, z) for x in (1850, 2150) for y in (-82, 82) for z in (-82, 82)], float)
     assert "round" in pc.hole(square, run, 114.3, 25)[0]
     assert "nowhere near" in pc.hole(drum(z=900), run, 114.3, 25)[0]
+
+
+# --- diagonals
+
+def corner(at, one, two, radius=152):
+    """The two open ends of a bend with its corner at `at`, going along `one` and leaving along `two`."""
+    one, two = (np.asarray(v, float) / np.linalg.norm(v) for v in (one, two))
+    tangent = radius * np.tan(np.arccos(np.clip(one @ two, -1, 1)) / 2)
+    return [{"at": at - one * tangent, "facing": -one}, {"at": at + two * tangent, "facing": two}]
+
+
+def test_a_diagonal_move_is_followed_at_45_degrees():
+    move = [{"y": 1000, "diagonal": True}]
+    slant = np.array([1.0, 1, 0])
+    good = [*corner(np.array([2000.0, 0, 0]), X, slant), *corner(np.array([3000.0, 1000, 0]), slant, X)]
+    assert pc.moves_missed(good, move, 152) == []
+    assert pc.moves_missed([*good[:2], *corner(np.array([3000.0, 1000, 0]), slant, Z)], move, 152) == [], "and turns square to it"
+    flat = np.array([1300.0, 1000, 0])
+    wrong = [*corner(np.array([2000.0, 0, 0]), X, flat), *corner(np.array([3300.0, 1000, 0]), flat, X)]
+    assert pc.moves_missed(wrong, move, 152) == ["y_mm 1000 on a diagonal"]
+    short = [*good[:2], *corner(np.array([2900.0, 900, 0]), slant, X)]
+    assert pc.moves_missed(short, move, 152) == ["y_mm 1000 on a diagonal"]
+
+
+def test_a_joint_on_the_way_is_not_where_a_move_goes():
+    ends = open_at(((0, 0, 500), -X, OD, WALL), ((548, 0, 500), X, OD, WALL), ((548, 0, 500), -X, OD, WALL), ((700, 0, 652), Z, OD, WALL))
+    assert pc.moves_missed(ends, [{"x": 700}, {"x": 548}], 152) == ["x_mm 548"]
+    assert pc.moves_missed(ends[:2], [{"x": 548}], 152) == [], "but the run's own end is"
+
+
+def test_a_straight_move_that_turns_off_at_a_slant_is_followed():
+    for slant in ((1.0, 1, 0), (1300.0, 1000, 0)):  # 45 degrees, and an odd angle
+        ends = [{"at": np.array([2000 - 152 * np.tan(np.arctan2(slant[1], slant[0]) / 2), 0, 0]), "facing": X},  # the pipe before the bend
+                *corner(np.array([2000.0, 0, 0]), X, slant), *corner(np.array([2000.0, 0, 0]) + np.array(slant) / slant[1] * 1000, slant, X)]
+        assert pc.moves_missed(ends, [{"x": 2000}], 152) == []
+        assert pc.moves_missed(ends, [{"x": 2010}, {"x": 1937}], 152) == ["x_mm 2010", "x_mm 1937"]
+
+
+def test_bends_that_are_no_standard_fitting():
+    assert pc.odd_bends([90.0, 45.02, 89.98]) == []
+    assert pc.odd_bends([90.0, 37.57, 20.0, 37.6]) == ["20", "37.6"]

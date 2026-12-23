@@ -307,3 +307,39 @@ def test_valves_are_listed_one_by_one():
     run = pp.valve(line(size, (0, 0, 0), (3000, 0, 0)), valve(), size, "PN16")[1]
     assert [(r["Item"], r["Size"], r["Quantity"], r["Unit"]) for r in pp.listed("P-1", size, run)][1:] == [
         ("Flange PN16 weld neck", "DN100", 2, "pcs"), ("Valve V-1 gate PN16 190 mm", "DN100", 1, "pcs")]
+
+
+# --- diagonals
+
+def angles(line, size="DN100"):
+    return [round(p["angle"], 2) for p in pp.pieces(line, pp.pipe_size(size), None, None) if p["kind"] == "bend"]
+
+
+def test_a_diagonal_move_slides_over_at_45_degrees():
+    p = pp.route((0, 0, 0), X, (6000, 1000, 0), -X, [{"x": 2000}, {"y": 1000, "diagonal": True}], 152)
+    assert np.allclose(p, [(0, 0, 0), (2000, 0, 0), (3000, 1000, 0), (6000, 1000, 0)]) and angles(p) == [45, 45]
+    down = pp.route((0, 0, 900), X, (6000, 0, 500), -X, [{"x": 2000}, {"z": 500, "diagonal": True}], 152)
+    assert np.allclose(down[2], (2400, 0, 500)) and angles(down) == [45, 45]
+
+
+def test_a_step_too_small_for_square_bends_fits_with_a_diagonal():
+    end = ((6000, 200, 0), -X)
+    with pytest.raises(ValueError, match="need 304 mm"):
+        pp.route((0, 0, 0), X, *end, [{"x": 2000}, {"y": 200}], 152)
+    assert angles(pp.route((0, 0, 0), X, *end, [{"x": 2000}, {"y": 200, "diagonal": True}], 152)) == [45, 45]
+
+
+def test_a_diagonal_can_come_first_or_out_of_a_turned_nozzle():
+    p = pp.route((0, 0, 0), X, (6000, 500, 0), -X, [{"y": 500, "diagonal": True}], 152)
+    assert angles(p) == [45, 45] and np.allclose(p[2] - p[1], (500, 500, 0))
+    way = np.array([math.cos(0.5), math.sin(0.5), 0])
+    p = pp.route((0, 0, 0), way, way * 6000 + (0, 0, 700), -way, [{"z": 700, "diagonal": True}], 152)
+    assert angles(p) == [45, 45]
+
+
+@pytest.mark.parametrize("moves,says", [
+    ([{"x": 2000}, {"x": 3000, "diagonal": True}], "already runs along X"),
+    ([{"x": 2000}, {"y": 500, "diagonal": True}, {"z": 500, "diagonal": True}], "two diagonal moves in a row")])
+def test_a_diagonal_that_makes_no_sense_is_refused(moves, says):
+    with pytest.raises(ValueError, match=says):
+        pp.route((0, 0, 0), X, (6000, 500, 500), -X, moves, 152)

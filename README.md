@@ -132,7 +132,7 @@ far: a typed steel column.
   name is HEA, HEB and IPE; other series need their sizes.
 - Pipe design: no pressure, flow, stress or insulation, and no supports, slope, gaskets or bolts. A run
   goes where the job sends it and doesn't look for a way round obstacles; the check fails when it runs into something.
-  Bends are 90° only. A reducer goes on a nozzle; a line can't change size halfway or at an open end. Valves
+  Bends are 90° or 45°; tees leave square only. A reducer goes on a nozzle; a line can't change size halfway or at an open end. Valves
   have the standard length and flanges but a simplified shape, and their height is a rough guess unless you give it; they don't show
   which way a check valve opens. Holes for pipes are round, one per pipe, and take plain straight pipe only: no sleeves, fire sealing or lintels. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
   sections don't name the lines. Pipes from another tool's file are drawn, but not named.
