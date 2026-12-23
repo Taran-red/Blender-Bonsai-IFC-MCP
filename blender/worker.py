@@ -361,7 +361,7 @@ try:
         res = Resolver(ifc, job["parameters"], aliases)
     if any(f["op"] == "pipe" for f in job["features"]):
         native["stage"] = "pipes"
-        pipework.finish(ifc)
+        pipework.finish(ifc, pipework.kept_free(ifc, res, (job.get("validation") or {}).get("clearance", [])))
         native["pipe_list_rows"] = pipework.write_list(ifc, folder / "pipes.csv")
     if job["outputs"].get("quantities"):
         progress("quantities", "ifc5d")

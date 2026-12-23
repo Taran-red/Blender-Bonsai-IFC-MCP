@@ -520,8 +520,8 @@ def tee(run, near, facing, size, branch):
 
 # --- the list
 
-def listed(line, size, run):
-    """One run's rows for pipes.csv: metres of pipe with the cut lengths, and the number of each fitting."""
+def listed(line, size, run, supports=()):
+    """One run's rows for pipes.csv: metres of pipe with the cut lengths, and the number of each fitting and kind of support."""
     cuts = sorted((float(np.linalg.norm(p["end"] - p["start"])) for p in run if p["kind"] == "pipe"), reverse=True)
     rows = []
 
@@ -545,6 +545,9 @@ def listed(line, size, run):
             key = (4, f"Valve {p['name']} {p['valve']} {p['standard']} {p['length']:g} mm", size["name"])
         else:
             continue
+        count[key] = count.get(key, 0) + 1
+    for kind in supports:
+        key = (5, f"Support {kind}", size["name"])
         count[key] = count.get(key, 0) + 1
     for (_, item, across), n in sorted(count.items()):
         add(item, across, n, "pcs")

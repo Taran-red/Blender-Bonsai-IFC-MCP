@@ -388,3 +388,81 @@ def test_a_diagonal_run_through_a_wall(version, prefix):
     assert pc.moves_missed(ends, [{"x": 1010}, {"y": 1790, "diagonal": True}], 152) == ["x_mm 1010", "y_mm 1790 on a diagonal"]
     ways = {round(abs(float(m["facing"][1])), 3) for q in pipework.members(run) for m in pc.mouths(*fine(q))}
     assert ways == {0.0, 0.707}
+
+
+# ---- supports
+
+def slab(p, name="Floor", z=0, x=(-500, 9500), y=(-2000, 2000), thick=200):
+    el = elements.slab(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {"name": name, "container": "$g", "depth_mm": thick,
+                       "outline_mm": [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], "top_mm": z})
+    p.aliases[name.lower()] = el
+    return el
+
+
+def held(p, run="P"):
+    return sorted((e for e in p.ifc.by_type("IfcDiscreteAccessory") if e.Name.startswith(f"{run} support")), key=lambda e: e.Name)
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+@pytest.mark.parametrize("kind", ["floor", "above", "wall"])
+def test_supports_touch_the_pipe_and_the_structure(version, prefix, kind):
+    p = Plant(version, prefix)
+    hosts = {"floor": slab(p), "above": slab(p, "Roof", 3200), "wall": wall(p, start=(-500, 700), end=(9500, 700))}
+    run = p.pipe("p", **{"from": {"at_mm": [0, 0, 1500], "facing": "-x"}, "to": {"at_mm": [9000, 0, 1500], "facing": "+x"}},
+                 supports={"spacing_mm": 4000, "from": kind})
+    pipework.finish(p.ifc)
+    got = held(p)
+    assert len(got) == 3 and kinds(run) == ["RIGIDSEGMENT"], "a support is no piece of the run"
+    straights = [[m["at"] for m in pc.mouths(*fine(pipework.members(run)[0]))]]
+    host = fine(hosts[kind])[0]
+    side, face = {"floor": (2, host[:, 2].max()), "above": (2, host[:, 2].min()), "wall": (1, host[:, 1].min())}[kind]
+    at = []
+    for e in got:
+        v, f = fine(e)
+        m = pc.support(v, f, straights, 114.3)
+        assert m["problems"] == [] and m["over"] == (kind == "above"), m
+        reach = v[:, side].min() if kind == "floor" else v[:, side].max()
+        assert reach == pytest.approx(face, abs=0.5), "right up to it, and no further"
+        assert e.ObjectType == "PIPE SUPPORT" and ue.get_container(e) == p.aliases["g"]
+        assert {r.RelatingElement for r in e.ConnectedFrom} | {r.RelatedElement for r in e.ConnectedTo} == {hosts[kind], pipework.members(run)[0]}
+        at.append(m["at"][0])
+    at.sort()
+    assert pc.far_apart(at, 9000, (False, False), 4000) == []
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(p.ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def test_supports_only_when_the_job_asks_and_in_the_list(tmp_path):
+    p = Plant()
+    slab(p)
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [9000, 0, 1000], "facing": "+x"}})
+    p.pipe("q", **{"from": {"at_mm": [0, 1000, 1000], "facing": "-x"}, "to": {"at_mm": [9000, 1000, 1000], "facing": "+x"}}, supports={})
+    pipework.finish(p.ifc)
+    assert held(p, "P") == [] and len(held(p, "Q")) == 3, "the table's 4250 mm for DN100"
+    pipework.write_list(p.ifc, tmp_path / "pipes.csv")
+    rows = pc.read_list(tmp_path / "pipes.csv")
+    assert [(r["Line"], r["Item"], r["Quantity"]) for r in rows if r["Item"].startswith("Support")] == [("Q", "Support floor", "3")]
+
+
+def test_a_run_that_nothing_can_hold_says_so():
+    p = Plant()
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 1000], "facing": "-x"}, "to": {"at_mm": [9000, 0, 1000], "facing": "+x"}}, supports={})
+    with pytest.raises(ValueError, match="pipe 'P': supports: nothing to hold it"):
+        pipework.finish(p.ifc)
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+def test_supports_stay_out_of_space_the_job_keeps_free(version, prefix):
+    p = Plant(version, prefix)
+    slab(p)
+    pump = elements.slab(p.ifc, Resolver(p.ifc, {}, p.aliases), p.body, {"name": "Pump", "ifc_class": "IfcFurnishingElement", "predefined_type": None, "container": "$g", "depth_mm": 500, "top_mm": 500,
+                         "outline_mm": [[2000, -400], [3000, -400], [3000, 400], [2000, 400]]})
+    p.aliases["pump"] = pump
+    p.pipe("p", **{"from": {"at_mm": [0, 0, 2500], "facing": "-x"}, "to": {"at_mm": [9000, 0, 2500], "facing": "+x"}}, supports={"spacing_mm": 5000, "from": "floor"})
+    free = pipework.kept_free(p.ifc, Resolver(p.ifc, {}, p.aliases), [{"around": "$pump", "sides": ["+x", "-x"], "distance_mm": 1000}])
+    boxes = sorted((np.round(v.min(0)).tolist(), np.round(v.max(0)).tolist()) for v, _ in free)
+    assert boxes == [([1000, -400, 20], [2000, 400, 2000]), ([3000, -400, 20], [4000, 400, 2000])]
+    pipework.finish(p.ifc, free)
+    got = held(p)
+    assert got and not any(pc.reaches(*fine(e), lo, hi) for e in got for lo, hi in boxes)

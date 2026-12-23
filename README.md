@@ -130,11 +130,13 @@ far: a typed steel column.
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
   name is HEA, HEB and IPE; other series need their sizes.
-- Pipe design: no pressure, flow, stress or insulation, and no supports, slope, gaskets or bolts. A run
+- Pipe design: no pressure, flow, stress or insulation, and no slope, gaskets or bolts. A run
   goes where the job sends it and doesn't look for a way round obstacles; the check fails when it runs into something.
   Bends are 90° or 45°; tees leave square only. A reducer goes on a nozzle; a line can't change size halfway or at an open end. Valves
   have the standard length and flanges but a simplified shape, and their height is a rough guess unless you give it; they don't show
-  which way a check valve opens. Holes for pipes are round, one per pipe, and take plain straight pipe only: no sleeves, fire sealing or lintels. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
+  which way a check valve opens. Holes for pipes are round, one per pipe, and take plain straight pipe only: no sleeves, fire sealing or lintels. Supports are
+  simple posts, hung clamps and wall brackets at a set spacing, on level pipe only: their strength isn't calculated, risers get none, and there are no
+  guides, anchors or shared frames. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
   sections don't name the lines. Pipes from another tool's file are drawn, but not named.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.

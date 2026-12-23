@@ -372,3 +372,46 @@ def test_a_straight_move_that_turns_off_at_a_slant_is_followed():
 def test_bends_that_are_no_standard_fitting():
     assert pc.odd_bends([90.0, 45.02, 89.98]) == []
     assert pc.odd_bends([90.0, 37.57, 20.0, 37.6]) == ["20", "37.6"]
+
+
+# --- supports
+
+def block(lo, hi):
+    lo, hi = np.array(lo, float), np.array(hi, float)
+    v = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)])
+    return v, np.array([(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)])
+
+
+def test_a_support_touches_its_pipe():
+    straights = [((0, 0, 1000), (3000, 0, 1000)), ((3200, 0, 1200), (3200, 0, 3000))]
+    top = 1000 - OD / 2
+    got = pc.support(*block((950, -60, 0), (1050, 60, top)), straights, OD)
+    assert got["problems"] == [] and got["on"] == 0 and got["at"][0] == pytest.approx(1000) and not got["over"]
+    assert "8 mm short of the pipe" in pc.support(*block((950, -60, 0), (1050, 60, top - 8)), straights, OD)["problems"][0]
+    assert "10 mm into the pipe" in pc.support(*block((950, -60, 0), (1050, 60, top + 10)), straights, OD)["problems"][0]
+    assert pc.support(*block((950, -60, 1000 + OD / 2), (1050, 60, 2500)), straights, OD)["over"]
+    assert pc.support(*block((5950, -60, 0), (6050, 60, top)), straights, OD)["problems"] == ["is nowhere near the pipe"]
+
+
+def test_how_far_supports_are_apart():
+    assert pc.far_apart([3000, 6000], 9000, (True, True), 3000) == []
+    assert pc.far_apart([3000, 6500], 9000, (True, True), 3000) == ["3500 mm between two supports, at most 3000"]
+    assert pc.far_apart([1500, 4500], 6500, (False, False), 3000) == ["2000 mm from the last support to the open end, at most 1500"]
+    assert pc.far_apart([], 2900, (True, True), 3000) == []
+    assert pc.far_apart([], 1000, (False, False), 3000) == ["no support, and neither end is held"]
+    assert pc.far_apart([], 4000, (True, True), 3000) == ["4000 mm from one end to the other with no support, at most 3000"]
+
+
+def test_the_way_along_a_run_counts_level_pipe_only():
+    pieces = {1: ("pipe", [(0, 0, 0), (1000, 0, 0)]), 2: ("bend", [(1000, 0, 0), (1152, 0, 152)], 238.8), 3: ("pipe", [(1152, 0, 152), (1152, 0, 3000)])}
+    got = pc.way_along(pieces, [(2, 1), (2, 3)])
+    assert [i for i, *_ in got["order"]] in ([1, 2, 3], [3, 2, 1]) and got["long"] == pytest.approx(1238.8)
+    assert abs(pc.station(got, 1, (400, 0, 0)) - (400 if got["order"][0][0] == 1 else 838.8)) < 0.1
+
+
+def test_the_list_counts_the_supports():
+    rows = [{"Line": "P", "Item": "Pipe", "Size": "DN100 (114.3 x 3.6)", "Quantity": "1.0", "Unit": "m", "Cut lengths (mm)": "1000"},
+            {"Line": "P", "Item": "Support floor", "Size": "DN100", "Quantity": "2", "Unit": "pcs", "Cut lengths (mm)": ""}]
+    m = {"pipes": [1000], "bends": [], "tees": 0, "flanges": 0}
+    assert pc.list_problems(rows, {"P": {**m, "supports": ["floor", "floor"]}}) == []
+    assert "supports" in pc.list_problems(rows, {"P": {**m, "supports": ["floor", "wall"]}})[0]

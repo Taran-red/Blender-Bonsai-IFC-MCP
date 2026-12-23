@@ -83,6 +83,10 @@ files in [samples/](../samples)).
   See `jobs/examples/demo-plant-room-r3.json`.
   `"hole_margin_mm": 25` cuts a round hole, 25 mm clear all round the pipe, through each wall, floor, roof or covering it crosses.
   Without it nothing is cut and the result warns. See `jobs/examples/demo-plant-room-r4.json`.
+  `"supports": {}` holds the run up with posts on the floor, clamps hung from a slab, roof or beam, or brackets on a wall, whichever
+  is shortest at each place; `"from": "floor"`, `"above"` or `"wall"` keeps to one kind. `spacing_mm` is the most pipe between two
+  supports (risers not counted, and half of it to an open end); without it, a [published table](https://www.engineeringtoolbox.com/piping-support-d_362.html)
+  for steel pipe with water is used, such as 4.25 m for DN100. See `jobs/examples/demo-plant-room-r6.json`.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first

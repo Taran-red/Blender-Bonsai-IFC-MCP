@@ -112,10 +112,16 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     guess**, so ask for the maker's `height_mm` (and `length_mm`) when space is tight, and say so when you used the default. A valve
     needs its length plus two flanges of straight pipe: `check_job` or the run says how much and where it can go. Put valves only where
     the user wants them. A check valve's direction isn't modelled: tell the user.
+    `"supports": {}` holds the run up: posts on the floor, clamps hung from a slab, roof or beam, or brackets on a wall within 1 m, whichever is
+    shortest at each place. `from` (`floor`, `above`, `wall`) keeps to one kind; `spacing_mm` is the most pipe between two supports, half of
+    it to an open end (left out: a published table for steel pipe with water). They go on level, plain pipe with a clear way to what holds
+    them, outside the space `validation.clearance` keeps free; when there is none within the spacing the run stops and says where: allow another kind, move the pipe or a valve, or give a
+    larger `spacing_mm`, which is a warning when it is more than the table's. A nozzle or tee counts as holding its end. Say that their
+    sizes are rules of thumb and that loads, expansion and fixings are the engineer's.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
-    pressure, flow, stress or supports. Examples:
-    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, and `demo-plant-room-r5.json` with a diagonal.
-  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, pipe supports, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
+    pressure, flow, stress or the strength of supports. Examples:
+    `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, `demo-plant-room-r5.json` with a diagonal, and `demo-plant-room-r6.json` with supports.
+  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, supports on risers, pipe guides and anchors, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (sloping members, other profiles, material layers, types, MEP, relationships). Before writing one, read the

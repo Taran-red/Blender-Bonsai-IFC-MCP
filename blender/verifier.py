@@ -10,6 +10,7 @@ Always reported: layout (floating, in the wrong storey, outside or far away). It
 validation asks it to; otherwise its findings are warnings.
 """
 import json
+import math
 import sys
 import time
 import traceback
@@ -1338,12 +1339,14 @@ def c_pipe_plans():
 def c_pipes():
     """Every pipe run as the job describes it: its pieces are open, true to size and meet; each end sits on its nozzle, in its tee or
     where the job left it open; the moves are followed; it runs into nothing; ports, lengths and pipes.csv say the same. Going through
-    a wall, floor or roof is a warning, or a fault when the job asked for holes: those are measured too."""
+    a wall, floor or roof is a warning, or a fault when the job asked for holes: those are measured too. Supports
+    touch their pipe and what holds them, run into nothing, and are no further apart than asked."""
     import ifcopenshell.util.system as us
     import pipecheck as pc
     rows, problems, warnings, runs, measured, loose_ends = [], [], [], {}, {}, []
 
     made = built("pipe")
+    arcs, props = {}, set()  # arcs: each bend's length along its middle; props: the supports
     open_at, styles, faces, valves = {}, {}, {}, {}  # styles: of the reducers; faces: the flanges' standards; valves: their meshes
     sizes = {s.id(): (f["size"], value(f, "wall_mm") if "wall_mm" in f else None) for f, s in made}
     for f, system in made:
@@ -1359,6 +1362,7 @@ def c_pipes():
             if kind == "BEND":
                 got = pc.bend(*mesh, od, wall)
                 m["bends"].append(got["angle"])
+                arcs[el.id()] = math.radians(got["angle"]) * got["radius_mm"]
                 want = pc.BENDS[int("".join(c for c in f["size"] if c.isdigit()))]
                 if not got["problems"] and abs(got["radius_mm"] - want) > 1:
                     got["problems"].append(f"bends at {got['radius_mm']:g} mm, expected {want}")
@@ -1510,12 +1514,55 @@ def c_pipes():
             problems += [f"{f['name']}: its hole in {host.Name or host.is_a()} {x}" for x in
                          pc.hole(shape_mm(op)[0], straights, pc.expected(f["size"], value(f, "wall_mm") if "wall_mm" in f else None)[0], margin)]
     others = [e for e in scene()["elements"]]
+    for f, s in made:
+        els = [e for e in others if e.is_a("IfcDiscreteAccessory") and (e.Name or "").startswith(f"{f['name']} support ")]
+        props |= {e.id() for e in els}
+        if "supports" not in f:
+            problems += [f"{e.Name} isn't asked for" for e in els]
+            continue
+        mine, name = runs[s.id()], f["name"]
+        od, dn = pc.expected(*sizes[s.id()])[0], int(f["size"].upper().replace("DN", ""))
+        spacing = value(f["supports"], "spacing_mm") if "spacing_mm" in f["supports"] else pc.SPANS[dn]
+        if spacing > pc.SPANS[dn]:
+            warnings.append(f"{name}: supports up to {spacing:g} mm apart, more than the usual {pc.SPANS[dn]} mm for steel pipe of this size with water")
+        straights = [i for i in mine if len(open_at[i]) == 2 and ifc.by_id(i).is_a("IfcFlowSegment")]
+        way = pc.way_along({i: ("bend" if i in arcs else "other", [x["at"] for x in open_at[i]], arcs.get(i)) for i in mine}, list(map(tuple, joined)))
+        near = scene()["tree"].clash_clearance_many(els, others, clearance=0.002, check_all=True) if els else []
+        into = scene()["tree"].clash_intersection_many(els, others, tolerance=0.001, check_all=True) if els else []
+        spots, found = [], []
+        for e in els:
+            got = pc.support(*fine(e), [[x["at"] for x in open_at[i]] for i in straights], od)
+            problems += [f"{e.Name} {p}" for p in got["problems"]]
+            pipe = straights[got["on"]] if got["on"] is not None else None
+            meets = lambda hits: {h.b.id() if h.a.id() == e.id() else h.a.id() for h in hits if e.id() in (h.a.id(), h.b.id())} - {e.id(), pipe}  # noqa: B023,E731
+            touched = [ifc.by_id(i) for i in meets(near) | meets(into)]
+            kinds = {"above"} if got["over"] else {"floor", "wall"}
+            holds = {"above": ("IfcSlab", "IfcRoof", "IfcBeam"), "floor": ("IfcSlab", "IfcFooting", "IfcBeam"), "wall": ("IfcWall",)}
+            kind = next((k for k in ("above", "floor", "wall") if k in kinds and any(t.is_a(c) for t in touched for c in holds[k])), None)
+            if kind is None:
+                problems.append(f"{e.Name} touches no floor, wall, roof or beam that could hold it")
+            elif f["supports"].get("from", kind) != kind:
+                problems.append(f"{e.Name} is held from {kind}, expected {f['supports']['from']}")
+            found.append(kind)
+            problems += [f"{e.Name} runs into {ifc.by_id(i).Name or ifc.by_id(i).is_a()}" for i in meets(into)]
+            if got["problems"] or kind is None or meets(into):
+                flagged.add(e.id())
+            if pipe is not None:
+                spots.append(pc.station(way, pipe, got["at"]))
+        held = ["on" in f["from"], "on" in f["to"]]
+        if held[0] != held[1]:  # which end of the way is the open one?
+            e = f["to" if held[0] else "from"]
+            free = np.array([float(res.value(c)) for c in e["at_mm"]]) + [0, 0, placement_mm(res.element(f["container"]))[2, 3]]
+            held = [np.linalg.norm(way["order"][0][2] - free) > 1, np.linalg.norm(way["order"][-1][3] - free) > 1]
+        problems += [f"{name}: {p}" for p in pc.far_apart(spots, way["long"], held, spacing)]
+        measured[name]["supports"] = [k or "held by nothing" for k in found]
+        next(r for r in rows if r["pipe"] == name)["supports"] = measured[name]["supports"]
     hits = scene()["tree"].clash_intersection_many([ifc.by_id(i) for i in every], others, tolerance=0.001, check_all=True) if every else []
     seen = set()
     for h in hits:
         a, b = h.a.id(), h.b.id()
         a, b = (a, b) if a in every else (b, a)
-        if a == b or frozenset((a, b)) in joined or frozenset((a, b)) in seen:
+        if a == b or b in props or frozenset((a, b)) in joined or frozenset((a, b)) in seen:
             continue
         seen.add(frozenset((a, b)))
         name, other = ifc.by_id(group[a]).Name, ifc.by_id(b)

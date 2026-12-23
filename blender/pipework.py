@@ -20,6 +20,7 @@ import ifcopenshell.geom
 import ifcopenshell.util.element as ue
 import ifcopenshell.util.unit as uu
 
+import pipesupport
 import piping
 from elements import OPENING_PAD_MM, contain, declare_radians, model_units, num, set_kind, world_si
 
@@ -311,7 +312,10 @@ def pipe(ifc, res, body, f):
     system = api.system.add_system(ifc)
     system.Name = f["name"]
     run = {"name": f["name"], "size": size, "container": container.GlobalId, "material": f.get("material"),
-           "pieces": parts, "meets": (a["meets"], b["meets"]), "hole_margin": num(res, f["hole_margin_mm"]) if "hole_margin_mm" in f else None}
+           "pieces": parts, "meets": (a["meets"], b["meets"]), "hole_margin": num(res, f["hole_margin_mm"]) if "hole_margin_mm" in f else None,
+           "supports": None, "held": []}
+    if "supports" in f:
+        run["supports"] = (num(res, f["supports"]["spacing_mm"]) if "spacing_mm" in f["supports"] else pipesupport.SPANS[size["dn"]], f["supports"].get("from"))
     made = [_element(ifc, body, run, p) for p in run["pieces"]]
     api.system.assign_system(ifc, products=made, system=system)
     run["els"] = [m.GlobalId for m in made]
@@ -378,6 +382,100 @@ def _holes(ifc, runs):
                     api.feature.add_feature(ifc, feature=op, element=host)
 
 
+def _support(ifc, body, run, s, name):
+    """One support as IFC, in its own axes: from the middle of the pipe towards what holds it."""
+    od, m, far = run["size"]["od"], pipesupport.sizes(s["kind"], run["size"]["od"]), s["face"]
+    u = lambda v: float(model_units(ifc, v))  # noqa: E731
+    rect = lambda x, y, down=0.0: ifc.createIfcRectangleProfileDef("AREA", None, _flat(ifc, 0, down), u(x), u(y))  # noqa: E731
+    t, plate = m["thick"], m["plate"]
+    if s["kind"] == "floor":
+        post = ifc.createIfcCircleHollowProfileDef("AREA", None, _flat(ifc), u(m["post"] / 2), u(4))
+        solids = [_push(ifc, rect(0.6 * plate, od), t, at=(0, 0, od / 2)), _push(ifc, post, far - od / 2 - 2 * t, at=(0, 0, od / 2 + t)),
+                  _push(ifc, rect(plate, plate), t, at=(0, 0, far - t))]
+    elif s["kind"] == "above":
+        ring = ifc.createIfcCircleHollowProfileDef("AREA", None, _flat(ifc), u(od / 2 + m["ring"]), u(m["ring"]))
+        hung = ifc.createIfcCircleProfileDef("AREA", None, _flat(ifc), u(pipesupport.rod(run["size"]["dn"]) / 2))
+        solids = [_push(ifc, ring, m["wide"], at=(-m["wide"] / 2, 0, 0), axis=(1, 0, 0), ref=(0, 1, 0)),
+                  _push(ifc, hung, far - t - od / 2 - m["ring"] / 2, at=(0, 0, od / 2 + m["ring"] / 2)), _push(ifc, rect(plate, plate), t, at=(0, 0, far - t))]
+    else:
+        solids = [_push(ifc, rect(m["arm"], m["high"], od / 2 + m["high"] / 2), far - t + od / 2, at=(0, 0, -od / 2)),
+                  _push(ifc, rect(plate, 2 * m["high"], od / 2 + m["high"]), t, at=(0, 0, far - t))]
+    el = api.root.create_entity(ifc, ifc_class="IfcDiscreteAccessory", name=name, predefined_type="PIPE SUPPORT")
+    contain(ifc, ifc.by_guid(run["container"]), el)
+    x, y, z = pipesupport.axes(s["way"], s["to"], s["kind"])
+    place = np.eye(4)
+    place[:3, 0], place[:3, 1], place[:3, 2], place[:3, 3] = x, y, z, s["at"] / 1000
+    place[np.abs(place) < 1e-12] = 0
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=place)
+    api.geometry.assign_representation(ifc, product=el, representation=ifc.createIfcShapeRepresentation(body, body.ContextIdentifier, "SweptSolid", solids))
+    return el
+
+
+def kept_free(ifc, res, wanted):
+    """The space the job keeps free beside equipment (validation.clearance), as closed boxes in the world, in mm: no support goes there.
+    From just above the floor, as the verifier measures it: a foot plate is no obstacle."""
+    settings, out = ifcopenshell.geom.settings(), []
+    settings.set("use-world-coords", True)
+    for item in wanted:
+        el = res.element(item["around"])
+        parts = [p for p in [el, *ue.get_decomposition(el)] if getattr(p, "Representation", None)]
+        if not parts:
+            continue  # the verifier says so
+        m, storey = world_si(ifc, el), ue.get_container(el)
+        while storey is not None and not storey.is_a("IfcBuildingStorey"):
+            storey = ue.get_aggregate(storey)
+        verts = np.vstack([np.array(ifcopenshell.geom.create_shape(settings, p).geometry.verts).reshape(-1, 3) for p in parts])
+        own = (verts - m[:3, 3]) @ m[:3, :3] * 1000
+        floor = ((world_si(ifc, storey)[2, 3] if storey else 0) - m[2, 3]) * 1000
+        for side in item["sides"]:
+            k, far = "xy".index(side[1]), item["distance_mm"]
+            lo, hi = np.array([*own.min(0)[:2], floor + 20]), np.array([*own.max(0)[:2], floor + item.get("height_mm", 2000)])
+            lo[k], hi[k] = (hi[k], hi[k] + far) if side[0] == "+" else (lo[k] - far, lo[k])
+            corners = np.array([[(lo, hi)[i >> n & 1][n] for n in range(3)] for i in range(8)])
+            out.append((corners @ m[:3, :3].T + m[:3, 3] * 1000, BOX))
+    return out
+
+
+BOX = np.array([(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)])
+
+
+def _supports(ifc, runs, free):
+    """Hold up the runs that ask for it, from what is nearest and has a clear way, outside the space to keep free."""
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+
+    def solid(el):
+        g = ifcopenshell.geom.create_shape(settings, el).geometry
+        return pipesupport.solid(el.GlobalId, el.is_a(), np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3))
+
+    solids = [solid(e) for e in ifc.by_type("IfcElement") if e.Representation and not e.is_a("IfcFeatureElement")]
+    solids += [pipesupport.solid(None, "", *box) for box in free]
+    for run, els in runs:
+        parts, body = [], els[0].Representation.Representations[0].ContextOfItems
+        for p, el in zip(run["pieces"], els):
+            one, two = (at for at, _ in _openings(p)[:2])
+            way, long = two - one, float(np.linalg.norm(two - one))
+            if len(parts) and np.linalg.norm(two - parts[-1]["end"]) < np.linalg.norm(one - parts[-1]["end"]):  # a flange met from its neck
+                one, two = two, one
+            if p["kind"] == "bend":
+                long = p["radius"] * math.radians(p["angle"])
+            parts.append({"start": one, "end": two, "key": el.GlobalId, "plain": p["kind"] == "pipe" and abs(way[2]) < 0.001 * long,
+                          "long": 0.0 if p["kind"] != "bend" and abs(way[2]) > 0.9 * long else long})
+        spacing, only = run["supports"]
+        try:
+            found = pipesupport.plan(parts, [g is not None for g in run["meets"]], run["size"]["od"], spacing, only, solids)
+        except ValueError as exc:
+            raise ValueError(f"pipe '{run['name']}': supports: {exc}") from None
+        for i, s in enumerate(found, 1):
+            el = _support(ifc, body, run, s, f"{run['name']} support {i}")
+            held = next(e for e in els if e.GlobalId == next(p["key"] for p in parts if p["plain"] and np.linalg.norm(
+                np.cross(s["at"] - p["start"], p["end"] - p["start"])) < 0.01 * p["long"] and 0 < (s["at"] - p["start"]) @ (p["end"] - p["start"]) < p["long"] ** 2))
+            api.geometry.connect_element(ifc, relating_element=ifc.by_guid(s["host"]), related_element=el)
+            api.geometry.connect_element(ifc, relating_element=el, related_element=held)
+            solids.append(solid(el))
+            run["held"].append(s["kind"])
+
+
 def _mine(ifc):
     """The runs made in this file whose pieces are all still there."""
     for guid, run in RUNS.items():
@@ -387,8 +485,8 @@ def _mine(ifc):
             pass  # another file's, or a later feature removed some of it
 
 
-def finish(ifc):
-    """Number each run's pieces, give each a port at every opening, connect what meets, and cut the holes the runs ask for."""
+def finish(ifc, free=()):
+    """Number each run's pieces, give each a port at every opening, connect what meets, and make the holes and supports the runs ask for."""
     ports = {}
     for run, els, _ in _mine(ifc):
         count, here = {}, None
@@ -421,11 +519,13 @@ def finish(ifc):
                     pass  # the equipment was removed later
     if asked := [(run, els) for run, els, _ in _mine(ifc) if run["hole_margin"] is not None]:
         _holes(ifc, asked)
+    if asked := [(run, els) for run, els, _ in _mine(ifc) if run["supports"]]:
+        _supports(ifc, asked, free)
 
 
 def write_list(ifc, path):
     """pipes.csv: per run its metres of pipe with the cut lengths, and its fittings."""
-    rows = [r for run, _, _ in _mine(ifc) for r in piping.listed(run["name"], run["size"], run["pieces"])]
+    rows = [r for run, _, _ in _mine(ifc) for r in piping.listed(run["name"], run["size"], run["pieces"], run["held"])]
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, ["Line", "Item", "Size", "Quantity", "Unit", "Cut lengths (mm)"])
         w.writeheader()

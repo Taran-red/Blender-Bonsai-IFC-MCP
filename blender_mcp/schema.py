@@ -256,6 +256,9 @@ def _unbuildable_pipe(f, parameters, pipes):
     margin = n(f["hole_margin_mm"]) if "hole_margin_mm" in f else None
     if margin is not None and not 0 <= margin <= 300:
         return f"hole_margin_mm must be 0 to 300, not {margin:g}: the free space all round the pipe in the holes cut for it"
+    apart = n(f["supports"]["spacing_mm"]) if "spacing_mm" in f.get("supports", {}) else None
+    if apart is not None and not 300 <= apart <= 12000:
+        return f"supports: spacing_mm must be 300 to 12000, not {apart:g}: the most pipe between two supports"
     if "on" in f["from"] or "on" in f["to"]:
         return None  # the nozzle is only known in the run
     ends = [f["from"], f["to"]]

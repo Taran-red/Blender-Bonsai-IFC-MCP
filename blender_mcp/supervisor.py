@@ -34,7 +34,7 @@ ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blen
           "blender/elementcheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py",
           "blender/railings.py", "blender/railcheck.py", "blender/schedule.py", "blender/schedulecheck.py",
           "blender/framing.py", "blender/framecheck.py",
-          "blender/piping.py", "blender/pipework.py", "blender/pipecheck.py",
+          "blender/piping.py", "blender/pipesupport.py", "blender/pipework.py", "blender/pipecheck.py",
           "blender/pipeplan.py", "blender/pipeplancheck.py"]
 
 

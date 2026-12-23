@@ -27,11 +27,10 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Pipe supports** at a given spacing | Long runs hang in the air | Each support touches the pipe and a floor, wall or beam | M |
-| 2 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
-| 3 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
-| 4 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
-| 5 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
+| 1 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
+| 2 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
+| 3 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
+| 4 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
 
 ## Later
 
@@ -40,6 +39,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Diagonals: 45° branches (laterals), short radius bends, 30° and 60° bends, two diagonals in a row (a rolling offset).
 - Holes for pipes: sleeves, fire sealing and lintels, one opening for several pipes, curtain walls, holes round a tee's branch, holes named on
   drawings or in a list.
+- Pipe supports: on risers and sloping pipe, guides, anchors and springs, one frame for several pipes, held from columns, extra ones beside
+  heavy valves, sizes from the load (today rules of thumb), numbers on drawings, positions in a list.
 - Valves: a maker's STEP part as the valve; butterfly, safety and control valves, actuators; which way a check valve opens; heights from a
   published table (today a rule of thumb, and `height_mm`); valves with other ends than flanges; their names on plans.
 - Pipes: sloping runs, insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
@@ -70,6 +71,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-23 | Pipe supports: posts, hung clamps and wall brackets, spacing from a [published table](https://www.engineeringtoolbox.com/piping-support-d_362.html) | A name used without its import passed every unit test, because none of them runs the verifier itself: only a real job does. The first plant room put a post in a pump's service space, and `clearance` caught it: what is placed automatically has to respect what the job keeps free |
 | 2026-12-23 | 45° bends: a `diagonal` move, measured for angle and corner | Diagonals already worked through `at_mm`, but only with worked-out points, and a slip gave a 37.6° bend nobody sells without a word. Try the gap before building: it was smaller than, and different from, what the list said. The first real job then failed on a correct pipe: the check of the moves had only been tried on made-up ends, never on the move before the diagonal. Run a new check on a real model in the suite too |
 | 2026-12-23 | Holes for pipes: `hole_margin_mm` cuts a round, centred hole through each wall or floor a run crosses | Only on request, because cutting structure silently would be wrong. A test file had been skipped as a whole in Blender's Python, with no failure: compare the number of tests with the last round's |
 | 2026-12-23 | Valves in a run: gate, globe, ball and check, with standard lengths, by name in `pipes.csv` | A test of the connection points found an older fault: flanges at the end of a straight had theirs numbered backwards, up to 52 mm apart, and no check looked. The check of the plans found hair-thin spikes in the outlines of round parts. Butterfly, safety and control valves were left for later |

@@ -391,6 +391,78 @@ def moves_missed(open_at, moves, radius=0.0):
     return missed
 
 
+# --- supports
+
+SPANS = {15: 2100, 20: 2100, 25: 2100, 32: 2100, 40: 2700, 50: 3000, 65: 3350, 80: 3650, 100: 4250, 125: 4250, 150: 5150, 200: 5750, 250: 6700, 300: 7000}
+
+
+def support(verts, faces, straights, od):
+    """Which straight (both its ends) a support holds, where along it, whether it goes up from there, and what is wrong with how it meets it."""
+    verts = np.asarray(verts, float)
+    middle, best = (verts.min(0) + verts.max(0)) / 2, None
+    for i, (one, two) in enumerate(np.asarray(straights, float)):
+        long = np.linalg.norm(two - one)
+        way = (two - one) / long
+        along = (verts - one) @ way
+        if along.max() < 0 or along.min() > long:
+            continue
+        off = verts - one - along[:, None] * way
+        tri = off[np.asarray(faces)]
+        a, b = np.concatenate([tri, tri]).reshape(-1, 3), np.concatenate([tri[:, [1, 2, 0]]] * 2).reshape(-1, 3)
+        t = np.clip(-(a * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-12), 0, 1)
+        close = float(np.linalg.norm(a + t[:, None] * (b - a), axis=1).min())  # nearest edge to the pipe's middle line
+        if best is None or abs(close - od / 2) < abs(best[0] - od / 2):
+            best = close, i, one + way * ((middle - one) @ way), bool(off[:, 2].max() > od / 2 + 20)
+    if best is None or best[0] > 3 * od:
+        return {"on": None, "at": None, "over": False, "problems": ["is nowhere near the pipe"]}
+    gap = best[0] - od / 2
+    return {"on": best[1], "at": best[2], "over": best[3],
+            "problems": [] if abs(gap) <= MEET else [f"stops {gap:.0f} mm short of the pipe" if gap > 0 else f"goes {-gap:.0f} mm into the pipe"]}
+
+
+def way_along(pieces, pairs):
+    """A run from one end to the other: {id: (kind, its mouths' middles[, a bend's length])} and which meet -> {"order": [(id, begins at, in,
+    out)], "long"}. Risers count for nothing: supports share out the weight of the level pipe."""
+    beside = {i: [b if a == i else a for a, b in pairs if i in (a, b) and {a, b} <= set(pieces)] for i in pieces}
+    here, came, at, out = next((i for i in pieces if len(beside[i]) < 2), next(iter(pieces))), None, 0.0, []
+    while here is not None and here not in [i for i, *_ in out]:
+        ends = [np.asarray(m, float) for m in pieces[here][1]]
+        if len(ends) == 3:  # a tee: its run is the pair furthest in line
+            ends = max(((a, b) for i, a in enumerate(ends) for b in ends[i + 1:]), key=lambda e: np.linalg.norm(e[0] - e[1]))
+        nxt = next((i for i in beside[here] if i != came), None)
+        if came is not None:
+            last = pieces[came][1]
+            ends = sorted(ends, key=lambda e: min(np.linalg.norm(e - np.asarray(m, float)) for m in last))
+        elif nxt is not None:
+            ends = sorted(ends, key=lambda e: -min(np.linalg.norm(e - np.asarray(m, float)) for m in pieces[nxt][1]))
+        far = np.linalg.norm(ends[-1] - ends[0])
+        long = pieces[here][2] if pieces[here][0] == "bend" else 0.0 if abs(ends[-1][2] - ends[0][2]) > 0.9 * far else float(far)
+        out.append((here, at, ends[0], ends[-1]))
+        at, came, here = at + long, here, nxt
+    return {"order": out, "long": at}
+
+
+def station(way, piece, at):
+    """How far along the run a place on one of its straights is."""
+    _, begins, one, _ = next(o for o in way["order"] if o[0] == piece)
+    return begins + float(np.linalg.norm(np.asarray(at, float) - one))
+
+
+def far_apart(at, long, held, spacing):
+    """Where a run goes too far without a support: more than the spacing between two, or half of it to an end that nothing holds."""
+    at, most = sorted(at), f"{spacing:g}"
+    if not at:
+        if not any(held):
+            return ["no support, and neither end is held"] if long else []
+        allowed = spacing if all(held) else spacing / 2
+        return [f"{long:.0f} mm from one end to the other with no support, at most {allowed:g}"] if long > allowed + 1 else []
+    out = [f"{b - a:.0f} mm between two supports, at most {most}" for a, b in zip(at, at[1:]) if b - a > spacing + 1]
+    for gap, which, is_held in ((at[0], "first", held[0]), (long - at[-1], "last", held[1])):
+        if gap > (spacing if is_held else spacing / 2) + 1:
+            out.append(f"{gap:.0f} mm from the {which} support to the {'held' if is_held else 'open'} end, at most {spacing if is_held else spacing / 2:g}")
+    return out
+
+
 # --- pipes.csv
 
 def read_list(path):
@@ -400,15 +472,15 @@ def read_list(path):
 
 def list_problems(rows, measured):
     """What pipes.csv says against {line: {"pipes": [mm], "bends": [degrees], "tees": n, "flanges": n,
-    "flange_sizes": [size], "reducers": ["concentric DN150 x DN100"], "valves": ["V-1 gate PN16 190 mm DN100"]}} as measured;
-    the last three may be left out."""
+    "flange_sizes": [size], "reducers": ["concentric DN150 x DN100"], "valves": ["V-1 gate PN16 190 mm DN100"],
+    "supports": ["floor"]}} as measured; the last four may be left out."""
     problems = [f"pipes.csv lists {name}, which isn't in the model" for name in sorted({r["Line"] for r in rows} - set(measured))]
     for name, m in measured.items():
         mine = [r for r in rows if r["Line"] == name]
         if not mine:
             problems.append(f"pipes.csv leaves out {name}")
             continue
-        said = {"Bend": {}, "Tee": 0, "Flange": 0, "Reducer": [], "Valve": []}
+        said = {"Bend": {}, "Tee": 0, "Flange": 0, "Reducer": [], "Valve": [], "Support": []}
         flanges = []
         cuts, total = [], 0.0
         for r in mine:
@@ -423,6 +495,8 @@ def list_problems(rows, measured):
                 said["Reducer"] += [f"{r['Item'].split()[1]} {r['Size']}"] * int(r["Quantity"])
             elif kind == "Valve":
                 said["Valve"] += [f"{r['Item'].removeprefix('Valve ')} {r['Size']}"] * int(r["Quantity"])
+            elif kind == "Support":
+                said["Support"] += [r["Item"].split()[1]] * int(r["Quantity"])
             else:
                 said[kind] += int(r["Quantity"])
                 flanges += [r["Size"]] * int(r["Quantity"]) if kind == "Flange" else []
@@ -438,7 +512,7 @@ def list_problems(rows, measured):
             if a != b:
                 problems.append(f"{name}: pipes.csv lists {a} {what}, the model has {b}")
         for what, a, b in (("reducers", said["Reducer"], m.get("reducers", [])), ("sizes of flanges", flanges, m.get("flange_sizes", flanges)),
-                           ("valves", said["Valve"], m.get("valves", []))):
+                           ("valves", said["Valve"], m.get("valves", [])), ("supports", said["Support"], m.get("supports", []))):
             if sorted(a) != sorted(b):
                 problems.append(f"{name}: pipes.csv lists the {what} {', '.join(sorted(a)) or 'none'}, the model has {', '.join(sorted(b)) or 'none'}")
     return problems

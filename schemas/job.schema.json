@@ -1296,6 +1296,21 @@
               "$ref": "#/$defs/num",
               "description": "Cut a round hole, this much clear all round the pipe, through every wall, floor, roof or covering it crosses. Leave it out to cut none."
             },
+            "supports": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Hold the run up: posts on the floor, clamps hung from a slab, roof or beam, or brackets on a wall. {} takes the usual spacing for its size and the shortest support that fits. Leave it out for none.",
+              "properties": {
+                "spacing_mm": {
+                  "$ref": "#/$defs/num",
+                  "description": "The most pipe between two supports, risers not counted; half of it to an open end. Left out: a published table for steel pipe with water."
+                },
+                "from": {
+                  "enum": ["floor", "above", "wall"],
+                  "description": "Only this kind. Left out: whichever is shortest at each place."
+                }
+              }
+            },
             "material": {
               "type": "string",
               "minLength": 1,

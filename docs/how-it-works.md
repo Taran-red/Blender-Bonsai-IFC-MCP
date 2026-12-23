@@ -39,7 +39,7 @@ too, with nothing outside the frame or over the title block), by `blender/drawch
 which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
 hinge), the door and window schedule (sheet, CSV and tags against the doors and windows as measured, in
 `blender/schedulecheck.py`), columns and beams (place, length and cross-section against its own table of published sections, in
-`blender/framecheck.py`), pipe runs (each piece's open ends, sizes, bends, reducers, valves and wall holes, how they meet each other and the equipment's nozzles, and
+`blender/framecheck.py`), pipe runs (each piece's open ends, sizes, bends, reducers, valves, wall holes and supports, how they meet each other and the equipment's nozzles, and
 the pipe list, in `blender/pipecheck.py`; on plans, the dashed outlines and the names beside the lines, in `blender/pipeplancheck.py`), stairs, railings, roofs and curved walls (rays through the finished mesh, in `blender/elementcheck.py` and
 `blender/railcheck.py`, which share no code with the geometry generators `blender/shapes.py` and `blender/railings.py`), the layout (what touches what, and where each part sits relative to its storey
 and the building), schema validity, and whether Bonsai can load every element. It also renders previews and fails if they are
