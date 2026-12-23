@@ -901,6 +901,7 @@ def c_schedule():
     """The door and window schedule against the model: every door and window listed once under a mark with its measured size,
     sill and storey, the sheet saying what schedule.csv says, and the same mark in a tag beside each one on the plans."""
     import drawcheck as dc
+    import pipeplancheck as pk
     import schedulecheck as sd
     els = {}
     for cls, kind in (("IfcDoor", "door"), ("IfcWindow", "window")):
@@ -936,7 +937,8 @@ def c_schedule():
         here = {g: (marks.get(g, "?"), np.array([plan["place"](c) for c in corners[g]])) for g, m in model.items()
                 if g in drawn or m["storey_guid"] == plan["storey"] and m["in_wall"]}
         found = sd.tags(plan["root"])
-        wrong, _ = sd.tag_problems(found, here, [d["box"] for d in dc.dims(plan["root"])] + dc.room_labels(plan["group"]))
+        wrong, _ = sd.tag_problems(found, here, [d["box"] for d in dc.dims(plan["root"])] + dc.room_labels(plan["group"])
+                                      + [t["box"] for t in pk.read(plan["root"])[1]])
         count += len(found)
         faint = [t["mark"] for t in found if plan["px"] and sd.ring_ink(sheets["gray"], plan["px"], t) < (0.4 if t["high"] else 0.8)]
         if faint:
@@ -1275,6 +1277,64 @@ def c_slab_openings():
     return not problems, {"openings": rows, "problems": problems[:12]}
 
 
+def fine(el):
+    """World mesh (mm) of a small round part: the scene's own is too coarse to measure."""
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", True)
+    s.set("mesher-angular-deflection", 0.2)
+    s.set("mesher-linear-deflection", 0.0005)
+    g = ifcopenshell.geom.create_shape(s, el).geometry
+    return np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3)
+
+
+def pipe_lines():
+    """Every line of pipe in the model: {its system's GlobalId, "" without one: [elements]}."""
+    lines = {}
+    for el in ifc.by_type("IfcElement"):
+        of = ue.get_type(el)
+        if el.Representation and any(el.is_a(f"IfcPipe{k}") or of is not None and of.is_a(f"IfcPipe{k}Type") for k in ("Segment", "Fitting")):
+            system = next((r.RelatingGroup.GlobalId for r in el.HasAssignments if r.is_a("IfcRelAssignsToGroup") and r.RelatingGroup.is_a("IfcSystem")), "")
+            lines.setdefault(system, []).append(el)
+    return lines
+
+
+def c_pipe_plans():
+    """Pipes on the plans: between a plan's cut and the next floor each line is dashed where its pipes are, and nowhere else; each run the
+    job made has its name and size beside it on its storey; all of it visible on the rendered sheet and clear of other words."""
+    import drawcheck as dc
+    import pipecheck as pc
+    import pipeplancheck as pk
+    import schedulecheck as sd
+    asked = {s.GlobalId: f["size"] for f, s in built("pipe")}
+    runs, problems, warnings, rows = {}, [], [], []
+    for guid, els in pipe_lines().items():
+        meshes = [m for m in map(fine, els) if len(m[1])]
+        across = [m["od"] for e in els if e.is_a("IfcPipeSegment") or e.is_a("IfcFlowSegment") for m in pc.mouths(*fine(e))[:1]][:1]
+        size = asked.get(guid) or next((f"DN{dn}" for dn, (od, _) in pc.PIPES.items() if across and abs(od - across[0]) < 0.5), "?")
+        name = " ".join((ifc.by_guid(guid).Name or "").split())[:34] if guid else "pipes without a system"
+        runs[guid] = {"text": f"{name} {size}", "meshes": meshes, "wanted": guid in asked and sheets["scale"] <= 200}
+    levels = sorted(placement_mm(st)[2, 3] for st in ifc.by_type("IfcBuildingStorey"))
+    for plan in sheets["plans"]:
+        floor = placement_mm(ifc.by_guid(plan["storey"]))[2, 3]
+        top = min((z for z in levels if z > floor + 1), default=np.inf)
+        outlines, found = pk.read(plan["root"])
+        wrong = [f"{runs[g]['text']} {p_}" for g in runs for p_ in pk.outline_problems(outlines.get(g), runs[g]["meshes"], plan["cut"], top, plan["place"])]
+        wrong += ["a dashed outline belongs to no pipe" for g in outlines if g not in runs]
+        dims = dc.dims(plan["root"])
+        words = [d["box"] for d in dims] + dc.room_labels(plan["group"]) + [(t["at"], t["r"], t["r"], np.array([1.0, 0.0])) for t in sd.tags(plan["root"])]
+        wrong += pk.label_problems(found, runs, floor, top, plan["place"], words, [(d["a"], d["b"]) for d in dims])
+        warnings += [f"{plan['name']}: the pipe {t!r} points at is hidden by something" for t in
+                     pk.pointing_at_nothing(found, runs, floor, top, plan["place"], dc.drawn_lines(plan["group"]))]
+        if plan["px"]:
+            wrong += [f"{runs[g]['text']}: its dashed outline is in the file but not visible on the rendered sheet" for g, r in outlines.items()
+                      if g in runs and pk.ink(sheets["gray"], plan["px"], pk.along(r)[0]) < 0.4]
+            wrong += [f"the label {t['text']!r} can't be read on the rendered sheet" for t in found
+                      if not 0.04 < pk.word_ink(sheets["gray"], plan["px"], t["box"]) < 0.7]
+        rows.append({"view": plan["name"], "dashed": len(outlines), "labels": [t["text"] for t in found]})
+        problems += [f"{plan['name']}: {p_}" for p_ in wrong]
+    return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
+
+
 def c_pipes():
     """Every pipe run as the job describes it: its pieces are open, true to size and meet; each end sits on its nozzle, in its tee or
     where the job left it open; the moves are followed; it runs into nothing; ports, lengths and pipes.csv say the same. Going through
@@ -1283,13 +1343,6 @@ def c_pipes():
     import pipecheck as pc
     rows, problems, warnings, runs, measured, loose_ends = [], [], [], {}, {}, []
 
-    def fine(el):  # small round parts: the scene's own mesh is too coarse to measure
-        s = ifcopenshell.geom.settings()
-        s.set("use-world-coords", True)
-        s.set("mesher-angular-deflection", 0.2)
-        s.set("mesher-linear-deflection", 0.0005)
-        g = ifcopenshell.geom.create_shape(s, el).geometry
-        return np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3)
     made = built("pipe")
     open_at = {}
     sizes = {s.id(): (f["size"], value(f, "wall_mm") if "wall_mm" in f else None) for f, s in made}
@@ -1534,6 +1587,8 @@ try:
         check("drawings", c_drawings)
         if sheets:
             check("schedule", c_schedule)
+        if sheets.get("plans") and pipe_lines():
+            check("pipe_plans", c_pipe_plans)
     check("layout", c_layout)
     progress("verify", "bonsai_and_preview")
     try:

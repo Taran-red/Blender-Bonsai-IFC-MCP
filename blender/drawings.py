@@ -1,7 +1,7 @@
 """Drawings: floor plans, elevations and sections from the model with ifcopenshell.draw (the engine behind Bonsai's
 drawings), one true-scale SVG per view (1 SVG unit = 1 mm of paper), dimensioned (dimensions.py), on a standard sheet
 (paper.py) with a frame, a title block and a scale bar. Doors and windows are tagged on the plans and listed on a schedule
-sheet at the end (schedule.py).
+sheet at the end (schedule.py). Pipes above a plan's cut are dashed, and lines of pipe carry their names (pipeplan.py).
 
 Elevations are named for the face they show (see FACADE: 0.9 swaps North and South). +Y is north unless the model
 has a TrueNorth: then each face is named by its compass bearing (8 points) and every plan gets a north arrow.
@@ -19,6 +19,7 @@ from xml.dom import minidom
 
 import dimensions
 import paper as papers
+import pipeplan
 import schedule
 
 VIEW_FLAGS = {"plans": "auto_floorplan", "elevations": "auto_elevation", "sections": "auto_section"}
@@ -123,6 +124,9 @@ def paper_points(node):
             pts = list(zip(nums[0::2], nums[1::2]))
         out += pts
     for t in node.getElementsByTagName("text"):
+        if t.parentNode.getAttribute("class") == "blender-mcp-pipe-label":
+            out += corners(t, pipeplan.TEXT, 0.58)
+            continue
         try:
             x, y = float(t.getAttribute("x")), float(t.getAttribute("y"))
         except ValueError:
@@ -374,7 +378,7 @@ def doors_by_storey(ifc):
     return out
 
 
-def engine_views(ifc, model, views, scale, own_doors, stairs, north):
+def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes):
     """Every view as the engine draws it at a scale, cleaned up, in sheet order: (the SVG's attributes, its defs and
     styles, [(group, (kind, name, storey), names of redrawn elements)])."""
     import ifcopenshell.draw as draw
@@ -399,6 +403,8 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north):
             elif guid in stairs:
                 part.setAttribute("class", part.getAttribute("class") + " blender-mcp-stair")
         redrawn = redraw_tangled(model, g, scale) if info[0] != "elevation" else []
+        if pipes and info[0] == "plan":
+            show_pipes(g, info[2], pipes, model, scale)
         if paper_points(g):
             found.append((g, info, redrawn))
     order = {"plan": 0, "elevation": 1, "section": 2}
@@ -417,29 +423,66 @@ def pieces_of(path):
     return out
 
 
+def corners(t, size, letter):
+    """The outline that a text takes."""
+    said = t.getElementsByTagName("tspan") or [t]
+    x, y = float(t.getAttribute("x")), float(t.getAttribute("y"))
+    half = max(len("".join(c.data for c in s.childNodes if c.nodeType == 3)) for s in said) * letter * size / 2 + 0.2
+    up, down = (size, 0.3) if said == [t] else (1.4 * size * len(said) / 2 + 0.3,) * 2
+    turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
+    a = math.radians(float(turn.group(1))) if turn else 0.0
+    return [(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a))
+            for u, v in ((-half, -up), (half, -up), (half, down), (-half, down))]
+
+
 def words_on(node, size, letter):
     """The outlines that the texts under node take: [corners]."""
-    out = []
-    for t in node.getElementsByTagName("text"):
-        said = t.getElementsByTagName("tspan") or [t]
-        x, y = float(t.getAttribute("x")), float(t.getAttribute("y"))
-        half = max(len("".join(c.data for c in s.childNodes if c.nodeType == 3)) for s in said) * letter * size / 2 + 0.2
-        up, down = (size, 0.3) if said == [t] else (1.4 * size * len(said) / 2 + 0.3,) * 2
-        turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
-        a = math.radians(float(turn.group(1))) if turn else 0.0
-        out.append([(x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a))
-                    for u, v in ((-half, -up), (half, -up), (half, down), (-half, down))])
-    return out
+    return [corners(t, size, letter) for t in node.getElementsByTagName("text")]
+
+
+def on_plan(g, scale):
+    """Where a world point (mm) stands on the paper of a plan's group."""
+    plane, page = json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3"))
+    return lambda q: (page[0][2] + sum((v - plane[i][3] * 1000) * plane[i][0] for i, v in enumerate(q[:2])) / scale,
+                      page[1][2] - sum((v - plane[i][3] * 1000) * plane[i][1] for i, v in enumerate(q[:2])) / scale)
+
+
+def show_pipes(g, storey, lines, model, scale):
+    """Add to a plan what the engine leaves out of it: the pipes between its cut and the next floor, dashed, and beside every line of
+    pipe on this storey its name. In the plan's own group, so that dimensions and tags keep clear of both."""
+    import ifcopenshell.util.placement as up
+    level = float(up.get_local_placement(model.ifc.by_guid(storey).ObjectPlacement)[2][3]) * model.unit
+    cut, spot, doc = json.loads(g.getAttribute("ifc:plane"))[2][3] * 1000, on_plan(g, scale), g.ownerDocument
+    top = min((z for z, _ in model.storeys if z > level + 1), default=math.inf)
+    solids, others, taken = [], [], words_on(g, 2.5, 0.6)
+    for part in g.getElementsByTagName("g"):
+        what = part.getAttribute("class")
+        edges = [e for p in part.childNodes if p.nodeName == "path" for e in pieces_of(p.getAttribute("d"))]
+        if part.getAttribute("ifc:guid") and not what.startswith(("IfcSpace", "IfcDoor", "IfcWindow", "IfcStair")) and "blender-mcp-stair" not in what:
+            solids.append(edges)
+        elif not what.startswith("IfcSpace"):
+            others += edges
+    shapes = {ln["guid"]: pipeplan.union([pipeplan.piece(v, f, cut, top) for v, f, _ in ln["parts"]]) for ln in lines}
+    dashed = pipeplan.drawn(doc, shapes, spot)
+    others += [e for p in dashed.getElementsByTagName("path") for e in pieces_of(p.getAttribute("d"))]
+    named = []
+    for ln in lines if scale <= schedule.FINEST_WITHOUT_TAGS else ():
+        at = pipeplan.places_for(ln, level, top, spot) if ln["text"] else None
+        if at and (at["straights"] or at["spots"]):
+            named.append({"text": ln["text"], "guid": ln["guid"], **at})
+    placed = [t for t in pipeplan.place(named, solids, others, taken) if t]
+    if dashed.childNodes:
+        g.appendChild(dashed)
+    if placed:
+        g.appendChild(pipeplan.labels(doc, placed))
 
 
 def tag_view(doc, g, storey, dims, listed, scale):
     """The tags of one plan (a group, or None): one beside every door and window it shows, and beside those in its storey's
     walls that are above its cut. listed: (rows, items) of the schedule."""
     marks = {guid: r["mark"] for r in listed[0] for guid in r["guids"]}
-    plane, page = json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3"))
+    spot = on_plan(g, scale)
     shown = {p.getAttribute("ifc:guid") for p in g.getElementsByTagName("g") if p.getElementsByTagName("path")}
-    spot = lambda x, y: (page[0][2] + sum((v - plane[i][3] * 1000) * plane[i][0] for i, v in enumerate((x, y))) / scale,  # noqa: E731
-                         page[1][2] - sum((v - plane[i][3] * 1000) * plane[i][1] for i, v in enumerate((x, y))) / scale)
     here = [it for it in listed[1] if it["guid"] in shown or it["storey_guid"] == storey and it["in_wall"]]
     solids, shapes = [], []
     for part in g.getElementsByTagName("g"):
@@ -451,7 +494,7 @@ def tag_view(doc, g, storey, dims, listed, scale):
             shapes += cut
     lines = [e for p in dims.getElementsByTagName("path") for e in pieces_of(p.getAttribute("d"))]
     taken = words_on(g, 2.5, 0.6) + words_on(dims, dimensions.TEXT, 0.556)
-    placed = schedule.place([{"mark": marks[it["guid"]], "quad": [spot(*c) for c in it["foot"]]} for it in here], solids, lines, taken, shapes)
+    placed = schedule.place([{"mark": marks[it["guid"]], "quad": [spot(c) for c in it["foot"]]} for it in here], solids, lines, taken, shapes)
     drawn = [{**t, "mark": marks[it["guid"]], "kind": it["kind"], "high": it["guid"] not in shown} for t, it in zip(placed, here) if t]
     return schedule.tags(doc, drawn) if drawn else None
 
@@ -548,9 +591,10 @@ def make(ifc, folder, spec, job_id, model_name):
     model = dimensions.Model(ifc)
     items = schedule.collect(ifc, model) if spec.get("schedule", "plans" in views) else []
     listed = (schedule.rows(items), items) if items else None
+    pipes = pipeplan.collect(ifc) if "plans" in views else []
 
     def draw_at(scale):
-        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north)
+        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes)
         return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME
@@ -575,18 +619,23 @@ def make(ifc, folder, spec, job_id, model_name):
             h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
             y0 = box[1] - MARGIN - FRAME
         x0 = (box[0] + box[2] - w) / 2
-        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
+        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if kind == "plan" and pipes else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
         new.appendChild(doc.importNode(g, True))
         if lay["dims"].childNodes:
             new.appendChild(lay["dims"])
         if lay["tags"]:
             new.appendChild(lay["tags"])
+        says = []
         if kind == "plan" and lay["dims"].childNodes:
             walls = any(n_.getAttribute("class").startswith("IfcWall") for n_ in new.getElementsByTagName("g"))
+            says.append(PLAN_NOTE if walls else COLUMNS_NOTE)
+        if any(n_.getAttribute("class") == "blender-mcp-overhead" for n_ in g.getElementsByTagName("g")):
+            says.append(pipeplan.NOTE)
+        if says:
             note = doc.createElement("text")
             for k, v in (("class", "blender-mcp-note"), ("x", f"{x0 + border + 2:.3f}"), ("y", f"{y0 + h - border - TITLE_H - 1.5:.3f}")):
                 note.setAttribute(k, v)
-            note.appendChild(doc.createTextNode(PLAN_NOTE if walls else COLUMNS_NOTE))
+            note.appendChild(doc.createTextNode(" ".join(says)))
             new.appendChild(note)
         if arrow:
             new.appendChild(north_arrow(doc, arrow[0], arrow[1], arrow[2], north))

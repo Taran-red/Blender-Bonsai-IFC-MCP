@@ -178,6 +178,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     With plans comes a door and window schedule: one mark per size and kind (D1, W1), a tag beside each on the plans, a last sheet
     with sizes, sills, storeys and quantities, and `schedule.csv`. `"schedule": false` leaves it out. The marks aren't written
     into the model.
+    On plans, pipes above the cut (1.2 m over the floor) are dashed and each `pipe` run has its name and size beside it, so
+    give runs short names ("P-101"). "no label at ..." from the `pipe_plans` check means there was no room: use a larger scale.
     Sheets are standard paper, one size for the whole set: by default the smallest of A4 to A0 that holds every view at
     the scale. `"paper": "A3"` names one: leave `scale` out and the finest usual scale that fits is chosen (good when the
     user only says "on A3"); give both and the job fails with what would fit if it doesn't. `"paper": "fit"` cuts each
@@ -205,7 +207,7 @@ dependency). With `outputs.quantities`, `outputs.step` or `outputs.drawings`, `q
 `drawings` are checked too (drawings: every view present, each cut wall/column/slab where its geometry says at the
 stated scale, elevations the model's size and on the named side (by TrueNorth), the north arrow at TrueNorth's
 angle, every dimension equal to its line and ending at a real edge and not hidden along another line, no outside door or window left undimensioned, storey
-levels, title block fields, every room measured both ways, doors between rooms placed, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints), and `schedule` (every door and window listed once with its measured size, sill and storey, the sheet, the CSV and the tags agreeing, each tag visible beside its own opening). Swing doors from
+levels, title block fields, every room measured both ways, doors between rooms placed, the paper's size with nothing outside the frame, each swing door's arc at its own hinge and visible on the rendered sheet, printed room areas equal to the spaces' footprints), and `schedule` (every door and window listed once with its measured size, sill and storey, the sheet, the CSV and the tags agreeing, each tag visible beside its own opening). `pipe_plans` compares the dashed outlines and the names with the pipes themselves. Swing doors from
 the job are also checked in the model (`door_swings`: operation type, width, host wall, the side it opens to and the
 hinge position along the wall).
 

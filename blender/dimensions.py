@@ -6,6 +6,7 @@ walls, and a level mark per storey. Walls cut at an angle or on a curve are left
 (drawcheck.py), so nothing here is taken on trust.
 """
 import math
+import re
 
 import rooms
 
@@ -439,6 +440,8 @@ def _on_plan(view, place):
             rows = t.getElementsByTagName("tspan") or [t]
             words = max(len("".join(c.data for c in r.childNodes if c.nodeType == 3)) for r in rows)
             x, y, w, h = float(t.getAttribute("x")), float(t.getAttribute("y")), 0.3 * 2.5 * words + 0.5, 1.4 * len(rows) + 0.4
+            if re.match(r"rotate\(-?(90|89\.99)", t.getAttribute("transform")):  # a name written up a pipe
+                w, h = h, w
             texts.append(_bounds([place(x + i * w, y + j * h) for i in (-1, 1) for j in (-1, 1)]))
         if what.startswith(("IfcWall", "IfcSpace", "IfcSlab", "IfcRoof", "IfcCovering", "IfcWindow")):
             continue

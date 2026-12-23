@@ -97,7 +97,8 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   every beam end rests on.
 - A **plant room**: a tank and two pumps from STEP files joined by five pipe runs in DN100 and DN50, with bends, tees and
   flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
-  in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line.
+  in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line. On the plan, pipes under the
+  ceiling are dashed and every line has its name and size beside it.
 - **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the
   same number in a tag beside every door and window on the plans.
 
@@ -131,7 +132,8 @@ far: a typed steel column.
   name is HEA, HEB and IPE; other series need their sizes.
 - Pipe design: no pressure, flow, stress or insulation, and no valves, reducers, supports, slope, gaskets or bolts. A run
   goes where the job sends it and doesn't look for a way round obstacles; the check fails when it runs into something.
-  Bends are 90° only. On plans, pipes above the cut (1.2 m over the floor) aren't shown, and lines carry no names or dimensions.
+  Bends are 90° only. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
+  sections don't name the lines. Pipes from another tool's file are drawn, but not named.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an

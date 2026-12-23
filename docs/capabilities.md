@@ -80,6 +80,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Drawings of finely curved parts that never finished (a mesh copied again for every corner) | The plant room: over 100 s before the fix, 18 s after |
 | Pipe bends turning the wrong way in files that don't say what unit angles are in | The pipe tests; models now declare radians |
 | A tampered plant room (a bend moved 5 mm, a pipe 12 mm too thick, a flange turned 10°, a joint missing from the model's data, a pump moved 400 mm, a false bend count) | All six found by the pipes check, and the moved pump by the clearance check too |
+| The plant room's plan with faults planted (a line missing, an outline 20 mm off, a wrong size, two names swapped, a name nobody can see) | All five found by the `pipe_plans` check; names moved along their own pipes still pass |
 | A pipe through a wall with no hole, and one through two other pipes | The pipes check: a warning for the first, a failure for the second |
 | Outside and room dimensions that don't seem to add up (4,500 against 4,000) | A user reading the plan. Both were right, 250 mm walls apart; plans now say what each runs between |
 | The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |

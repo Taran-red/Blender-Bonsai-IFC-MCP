@@ -1,0 +1,221 @@
+"""The verifier's own check of pipes on plans: the dashed outlines and the labels read back from the drawing and compared with the
+pipes' meshes, point by point. Plain numpy; shares nothing with the generator (pipeplan.py)."""
+import math
+import re
+
+import numpy as np
+
+import pipecheck
+
+NEAR = 0.15  # mm of paper: how far a drawn outline may be off
+BESIDE = 5.0  # paper: a label without a line to its pipe stands no farther from it than this
+NUM = re.compile(r"-?\d+(?:\.\d+)?(?:e-?\d+)?")
+
+
+def _points(d):
+    return np.array([float(n) for n in NUM.findall(d)]).reshape(-1, 2)
+
+
+def read(root):
+    """({a line's guid: its outline's closed rings}, [{"text", "box": (middle, half length, half height, way), "points_at", "line"}])."""
+    outlines, found = {}, []
+    for g in root.getElementsByTagName("g"):
+        kind = g.getAttribute("class")
+        if kind == "blender-mcp-overhead":
+            for p in g.getElementsByTagName("path"):
+                outlines.setdefault(g.getAttribute("data-line"), []).extend(_points(part) for part in p.getAttribute("d").split("M")[1:])
+        elif kind == "blender-mcp-pipe-label":
+            t = g.getElementsByTagName("text")[0]
+            said = "".join(c.data for c in t.childNodes)
+            turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
+            a = math.radians(float(turn.group(1))) if turn else 0.0
+            way = np.array([math.cos(a), math.sin(a)])
+            foot = np.array([float(t.getAttribute("x")), float(t.getAttribute("y"))])
+            leader = [_points(p.getAttribute("d"))[-1] for p in g.getElementsByTagName("path")]
+            found.append({"text": said, "box": (foot + np.array([way[1], -way[0]]) * 0.72, 0.56 * len(said), 0.75, way),
+                          "points_at": leader[0] if leader else None, "line": g.getAttribute("data-line")})
+    return outlines, found
+
+
+def closed(mesh):
+    """A pipe's mesh with a disc over each end that is open upwards or downwards: from above it reads as solid."""
+    verts, faces = np.asarray(mesh[0], float), np.asarray(mesh[1], int)
+    for m in pipecheck.mouths(verts, faces):
+        if abs(m["facing"][2]) > 0.7:
+            side = np.cross(m["facing"], (1.0, 0, 0))
+            side /= np.linalg.norm(side)
+            a = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+            rim = m["at"] + m["od"] / 2 * (np.outer(np.cos(a), side) + np.outer(np.sin(a), np.cross(m["facing"], side)))
+            n = len(verts)
+            faces = np.vstack([faces, [(n, n + 1 + i, n + 1 + (i + 1) % 48) for i in range(48)]])
+            verts = np.vstack([verts, m["at"], rim])
+    return verts, faces
+
+
+def _paper(meshes, lo, hi, place):
+    """The meshes' triangles that reach between two heights: (corners on paper n x 3 x 2, their heights n x 3)."""
+    o = np.asarray(place(np.zeros(3)), float)
+    m = np.stack([np.asarray(place(np.eye(3)[i] * 1000.0), float) - o for i in (0, 1)], 1) / 1000
+    tri = np.concatenate([np.asarray(v, float)[np.asarray(f, int)] for v, f in meshes]) if meshes else np.zeros((0, 3, 3))
+    tri = tri[(tri[:, :, 2].max(1) > lo) & (tri[:, :, 2].min(1) < hi)]
+    return tri[:, :, :2] @ m.T + o, tri[:, :, 2]
+
+
+def _covered(points, tri, z, lo, hi):
+    """Is each paper point under (or over) a triangle, at a place where that is between the two heights?"""
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    flat = np.abs(d) > 1e-9
+    a, b, c, d, z = a[flat], b[flat], c[flat], d[flat], z[flat]
+    out = np.zeros(len(points), bool)
+    for i in range(0, len(points), 100):
+        p = points[i:i + 100, None]
+        u = ((b[:, 1] - c[:, 1]) * (p[..., 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (p[..., 1] - c[:, 1])) / d
+        v = ((c[:, 1] - a[:, 1]) * (p[..., 0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (p[..., 1] - c[:, 1])) / d
+        w = 1 - u - v
+        at = u * z[:, 0] + v * z[:, 1] + w * z[:, 2]
+        out[i:i + 100] = ((u >= -1e-6) & (v >= -1e-6) & (w >= -1e-6) & (at > lo) & (at < hi)).any(1)
+    return out
+
+
+def _off(points, p, q):
+    """Distance from each point to the nearest of the pieces p-q."""
+    out, d = np.full(len(points), np.inf), q - p
+    for i in range(0, len(points), 100):
+        s = points[i:i + 100, None]
+        t = np.clip(((s - p) * d).sum(2) / np.maximum((d ** 2).sum(1), 1e-12), 0, 1)
+        out[i:i + 100] = np.linalg.norm(s - p - t[..., None] * d, axis=2).min(1)
+    return out
+
+
+def _pieces(rings):
+    return np.concatenate([r[:-1] for r in rings]), np.concatenate([r[1:] for r in rings])
+
+
+def along(rings, step=0.5):
+    """Points along drawn rings, with the way square to the line there."""
+    points, square = [], []
+    for a, b in zip(*_pieces(rings)):
+        size = float(np.linalg.norm(b - a))
+        if size < 1e-6:
+            continue
+        k = (np.arange(max(1, int(size / step))) + 0.5) / max(1, int(size / step))
+        points.append(a + (b - a) * k[:, None])
+        square.append(np.repeat([[-(b - a)[1] / size, (b - a)[0] / size]], len(k), 0))
+    return np.concatenate(points), np.concatenate(square)
+
+
+def outline_problems(rings, meshes, lo, hi, place):
+    """What is wrong with the dashed outline of one line of pipe between two heights."""
+    tri, z = _paper([closed(m) for m in meshes], lo, hi, place)
+    e, f = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    wide = np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) > 1e-5  # the side of a riser covers nothing
+    tri, z = tri[wide], z[wide]
+    seen = np.concatenate([tri.reshape(-1, 2), tri.mean(1)])
+    height = np.concatenate([z.reshape(-1), z.mean(1)])
+    seen = seen[(height > lo + 0.5) & (height < hi - 0.5)]
+    if not rings:
+        return ["isn't drawn above the cut"] if len(seen) else []
+    if not len(seen):
+        return ["is drawn above the cut, where it has nothing"]
+    p, q = _pieces(rings)
+    seen = np.unique(np.round(seen, 2), axis=0)
+    x, y = seen[:, :1], seen[:, 1:]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        hit = ((p[:, 1] > y) != (q[:, 1] > y)) & (x < p[:, 0] + (q[:, 0] - p[:, 0]) * (y - p[:, 1]) / (q[:, 1] - p[:, 1]))
+    outside = seen[hit.sum(1) % 2 == 0]
+    problems = []
+    if len(outside) and (_off(outside, p, q) > NEAR).any():
+        problems.append(f"its dashed outline misses {(_off(outside, p, q) > NEAR).sum() / len(seen):.0%} of it")
+    points, square = along(rings)
+    one, two = (_covered(points + s * square * NEAR, tri, z, lo, hi) for s in (-1, 1))
+    wrong = float((one == two).mean())  # an outline has the pipe on one side and nothing on the other
+    if wrong > 0.05:
+        problems.append(f"{wrong:.0%} of its dashed outline is in the wrong place")
+    return problems
+
+
+def meet(p, q):
+    """Do two turned boxes (middle, half length, half height, way) overlap?"""
+    turn = lambda w: np.array([-w[1], w[0]])  # noqa: E731
+    for axis in (p[3], turn(p[3]), q[3], turn(q[3])):
+        if abs((p[0] - q[0]) @ axis) >= sum(b[1] * abs(axis @ b[3]) + b[2] * abs(axis @ turn(b[3])) for b in (p, q)):
+            return False
+    return True
+
+
+def label_problems(found, runs, lo, hi, place, words, lines=()):
+    """What is wrong with a plan's pipe labels. runs: {guid: {"text": what its label should say, "meshes", "wanted": must it have one}};
+    words: the boxes of other words and numbers; lines: other lines nobody may draw through the words, (point, point)."""
+    problems, seen, on = [], set(), {}
+    for g, r in runs.items():
+        tri, z = _paper(r["meshes"], lo, hi, place)
+        if len(tri):
+            on[g] = (tri, z, np.concatenate([tri[:, 0], tri[:, 1]]), np.concatenate([tri[:, 1], tri[:, 2]]))
+    for i, t in enumerate(found):
+        at = t["box"][0] if t["points_at"] is None else t["points_at"]
+        far = {g: 0.0 if _covered(at[None], tri, z, -np.inf, np.inf)[0] else float(_off(at[None], p, q)[0]) for g, (tri, z, p, q) in on.items()}
+        if not far or min(far.values()) > (BESIDE if t["points_at"] is None else 0.5):
+            problems.append(f"the label {t['text']!r} stands beside nothing")
+            continue
+        least = min(far.values())
+        mine = [g for g, d in far.items() if d <= least + 0.05]
+        right = [g for g in mine if runs[g]["text"] == t["text"]]
+        if not right:
+            problems.append(f"the label {t['text']!r} stands beside {runs[mine[0]]['text']}")
+        elif right[0] in seen:
+            problems.append(f"{t['text']} is labelled twice")
+        seen.update(right[:1])
+        problems += [f"the labels {t['text']!r} and {o['text']!r} are drawn over each other" for o in found[i + 1:] if meet(t["box"], o["box"])]
+        if any(meet(t["box"], w) for w in words):
+            problems.append(f"the label {t['text']!r} is drawn over a number, a name or a tag")
+        for a, b in lines:
+            a, b = np.asarray(a, float), np.asarray(b, float)
+            size = float(np.linalg.norm(b - a))
+            if size > 1e-6 and meet((t["box"][0], 0.9 * t["box"][1], 0.7 * t["box"][2], t["box"][3]), ((a + b) / 2, size / 2, 0.01, (b - a) / size)):
+                problems.append(f"a dimension line runs through the label {t['text']!r}")
+                break
+    problems += [f"no label at {r['text']} (without room for it, draw at a larger scale)" for g, r in runs.items() if r["wanted"] and g in on and g not in seen]
+    return problems
+
+
+def pointing_at_nothing(found, runs, lo, hi, place, lines):
+    """The labels whose pipe isn't drawn where they stand: something hides it. lines: everything the plan draws, (point, point)."""
+    out = []
+    p, q = (np.array([ln[k] for ln in lines], float).reshape(-1, 2) for k in (0, 1))
+    for t in found:
+        r = next((r for r in runs.values() if r["text"] == t["text"]), None)
+        tri = _paper(r["meshes"], lo, hi, place)[0] if r else ()
+        if not len(tri):
+            continue
+        at = t["box"][0] if t["points_at"] is None else t["points_at"]
+        corners = np.unique(np.round(tri.reshape(-1, 2), 1), axis=0)
+        far = np.linalg.norm(corners - at, axis=1)
+        near = corners[far < far.min() + 15]  # along the pipe there
+        by = (np.maximum(p, q) > near.min(0) - 0.5).all(1) & (np.minimum(p, q) < near.max(0) + 0.5).all(1)
+        if not by.any() or _off(near, p[by], q[by]).min() > 0.3:
+            out.append(t["text"])
+    return out
+
+
+def ink(gray, px, points):
+    """Share of these paper points that are dark on the rendered sheet."""
+    dark = 0
+    for p in points:
+        x, y = (int(round(float(v))) for v in px(p))
+        near = gray[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
+        dark += near.size > 0 and near.min() < 0.85
+    return dark / max(1, len(points))
+
+
+def word_ink(gray, px, box):
+    """Share of a label's box that is dark on the rendered sheet: about a fifth for words, nothing when they are missing, nearly all on
+    something black."""
+    middle, half, high, way = box
+    side, dark = np.array([-way[1], way[0]]), []
+    for i in np.linspace(-0.9, 0.9, 60):
+        for j in np.linspace(-0.8, 0.8, 9):
+            x, y = (int(round(float(v))) for v in px(middle + i * half * way + j * high * side))
+            if 0 <= y < gray.shape[0] and 0 <= x < gray.shape[1]:
+                dark.append(gray[y, x] < 0.7)
+    return float(np.mean(dark)) if dark else 0.0
