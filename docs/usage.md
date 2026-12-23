@@ -72,6 +72,8 @@ files in [samples/](../samples)).
   axes), a branch from an earlier pipe (`{"on": "$p101", "near_mm": [x, y, z], "facing": "+y"}`, which cuts a tee into it), or an
   open end (`{"at_mm": [x, y, z], "facing": "+x"}`). `via` lists moves in order: `{"z_mm": 2600}`, `{"x_mm": 5200}` or
   `{"at_mm": [x, y, z]}`; what is left out is filled in along the axes. See `jobs/examples/demo-plant-room-r1.json`.
+  On a nozzle of another size than the pipe, `"reducer": "concentric"`, `"eccentric_flat_top"` or `"eccentric_flat_bottom"` joins
+  the two; `jobs/examples/demo-plant-room-r2.json` has a DN150 suction line on DN100 nozzles.
 - `insert_step`, `insert_assembly`: STEP parts and assemblies, with source properties.
 - `place`, `pset`, `remove`: position, properties, deletion (deletions must be counted in `validation`).
 - `api`: any single `ifcopenshell.api` call, for everything else. Read the matching reference skill first

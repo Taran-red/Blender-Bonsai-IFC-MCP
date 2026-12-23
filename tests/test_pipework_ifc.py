@@ -180,3 +180,55 @@ def test_the_list_covers_every_run(tmp_path):
     pipework.write_list(p.ifc, tmp_path / "pipes.csv")
     measured = {"P": {"pipes": [1095.0, 1695.0], "bends": [], "tees": 1, "flanges": 0}, "Q": {"pipes": [1411.0], "bends": [], "tees": 0, "flanges": 0}}
     assert pc.list_problems(pc.read_list(tmp_path / "pipes.csv"), measured) == []
+
+
+@pytest.mark.parametrize("version,prefix", KINDS)
+@pytest.mark.parametrize("style,up", [("concentric", 0), ("eccentric_flat_top", -27), ("eccentric_flat_bottom", 27)])
+def test_a_reducer_between_a_nozzle_and_a_larger_pipe(version, prefix, style, up):
+    p = Plant(version, prefix)
+    a, b = p.equipment("a", [0, 0, 500], flanged=(220, 180, 8, 18), long=20), p.equipment("b", [4000, 0, 500], 180)
+    run = p.pipe("p", size="DN150", **{"from": {"on": "$a", "facing": "+x", "reducer": style}, "to": {"on": "$b", "facing": "+x", "reducer": style}})
+    pipework.finish(p.ifc)
+    pieces = pipework.members(run)
+    assert kinds(run)[1] == "TRANSITION" or version == "IFC2X3"
+    assert [q.Name for q in pieces] == ["P flange 1", "P reducer 1", "P pipe 1", "P reducer 2"]
+    pairs, loose = p.open_ends(run)
+    assert len(pairs) == 3 and len(loose) == 2
+    for _, end in loose:
+        assert any(pc.meets(end, pc.mouths(*fine(e)))["problems"] == [] for e in (a, b)), end
+    for q in (pieces[1], pieces[3]):
+        got = pc.reducer(*fine(q))
+        assert got["problems"] == [] and got["style"] == style, got
+    assert pc.straight(*fine(pieces[2]), *pc.expected("DN150"))["problems"] == []
+    assert fine(pieces[2])[0][:, 2].mean() == pytest.approx(500 + up, abs=0.5)
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(p.ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def test_a_reducer_before_a_bend():
+    p = Plant()
+    a = p.equipment("a", [0, 0, 500])
+    run = p.pipe("p", size="DN80", **{"from": {"on": "$a", "facing": "+x", "reducer": "concentric"}, "to": {"at_mm": [1500, 0, 2500], "facing": "+z"}})
+    pairs, loose = p.open_ends(run)
+    assert kinds(run) == ["TRANSITION", "RIGIDSEGMENT", "BEND", "RIGIDSEGMENT"] and len(pairs) == 3
+    assert any(pc.meets(m, pc.mouths(*fine(a)))["problems"] == [] for _, m in loose)
+
+
+def test_a_step_left_by_an_eccentric_reducer_is_explained():
+    p = Plant()
+    p.equipment("a", [0, 0, 500])
+    p.equipment("b", [4000, 0, 500], 180)
+    with pytest.raises(ValueError, match="pipe 'P'.*leg.*from: its eccentric reducer.*27 mm lower.*the same kind at both"):
+        p.pipe("p", size="DN150", **{"from": {"on": "$a", "facing": "+x", "reducer": "eccentric_flat_top"},
+                                     "to": {"on": "$b", "facing": "+x", "reducer": "concentric"}})
+
+
+def test_an_eccentric_reducer_is_smooth_so_drawings_show_no_strips():
+    p = Plant()
+    p.equipment("a", [0, 0, 500])
+    run = p.pipe("p", size="DN150", **{"from": {"on": "$a", "facing": "+x", "reducer": "eccentric_flat_top"}, "to": {"at_mm": [2000, 0, 473], "facing": "+x"}})
+    g = ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), pipework.members(run)[0]).geometry
+    z, edges = np.array(g.verts).reshape(-1, 3)[:, 2], np.array(g.edges).reshape(-1, 2)
+    lengthwise = np.abs(z[edges[:, 0]] - z[edges[:, 1]]) > 0.05  # metres: from one end to the other
+    assert lengthwise.sum() <= 4

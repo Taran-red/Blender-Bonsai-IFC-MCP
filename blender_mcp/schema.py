@@ -273,6 +273,8 @@ def _pipe_fields(f, pipes, places):
                 out.append(f"{which}: an open end needs at_mm and facing (or give `on`, the equipment or pipe it joins)")
             if "near_mm" in e:
                 out.append(f"{which}: near_mm picks a nozzle of `on`; an open end has at_mm")
+            if "reducer" in e:
+                out.append(f"{which}: a reducer goes on a nozzle of another size than the pipe; an open end has none")
             continue
         name = str(e["on"])[1:]
         if "at_mm" in e:
@@ -285,6 +287,8 @@ def _pipe_fields(f, pipes, places):
                 out.append(f"{which}: a branch from another pipe needs {' and '.join(missing)}: where along it, and which way it leaves")
             if "flange" in e:
                 out.append(f"{which}: a branch is welded into a tee; leave out flange")
+            if "reducer" in e:
+                out.append(f"{which}: a tee already has a branch of this pipe's size; leave out reducer")
     return out
 
 

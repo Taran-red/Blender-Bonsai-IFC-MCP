@@ -84,14 +84,62 @@ def test_a_flange_gets_its_match():
 
 def test_ends_that_do_not_fit_are_refused():
     size = pp.pipe_size("DN100")
-    with pytest.raises(ValueError, match="60.3.*DN50"):
+    with pytest.raises(ValueError, match="60.3.*DN50.*reducer"):
         pp.joint(size, {"od": 60.3, "bore": 54.5, "bolts": None}, None)
-    with pytest.raises(ValueError, match="165.*125.*DN50 PN16"):
+    with pytest.raises(ValueError, match="165.*125.*DN50 PN16.*reducer"):
         pp.joint(size, {"od": 165, "bore": 54.5, "bolts": (125, 4, 18)}, None)
     with pytest.raises(ValueError, match="bolt"):
         pp.joint(size, {"od": 229, "bore": 102, "bolts": (190, 8, 22)}, "PN16")
     with pytest.raises(ValueError, match="plain"):
         pp.joint(size, {"od": 114.3, "bore": 107, "bolts": None}, "PN16")
+
+
+# --- reducers
+
+FLANGED = {"od": 220, "bore": 107.1, "bolts": (180, 8, 18)}  # DN100 PN16
+
+
+def test_a_reducer_joins_two_sizes():
+    got = pp.reducer(pp.pipe_size("DN150"), FLANGED, "concentric", X)
+    assert (got["size"]["name"], got["length"]) == ("DN100", 140) and np.allclose(got["shift"], 0)
+    got = pp.reducer(pp.pipe_size("DN80"), FLANGED, "concentric", X)  # and the other way round: a nozzle larger than its pipe
+    assert (got["size"]["name"], got["length"]) == ("DN100", 102)
+    assert pp.reducer(pp.pipe_size("DN100"), {"od": 88.9, "bore": 82.5, "bolts": None}, "concentric", X)["size"]["name"] == "DN80"
+
+
+@pytest.mark.parametrize("size,style,up", [("DN150", "eccentric_flat_top", -27), ("DN150", "eccentric_flat_bottom", 27), ("DN80", "eccentric_flat_top", 12.7)])
+def test_an_eccentric_reducer_keeps_one_side_level(size, style, up):
+    pipe = pp.pipe_size(size)
+    shift = pp.reducer(pipe, FLANGED, style, X)["shift"]
+    assert np.allclose(shift, (0, 0, up))
+    side = 1 if style.endswith("top") else -1
+    assert shift[2] + side * pipe["od"] / 2 == pytest.approx(side * 114.3 / 2)
+
+
+def test_reducers_that_cannot_be_had():
+    with pytest.raises(ValueError, match="already DN100.*leave out reducer"):
+        pp.reducer(pp.pipe_size("DN100"), FLANGED, "concentric", X)
+    with pytest.raises(ValueError, match="no standard.*DN300.*DN100"):
+        pp.reducer(pp.pipe_size("DN300"), FLANGED, "concentric", X)
+    with pytest.raises(ValueError, match="level.*concentric"):
+        pp.reducer(pp.pipe_size("DN150"), FLANGED, "eccentric_flat_top", Z)
+    with pytest.raises(ValueError, match="none of the sizes"):
+        pp.reducer(pp.pipe_size("DN150"), {"od": 100, "bore": 90, "bolts": None}, "concentric", X)
+
+
+def test_a_run_with_a_reducer_at_each_end():
+    size = pp.pipe_size("DN150")
+    one = pp.reducer(size, FLANGED, "eccentric_flat_top", X)
+    two = pp.reducer(size, {"od": 114.3, "bore": 107.1, "bolts": None}, "concentric", -X)
+    got = pp.pieces([np.array((0, 0, 0), float), np.array((2000, 0, 0), float)], size, "PN16", None, reducers=(one, two))
+    assert [p["kind"] for p in got] == ["flange", "reducer", "pipe", "reducer"]
+    flange, first, pipe, last = got
+    assert np.allclose(flange["at"], (0, 0, 27)) and flange["size"]["name"] == "DN100"  # on the nozzle, above the pipe's own line
+    assert np.allclose(first["start"], (52, 0, 27)) and np.allclose(first["end"], (192, 0, 0))
+    assert [s["name"] for s in first["sizes"]] == ["DN100", "DN150"] and [s["name"] for s in last["sizes"]] == ["DN150", "DN100"]
+    assert np.allclose(pipe["start"], first["end"]) and np.allclose(pipe["end"], last["start"]) and np.allclose(last["end"], (2000, 0, 0))
+    rows = [(r["Item"], r["Size"], r["Quantity"]) for r in pp.listed("P", size, got)]
+    assert rows[1:] == [("Reducer concentric", "DN150 x DN100", 1), ("Reducer eccentric", "DN150 x DN100", 1), ("Flange PN16 weld neck", "DN100", 1)]
 
 
 # --- the route

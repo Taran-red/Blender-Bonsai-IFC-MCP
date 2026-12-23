@@ -1889,6 +1889,14 @@
             "CLASS150"
           ],
           "description": "The flange standard. Left out, a flanged nozzle gets its match and a plain one is welded; give it to put a flange on an open end."
+        },
+        "reducer": {
+          "enum": [
+            "concentric",
+            "eccentric_flat_top",
+            "eccentric_flat_bottom"
+          ],
+          "description": "On a nozzle of another size than the pipe (smaller or larger): the reducer that joins them. eccentric keeps the top or the bottom of the pipe level with the nozzle's, so the pipe's middle is higher or lower than the nozzle's; it needs a level nozzle. A pump's suction usually gets eccentric_flat_top, so no air is trapped."
         }
       }
     }

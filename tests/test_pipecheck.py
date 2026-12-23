@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "blender"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pipecheck as pc  # noqa: E402
-from pipemesh import counterbore, flange_mesh, joined, lathe, shoulder, tube  # noqa: E402
+from pipemesh import counterbore, flange_mesh, joined, lathe, reducer, shoulder, tube  # noqa: E402
 
 X, Y, Z = np.eye(3)
 OD, WALL = 114.3, 3.6
@@ -142,6 +142,16 @@ def test_reading_the_list(tmp_path):
     assert "P-2" in pc.list_problems(pc.read_list(p), {**measured, "P-2": measured["P-1"]})[-1]
 
 
+def test_the_list_s_reducers_and_flange_sizes(tmp_path):
+    p = tmp_path / "pipes.csv"
+    p.write_text("Line,Item,Size,Quantity,Unit,Cut lengths (mm)\nP-1,Pipe,DN150 (168.3 x 4.5),1,m,1000\n"
+                 "P-1,Reducer eccentric,DN150 x DN100,1,pcs,\nP-1,Flange PN16 weld neck,DN100,1,pcs,\n", encoding="utf-8")
+    good = {"pipes": [1000.0], "bends": [], "tees": 0, "flanges": 1, "flange_sizes": ["DN100"], "reducers": ["eccentric DN150 x DN100"]}
+    assert pc.list_problems(pc.read_list(p), {"P-1": good}) == []
+    assert "reducers" in pc.list_problems(pc.read_list(p), {"P-1": {**good, "reducers": ["concentric DN150 x DN100"]}})[0]
+    assert "flanges" in pc.list_problems(pc.read_list(p), {"P-1": {**good, "flange_sizes": ["DN150"]}})[0]
+
+
 # --- room to work around equipment
 
 BOX = (np.array([0.0, 0, 50]), np.array([1000.0, 800, 2000]))
@@ -183,6 +193,34 @@ def test_a_flange_is_measured():
     assert pc.flange(*whole, OD, WALL, "DN100") == {"standard": "PN16", "problems": []}
     other = joined(flange_mesh((0, 0, 0), X, 200, BORE, 20, 160, 8, 18), pipe((20, 0, 0), X, 32))
     assert "no DN100 flange" in pc.flange(*other, OD, WALL, "DN100")["problems"][0]
+
+
+BIG, SMALL = (168.3, 159.3), (OD, BORE)  # DN150 and DN100
+
+
+def test_a_reducer_is_measured():
+    got = pc.reducer(*reducer((0, 0, 0), X, 140, BIG, SMALL))
+    assert got["problems"] == [] and got["sizes"] == ["DN150", "DN100"] and got["style"] == "concentric"
+    assert pc.reducer(*reducer((0, 0, 0), X, 140, BIG, SMALL, (0, 0, 27)))["style"] == "eccentric_flat_top"
+    assert pc.reducer(*reducer((0, 0, 0), -X, 140, SMALL, BIG, (0, 0, 27)))["style"] == "eccentric_flat_bottom"
+
+
+@pytest.mark.parametrize("mesh,says", [
+    (reducer((0, 0, 0), X, 120, BIG, SMALL), "120 mm long, expected 140"), (reducer((0, 0, 0), X, 140, BIG, SMALL, (0, 0, 15)), "15.0 mm off"),
+    (reducer((0, 0, 0), X, 140, BIG, SMALL, (0, 27, 0)), "flat side"), (reducer((0, 0, 0), X, 140, BIG, (110, 100)), "no pipe size"),
+    (reducer((0, 0, 0), X, 140, BIG, (OD, 95)), "wall"), (reducer((0, 0, 0), X, 140, BIG, BIG), "same size"),
+    (tube((0, 0, 0), X, 140, 168.3, 0.5), "open")])
+def test_a_wrong_reducer_is_named(mesh, says):
+    assert says in " ".join(pc.reducer(*mesh)["problems"])
+
+
+def test_reducers_are_the_published_ones():
+    """ASME B16.9 end to end lengths, by the larger end: https://www.wermac.org/fittings/dim_reducers.html"""
+    import piping
+    published = {20: 38, 25: 51, 32: 51, 40: 64, 50: 76, 65: 89, 80: 89, 100: 102, 125: 127, 150: 140, 200: 152, 250: 178, 300: 203}
+    smallest = {20: 15, 25: 15, 32: 15, 40: 15, 50: 20, 65: 25, 80: 32, 100: 40, 125: 50, 150: 65, 200: 100, 250: 100, 300: 125}
+    assert pc.REDUCERS == published
+    assert piping.REDUCERS == {d: (h, smallest[d]) for d, h in published.items()}
 
 
 def open_at(*mouths):

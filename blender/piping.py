@@ -3,7 +3,7 @@
 the same sizes. The verifier measures the result with pipecheck.py, which has its own tables and shares nothing with this.
 
 Sizes: pipe outside diameters and usual walls of EN 10220 (as on EN 1092-1 weld necks); long radius bends and tees of ASME B16.9;
-weld neck flanges of EN 1092-1 PN16 (type 11) and ASME B16.5 class 150.
+reducers of ASME B16.9; weld neck flanges of EN 1092-1 PN16 (type 11) and ASME B16.5 class 150.
 """
 import itertools
 import math
@@ -23,6 +23,9 @@ REDUCING = {  # reducing tees, (run, branch): run's centre line to the branch's 
     (125, 50): 105, (125, 65): 108, (125, 80): 111, (125, 100): 117, (150, 65): 121, (150, 80): 124, (150, 100): 130, (150, 125): 137,
     (200, 100): 156, (200, 125): 162, (200, 150): 168, (250, 100): 184, (250, 125): 191, (250, 150): 194, (250, 200): 203,
     (300, 125): 216, (300, 150): 219, (300, 200): 229, (300, 250): 241}
+REDUCERS = {  # DN of the larger end: (length, DN of the smallest other end)
+    20: (38, 15), 25: (51, 15), 32: (51, 15), 40: (64, 15), 50: (76, 20), 65: (89, 25), 80: (89, 32), 100: (102, 40), 125: (127, 50),
+    150: (140, 65), 200: (152, 100), 250: (178, 100), 300: (203, 125)}
 FLANGES = {  # DN: (outside diameter, thickness, bolt circle, bolts, bolt hole, length with its neck, neck diameter)
     "PN16": {15: (95, 16, 65, 4, 14, 38, 32), 20: (105, 18, 75, 4, 14, 40, 40), 25: (115, 18, 85, 4, 14, 40, 46),
              32: (140, 18, 100, 4, 18, 42, 56), 40: (150, 18, 110, 4, 18, 45, 64), 50: (165, 18, 125, 4, 18, 45, 74),
@@ -206,12 +209,45 @@ def standard_of(ring):
     return None
 
 
+def _plain_size(od):
+    """The DN of a plain end this wide, or None."""
+    return next((d for d, s in SIZES.items() if abs(s[0] - od) <= max(1.5, 0.015 * s[0])), None)
+
+
+def _reducible(a, b):
+    """Is there a standard reducer between these two DN?"""
+    return a != b and min(a, b) >= REDUCERS[max(a, b)][1]
+
+
+def reducer(size, ring, style, out):
+    """The reducer between a pipe of `size` and a nozzle of another size that faces `out`: {"size" (the nozzle's), "length", "style",
+    "shift"}. shift: from the nozzle's middle to the pipe's own line, for an eccentric one whose top or bottom is level."""
+    known = standard_of(ring)
+    dn = known[0] if known else None if ring["bolts"] else _plain_size(ring["od"])
+    if dn is None:
+        raise ValueError(f"the nozzle is {ring['od']:.1f} mm across, which is none of the sizes this tool knows, so no reducer fits it")
+    if dn == size["dn"]:
+        raise ValueError(f"the nozzle is already {size['name']}, like the pipe: leave out reducer")
+    if not _reducible(dn, size["dn"]):
+        big = max(dn, size["dn"])
+        raise ValueError(f"there is no standard reducer from DN{big} to DN{min(dn, size['dn'])}: from DN{big} they go down to DN{REDUCERS[big][1]}")
+    end, shift = pipe_size(f"DN{dn}"), np.zeros(3)
+    if style != "concentric":
+        out = np.asarray(out, float)
+        if abs(out[2]) > 0.02:
+            raise ValueError("an eccentric reducer keeps its top or bottom level, so it needs a level nozzle: use concentric here")
+        up = np.array([0, 0, 1.0]) - out[2] * out
+        shift = up / np.linalg.norm(up) * (end["od"] - size["od"]) / 2 * (1 if style == "eccentric_flat_top" else -1)
+    return {"size": end, "length": float(REDUCERS[max(dn, size["dn"])][0]), "style": style, "shift": shift}
+
+
 def joint(size, ring, flange):
     """The flange standard that joins the pipe to this ring, or None for a welded end. flange: what the job asks for."""
     mine = f"{size['name']} ({size['od']:g} mm)"
     if ring["bolts"] is None:
         if abs(ring["od"] - size["od"]) > max(1.5, 0.015 * size["od"]):
-            fits = next((f": use DN{d}" for d, s in SIZES.items() if abs(s[0] - ring["od"]) <= max(1.5, 0.015 * s[0])), "")
+            dn = _plain_size(ring["od"])
+            fits = "" if dn is None else f": use DN{dn}" + (", or give this end a reducer" if _reducible(dn, size["dn"]) else "")
             raise ValueError(f"the nozzle is {ring['od']:.1f} mm across, the pipe is {mine}{fits}")
         if flange:
             raise ValueError("the nozzle is a plain end, with no flange to bolt to: leave out flange (it is welded)")
@@ -224,7 +260,8 @@ def joint(size, ring, flange):
             return name
     raise ValueError(f"the nozzle's flange is {ring['od']:.0f} mm across with {count} bolts on a {circle:.1f} mm bolt circle"
                      + (f", which is DN{known[0]} {known[1]}" if known else ", which matches none this tool knows (PN16, CLASS150)")
-                     + f": it doesn't bolt to a {size['name']}{f' {flange}' if flange else ''} flange")
+                     + f": it doesn't bolt to a {size['name']}{f' {flange}' if flange else ''} flange"
+                     + ("; give this end a reducer" if known and _reducible(known[0], size["dn"]) else ""))
 
 
 # --- the route
@@ -314,14 +351,15 @@ def route(a, da, b, db, moves, radius, hold=(0.0, 0.0), out=(None, None)):
 
 # --- the pieces
 
-def pieces(points, size, start_flange, end_flange, holes=(None, None)):
-    """The run as {"kind": "flange" | "pipe" | "bend", ...} from its start to its end; each begins where the last one stops.
-    holes: the way from the middle of each end to a bolt hole of the flange it meets, to turn ours the same way."""
+def pieces(points, size, start_flange, end_flange, holes=(None, None), reducers=(None, None)):
+    """The run as {"kind": "flange" | "reducer" | "pipe" | "bend", ...} from its start to its end; each begins where the last one stops.
+    holes: the way from the middle of each end to a bolt hole of the flange it meets, to turn ours the same way.
+    reducers: what reducer() gave for each end. The points are the pipe's own line; an eccentric one's nozzle is beside it."""
     pts = [np.asarray(p, float) for p in points]
     ways = [(b - a) / np.linalg.norm(b - a) for a, b in zip(pts, pts[1:])]
     out = []
 
-    def flange(standard, at, facing, hole):
+    def flange(standard, at, facing, hole, size):
         if hole is None:  # holes astride the upright (or, facing up or down, the X axis), as usual
             level = np.eye(3)[2 if abs(facing[2]) < 0.9 else 0]
             level = level - (level @ facing) * facing
@@ -329,17 +367,31 @@ def pieces(points, size, start_flange, end_flange, holes=(None, None)):
             half = math.pi / FLANGES[standard][size["dn"]][3]
             hole = level * math.cos(half) + np.cross(facing, level) * math.sin(half)
         return {"kind": "flange", "standard": standard, "at": at, "facing": facing, "hole": np.asarray(hole, float),
-                "length": FLANGES[standard][size["dn"]][5]}
+                "size": size, "length": FLANGES[standard][size["dn"]][5]}
 
-    here = pts[0]
-    if start_flange:
-        out.append(flange(start_flange, pts[0], -ways[0], holes[0]))
-        here = pts[0] + ways[0] * out[0]["length"]
+    def ending(standard, at, facing, hole, red):
+        """What is at one end, from the nozzle inwards, and where the pipe itself begins."""
+        got, away = [], np.zeros(3)
+        if standard:
+            got.append(flange(standard, at - (red["shift"] if red else 0), facing, hole, red["size"] if red else size))
+            away = -facing * got[0]["length"]
+        if red:
+            face, back = at - red["shift"] + away, at + away - facing * red["length"]
+            got.append({"kind": "reducer", "style": red["style"], "start": face, "end": back, "way_in": -facing, "way_out": -facing,
+                        "sizes": (red["size"], size), "length": red["length"]})
+            away = back - at
+        return got, at + away
+
+    first, here = ending(start_flange, pts[0], -ways[0], holes[0], reducers[0])
+    tail, stop_at = ending(end_flange, pts[-1], ways[-1], holes[1], reducers[1])
+    for p in tail:
+        if p["kind"] == "reducer":  # the run goes through it the other way
+            p.update(start=p["end"], end=p["start"], way_in=ways[-1], way_out=ways[-1], sizes=p["sizes"][::-1])
+    out += first
     for i, way in enumerate(ways):
         last = i == len(ways) - 1
         if last:
-            tail = flange(end_flange, pts[-1], way, holes[1]) if end_flange else None
-            stop = pts[-1] - way * (tail["length"] if tail else 0)
+            stop = stop_at
         else:
             angle = math.acos(max(-1.0, min(1.0, float(way @ ways[i + 1]))))
             tangent = size["radius"] * math.tan(angle / 2)
@@ -347,7 +399,7 @@ def pieces(points, size, start_flange, end_flange, holes=(None, None)):
         if (stop - here) @ way > SAME:
             out.append({"kind": "pipe", "start": here, "end": stop})
         if last:
-            out += [tail] if tail else []
+            out += tail[::-1]
         else:
             here = pts[i + 1] + ways[i + 1] * tangent
             out.append({"kind": "bend", "start": stop, "end": here, "way_in": way, "way_out": ways[i + 1], "angle": math.degrees(angle),
@@ -412,8 +464,11 @@ def listed(line, size, run):
             key = (0, f"Bend {p['angle']:.0f} deg", size["name"])
         elif p["kind"] == "tee":
             key = (1, "Tee", size["name"] if p["branch"]["dn"] == size["dn"] else f"{size['name']} x {p['branch']['name']}")
+        elif p["kind"] == "reducer":
+            big, small = sorted(p["sizes"], key=lambda s: -s["dn"])
+            key = (2, f"Reducer {p['style'].split('_')[0]}", f"{big['name']} x {small['name']}")
         elif p["kind"] == "flange":
-            key = (2, f"Flange {p['standard']} weld neck", size["name"])
+            key = (3, f"Flange {p['standard']} weld neck", p["size"]["name"])
         else:
             continue
         count[key] = count.get(key, 0) + 1

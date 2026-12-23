@@ -1344,11 +1344,11 @@ def c_pipes():
     rows, problems, warnings, runs, measured, loose_ends = [], [], [], {}, {}, []
 
     made = built("pipe")
-    open_at = {}
+    open_at, styles = {}, {}  # styles: of the reducers
     sizes = {s.id(): (f["size"], value(f, "wall_mm") if "wall_mm" in f else None) for f, s in made}
     for f, system in made:
         od, wall = pc.expected(f["size"], value(f, "wall_mm") if "wall_mm" in f else None)
-        m = {"pipes": [], "bends": [], "tees": 0, "flanges": 0}
+        m = {"pipes": [], "bends": [], "tees": 0, "flanges": 0, "flange_sizes": [], "reducers": []}
         els = [e for rel in system.IsGroupedBy for e in rel.RelatedObjects if e.is_a("IfcElement")]
         for el in els:
             mesh, kind = fine(el), ue.get_predefined_type(el)
@@ -1362,9 +1362,19 @@ def c_pipes():
             elif kind == "JUNCTION":
                 got = pc.tee(open_at[el.id()], od, wall)
                 m["tees"] += 1
-            elif kind == "CONNECTOR":
-                got = pc.flange(*mesh, od, wall, f["size"])
+            elif kind == "TRANSITION":
+                got = pc.reducer(*mesh, {int(f["size"].upper().replace("DN", "")): wall})
+                styles[el.id()] = got["style"]
+                m["reducers"].append(f"{str(got['style']).split('_')[0]} {' x '.join(got['sizes'])}")
+                if not got["problems"] and f["size"].upper() not in got["sizes"]:
+                    got["problems"].append(f"joins {' and '.join(got['sizes'])}, but the pipe is {f['size']}")
+            elif kind == "CONNECTOR":  # next to a reducer it has the nozzle's size; joints() shows it fits what it is welded to
+                neck = next((x["od"] for x in open_at[el.id()] if not x["bolts"]), od)
+                dn = min(pc.PIPES, key=lambda d: abs(pc.PIPES[d][0] - neck)) if any("reducer" in f[w] for w in ("from", "to")) else None
+                size = f"DN{dn}" if dn else f["size"]
+                got = pc.flange(*mesh, *((od, wall) if size.upper() == f["size"].upper() else pc.expected(size)), size)
                 m["flanges"] += 1
+                m["flange_sizes"].append(size)
             else:
                 got = pc.straight(*mesh, od, wall)
                 m["pipes"].append(got["length_mm"])
@@ -1418,16 +1428,25 @@ def c_pipes():
                 problems += [f"{say}: {p}" for p in got["problems"][:2]]
                 held.append({which: target.Name, **{k: x for k, x in got.items() if k != "problems"}})
                 hit = [ends[tried[0][1]]] if tried and not got["problems"] else []
+            if "reducer" in e and hit:  # it is the piece at the nozzle, or the one behind the flange there
+                last = next(i for i, m in loose if m is hit[0])
+                near = [styles[i] for i in mine if i in styles and (i == last or frozenset((i, last)) in joined)]
+                if e["reducer"] not in near:
+                    problems.append(f"{say}: has {'a reducer that is ' + str(near[0]) if near else 'no reducer'} there, expected {e['reducer']}")
+                held[-1]["reducer"] = near[0] if near else None
             ends = [m for m in ends if not any(m is h for h in hit)]
         for m in ends:
             loose_ends.append(f"{f['name']} is open at {[round(float(c)) for c in m['at']]}, where nothing joins it")
         moves = [{k.removesuffix("_mm"): [float(res.value(c)) + (floor if i == 2 else 0) for i, c in enumerate(x)] if k == "at_mm"
                   else float(res.value(x)) + (floor if k == "z_mm" else 0) for k, x in m.items()} for m in f.get("via", [])]
+        asked = sum("reducer" in f[w] for w in ("from", "to"))
+        if asked != sum(i in styles for i in mine):
+            problems.append(f"{f['name']} has {sum(i in styles for i in mine)} reducers, expected {asked}")
         missed = pc.moves_missed([m for i in mine for m in open_at[i]], moves)
         problems += [f"{f['name']} doesn't follow its move {x}" for x in missed]
         m = measured[f["name"]]
         rows.append({"pipe": f["name"], "size": f["size"], "pipe_m": round(sum(m["pipes"]) / 1000, 3), "bends": len(m["bends"]), "tees": m["tees"],
-                     "flanges": m["flanges"], "ends": held})
+                     "flanges": m["flanges"], **({"reducers": m["reducers"]} if m["reducers"] else {}), "ends": held})
     every = set().union(*runs.values())
     group = {i: s for s, ids in runs.items() for i in ids}
     links = {i: {i} for i in every}

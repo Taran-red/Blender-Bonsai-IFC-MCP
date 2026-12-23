@@ -1,5 +1,5 @@
-"""Pipe runs as IFC: one system (IfcDistributionSystem, IfcSystem in IFC2X3) per run, whose members are its pipes, bends, tees and
-flanges, each a solid of its own with a shared type. The numbers come from piping.py; the verifier measures with pipecheck.py.
+"""Pipe runs as IFC: one system (IfcDistributionSystem, IfcSystem in IFC2X3) per run, whose members are its pipes, bends, tees,
+reducers and flanges, each a solid of its own with a shared type. The numbers come from piping.py; the verifier measures with pipecheck.py.
 
 An end is on a piece of equipment made or loaded earlier (its nozzle is found from its geometry), a tee on an earlier run of this
 job, or free. finish() numbers the pieces and connects them through ports once the job's features are done, because a later branch
@@ -22,7 +22,8 @@ import piping
 from elements import contain, declare_radians, model_units, num, set_kind, world_si
 
 RUNS = {}  # GlobalId of a run's system -> its numbers and the GlobalIds of its pieces, in order
-KINDS = {"pipe": ("Segment", "RIGIDSEGMENT"), "bend": ("Fitting", "BEND"), "tee": ("Fitting", "JUNCTION"), "flange": ("Fitting", "CONNECTOR")}
+KINDS = {"pipe": ("Segment", "RIGIDSEGMENT"), "bend": ("Fitting", "BEND"), "tee": ("Fitting", "JUNCTION"), "flange": ("Fitting", "CONNECTOR"),
+         "reducer": ("Fitting", "TRANSITION")}
 
 
 def members(system):
@@ -46,9 +47,40 @@ def _push(ifc, profile, depth, **placed):
     return ifc.createIfcExtrudedAreaSolid(profile, _axes(ifc, **placed), ifc.createIfcDirection((0.0, 0.0, 1.0)), float(model_units(ifc, depth)))
 
 
+def _outline(ifc, corners):
+    pts = [ifc.createIfcCartesianPoint([float(model_units(ifc, v)) for v in c]) for c in corners]
+    return ifc.createIfcArbitraryClosedProfileDef("AREA", None, ifc.createIfcPolyline([*pts, pts[0]]))
+
+
 def _turn(ifc, profile, angle, centre=(0, 0, 0), way=(0, 1, 0), **placed):
     axis = ifc.createIfcAxis1Placement(ifc.createIfcCartesianPoint([float(model_units(ifc, v)) for v in centre]), ifc.createIfcDirection([float(v) for v in way]))
     return ifc.createIfcRevolvedAreaSolid(profile, _axes(ifc, **placed), axis, angle / uu.calculate_unit_scale(ifc, "PLANEANGLEUNIT"))
+
+
+def _cone(ifc, p):
+    """(representation type, solid) of an eccentric reducer, its far end off centre along the piece's own X. IFC4 has a tapered solid for
+    it. IFC2X3 has none, so there it is made of flat faces (dark on drawings, which show every edge): both ends' circles have their
+    corners at the same angles, so every side is flat."""
+    aside = float(np.linalg.norm(p["end"] - p["start"] - p["way_in"] * p["length"]))
+    if ifc.schema != "IFC2X3":
+        ends = [ifc.createIfcCircleHollowProfileDef("AREA", s["name"], _flat(ifc, x), *(float(model_units(ifc, v)) for v in (s["od"] / 2, s["wall"])))
+                for s, x in zip(p["sizes"], (0, aside))]
+        return "AdvancedSweptSolid", ifc.create_entity("IfcExtrudedAreaSolidTapered", ends[0], _axes(ifc), ifc.createIfcDirection((0.0, 0.0, 1.0)),
+                                                       float(model_units(ifc, p["length"])), ends[1])
+    turns = 2 * math.pi * np.arange(96) / 96
+    ring = lambda d, x, z: [ifc.createIfcCartesianPoint([float(model_units(ifc, v)) for v in (x + d / 2 * math.cos(t), d / 2 * math.sin(t), z)])  # noqa: E731
+                            for t in turns]
+    a, b = p["sizes"]
+    (out0, in0), (out1, in1) = ((ring(s["od"], x, z), ring(s["od"] - 2 * s["wall"], x, z)) for s, x, z in ((a, 0, 0), (b, aside, p["length"])))
+
+    def face(*loops):
+        return ifc.createIfcFace([(ifc.createIfcFaceBound if i else ifc.createIfcFaceOuterBound)(ifc.createIfcPolyLoop(loop), True)
+                                  for i, loop in enumerate(loops)])
+    faces = [face(out0[::-1], in0), face(out1, in1[::-1])]
+    for i in range(len(turns)):
+        j = (i + 1) % len(turns)
+        faces += [face([out0[i], out0[j], out1[j], out1[i]]), face([in0[j], in0[i], in1[i], in1[j]])]
+    return "Brep", ifc.createIfcFacetedBrep(ifc.createIfcClosedShell(faces))
 
 
 def _solids(ifc, p, size):
@@ -68,6 +100,14 @@ def _solids(ifc, p, size):
                      _push(ifc, rod(small["od"] - 2 * small["wall"]), up + spare)):
             both = ifc.createIfcBooleanResult("DIFFERENCE", both, bore)
         return "CSG", [both]
+    if p["kind"] == "reducer":
+        if p["style"] != "concentric":
+            kind, solid = _cone(ifc, p)
+            return kind, [solid]
+        (a, b), long = p["sizes"], p["length"]
+        outline = [(a["od"] / 2 - a["wall"], 0), (a["od"] / 2, 0), (b["od"] / 2, long), (b["od"] / 2 - b["wall"], long)]
+        return "SweptSolid", [_turn(ifc, _outline(ifc, outline), 2 * math.pi, axis=(0, -1, 0))]
+    size = p["size"]
     across, thick, circle, count, hole, long, neck = piping.FLANGES[p["standard"]][size["dn"]]
     ring = lambda x, y, d: ifc.createIfcCircle(_flat(ifc, x, y), u(d / 2))  # noqa: E731
     bore = size["od"] - 2 * size["wall"]
@@ -76,19 +116,19 @@ def _solids(ifc, p, size):
         ring(0, 0, bore), *(ring(circle / 2 * math.cos(t), circle / 2 * math.sin(t), hole) for t in turns)])
     end = 0.15 * long  # straight part where it is welded to the pipe
     outline = [(bore / 2, thick), (neck / 2, thick), (size["od"] / 2, long - end), (size["od"] / 2, long), (bore / 2, long)]
-    pts = [ifc.createIfcCartesianPoint((u(x), u(y))) for x, y in outline]
-    hub = ifc.createIfcArbitraryClosedProfileDef("AREA", None, ifc.createIfcPolyline([*pts, pts[0]]))
-    return "SweptSolid", [_push(ifc, disc, thick), _turn(ifc, hub, 2 * math.pi, axis=(0, -1, 0))]
+    return "SweptSolid", [_push(ifc, disc, thick), _turn(ifc, _outline(ifc, outline), 2 * math.pi, axis=(0, -1, 0))]
 
 
 def _placed(p):
-    """The piece's own axes in the world, in metres: Z along a pipe, into a bend, out of a tee's branch, into the run at a flange."""
+    """The piece's own axes in the world, in metres: Z along a pipe or a reducer, into a bend, out of a tee's branch, into the run at a flange."""
     if p["kind"] == "flange":
         at, z, x = p["at"], -p["facing"], p["hole"]
     elif p["kind"] == "tee":
         at, z, x = p["at"], p["facing"], p["way"]
     elif p["kind"] == "bend":
         at, z, x = p["start"], p["way_in"], p["way_out"]
+    elif p["kind"] == "reducer" and p["style"] != "concentric":  # its far end is off centre along X
+        at, z, x = p["start"], p["way_in"], p["end"] - p["start"]
     else:
         at, z = p["start"], (p["end"] - p["start"]) / np.linalg.norm(p["end"] - p["start"])
         x = np.eye(3)[0 if abs(z[0]) < 0.9 else 1]
@@ -113,7 +153,8 @@ def _openings(p):
 def _type(ifc, p, size, material):
     what, kind = KINDS[p["kind"]]
     name = {"pipe": lambda: f"{size['name']} pipe {size['od']:g} x {size['wall']:g}", "bend": lambda: f"{size['name']} bend {p['angle']:.0f} deg",
-            "tee": lambda: f"{size['name']} x {p['branch']['name']} tee", "flange": lambda: f"{size['name']} {p['standard']} weld neck flange"}[p["kind"]]()
+            "tee": lambda: f"{size['name']} x {p['branch']['name']} tee", "flange": lambda: f"{p['size']['name']} {p['standard']} weld neck flange",
+            "reducer": lambda: "{0[name]} x {1[name]} ".format(*sorted(p["sizes"], key=lambda s: -s["dn"])) + p["style"].split("_")[0] + " reducer"}[p["kind"]]()
     ifc_class = f"IfcPipe{what}Type"
     for t in ifc.by_type(ifc_class):
         mats = [m.Name for m in ue.get_materials(t)]
@@ -160,8 +201,8 @@ def _nozzles(ifc, el):
 
 
 def _end(ifc, res, body, e, size, floor):
-    """One end of a run: {"at", "way" (the run leaves along it), "flange", "hole", "out", "meets"}."""
-    out = {"flange": None, "hole": None, "out": num(res, e["out_mm"]) if "out_mm" in e else None, "meets": None}
+    """One end of a run: {"at", "way" (the run leaves along it), "flange", "hole", "out", "meets", "reducer"}."""
+    out = {"flange": None, "hole": None, "out": num(res, e["out_mm"]) if "out_mm" in e else None, "meets": None, "reducer": None}
     spot = lambda k: np.array([num(res, c) for c in e[k]]) if k in e else None  # noqa: E731
     lift = np.array([0, 0, floor])
     if "on" not in e:
@@ -177,7 +218,10 @@ def _end(ifc, res, body, e, size, floor):
         return {**out, "at": at, "way": piping.FACINGS[e["facing"]], "meets": next(m.GlobalId for m, p in zip(made, new) if p["kind"] == "tee")}
     ring = piping.pick_ring(_nozzles(ifc, target), e.get("facing"), spot("near_mm"))
     m = world_si(ifc, target)
-    return {**out, "at": m[:3, :3] @ ring["at"] + m[:3, 3] * 1000, "way": m[:3, :3] @ ring["facing"], "flange": piping.joint(size, ring, e.get("flange")),
+    way = m[:3, :3] @ ring["facing"]
+    red = piping.reducer(size, ring, e["reducer"], way) if "reducer" in e else None
+    return {**out, "at": m[:3, :3] @ ring["at"] + m[:3, 3] * 1000 + (red["shift"] if red else 0), "way": way, "reducer": red,
+            "flange": piping.joint(red["size"] if red else size, ring, e.get("flange")),
             "hole": m[:3, :3] @ ring["hole"] if ring["bolts"] else None, "meets": target.GlobalId}
 
 
@@ -199,15 +243,22 @@ def pipe(ifc, res, body, f):
         a, b = ends
         moves = [{"at": np.array([num(res, c) for c in m["at_mm"]]) + [0, 0, floor]} if "at_mm" in m else
                  {k[0]: num(res, v) + (floor if k == "z_mm" else 0) for k, v in m.items()} for m in f.get("via", [])]
-        hold = tuple(piping.FLANGES[e["flange"]][size["dn"]][5] if e["flange"] else 0.0 for e in ends)
-        line = piping.route(a["at"], a["way"], b["at"], b["way"], moves, size["radius"], hold, (a["out"], b["out"]))
+        hold = tuple((piping.FLANGES[e["flange"]][(e["reducer"]["size"] if e["reducer"] else size)["dn"]][5] if e["flange"] else 0.0)
+                     + (e["reducer"]["length"] if e["reducer"] else 0.0) for e in ends)
+        try:
+            line = piping.route(a["at"], a["way"], b["at"], b["way"], moves, size["radius"], hold, (a["out"], b["out"]))
+        except ValueError as exc:
+            steps = [(which, float(e["reducer"]["shift"][2])) for which, e in zip(("from", "to"), ends) if e["reducer"]]
+            moved = [f"{which}: its eccentric reducer puts the pipe {abs(up):.0f} mm {'higher' if up > 0 else 'lower'} than the nozzle"
+                     for which, up in steps if up]
+            raise ValueError("; ".join([str(exc), *moved]) + ("; between nozzles at one height use the same kind at both ends" if moved else "")) from None
     except ValueError as exc:
         raise ValueError(say + str(exc)) from None
     declare_radians(ifc)
     system = api.system.add_system(ifc)
     system.Name = f["name"]
     run = {"name": f["name"], "size": size, "container": container.GlobalId, "material": f.get("material"),
-           "pieces": piping.pieces(line, size, a["flange"], b["flange"], (a["hole"], b["hole"])), "meets": (a["meets"], b["meets"])}
+           "pieces": piping.pieces(line, size, a["flange"], b["flange"], (a["hole"], b["hole"]), (a["reducer"], b["reducer"])), "meets": (a["meets"], b["meets"])}
     made = [_element(ifc, body, run, p) for p in run["pieces"]]
     api.system.assign_system(ifc, products=made, system=system)
     run["els"] = [m.GlobalId for m in made]

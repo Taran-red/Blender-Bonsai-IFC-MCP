@@ -114,3 +114,13 @@ def shoulder():
 def counterbore():
     """A block with a stepped hole: the step at the bottom is a flat ring round a hole, but no pipe end."""
     return lathe((0, 0, 0), (1, 0, 0), [(0, 0), (200, 0), (200, 500), (120, 500), (120, 400), (50, 400), (50, 100), (0, 100)])
+
+
+def reducer(at, way, long, big, small, aside=(0, 0, 0)):
+    """A reducer from `at` along `way`: big and small are (outside diameter, bore) of its two ends, aside how far the far end is off centre."""
+    u, v, w = _axes(way)
+    a = np.linspace(0, 2 * np.pi, N, endpoint=False)
+    ring = np.outer(np.cos(a), u) + np.outer(np.sin(a), v)
+    at, far = np.asarray(at, float), np.asarray(at, float) + w * long + np.asarray(aside, float)
+    verts = np.vstack([at + ring * big[0] / 2, at + ring * big[1] / 2, far + ring * small[0] / 2, far + ring * small[1] / 2])
+    return verts, tube(at, way, long, *big)[1]

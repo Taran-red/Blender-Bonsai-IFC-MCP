@@ -10,6 +10,7 @@ import numpy as np
 PIPES = {15: (21.3, 2.0), 20: (26.9, 2.3), 25: (33.7, 2.6), 32: (42.4, 2.6), 40: (48.3, 2.6), 50: (60.3, 2.9), 65: (76.1, 2.9),
          80: (88.9, 3.2), 100: (114.3, 3.6), 125: (139.7, 4.0), 150: (168.3, 4.5), 200: (219.1, 6.3), 250: (273.0, 6.3), 300: (323.9, 7.1)}
 BENDS = {15: 38, 20: 38, 25: 38, 32: 48, 40: 57, 50: 76, 65: 95, 80: 114, 100: 152, 125: 190, 150: 229, 200: 305, 250: 381, 300: 457}
+REDUCERS = {20: 38, 25: 51, 32: 51, 40: 64, 50: 76, 65: 89, 80: 89, 100: 102, 125: 127, 150: 140, 200: 152, 250: 178, 300: 203}  # by the larger end
 FACES = {  # flanges: (outside diameter, bolt circle, bolts)
     "PN16": {15: (95, 65, 4), 20: (105, 75, 4), 25: (115, 85, 4), 32: (140, 100, 4), 40: (150, 110, 4), 50: (165, 125, 4), 65: (185, 145, 8),
              80: (200, 160, 8), 100: (220, 180, 8), 125: (250, 210, 8), 150: (285, 240, 8), 200: (340, 295, 12), 250: (405, 355, 12),
@@ -222,6 +223,46 @@ def bend(verts, faces, od, wall):
     return {"angle": round(math.degrees(angle), 2), "radius_mm": round(radius, 1), "problems": problems}
 
 
+def reducer(verts, faces, walls=None):
+    """A reducer, from its two ends: the sizes it joins (the larger first), its length, and whether they share an axis or a level top or
+    bottom. walls: {DN: wall} where the job gives one."""
+    open_at = sorted(mouths(verts, faces), key=lambda m: -m["od"])
+    if len(open_at) != 2 or open_at[0]["facing"] @ open_at[1]["facing"] > -0.99999:
+        return {"sizes": [], "style": None, "problems": [f"isn't a reducer open at both ends ({len(open_at)} open ends)"]}
+    problems, dns = [], []
+    for m in open_at:
+        dn = next((d for d, (od, _) in PIPES.items() if abs(od - m["od"]) <= 0.5 + 0.003 * od), None)
+        if dn is None:
+            problems.append(f"is open {m['od']:.1f} mm wide, which is no pipe size")
+            continue
+        dns.append(dn)
+        problems += _bore([m], PIPES[dn][0], (walls or {}).get(dn, PIPES[dn][1]))
+    big, small = open_at
+    step = small["at"] - big["at"]
+    long = float(step @ small["facing"])
+    aside = step - long * small["facing"]
+    off, level = float(np.linalg.norm(aside)), (big["od"] - small["od"]) / 2
+    style = None
+    if len(dns) == 2 and dns[0] == dns[1]:
+        problems.append("has the same size at both ends")
+    elif len(dns) == 2:
+        if abs(long - REDUCERS[dns[0]]) > 1:
+            problems.append(f"is {long:.0f} mm long, expected {REDUCERS[dns[0]]}")
+        if off <= 0.5:
+            style = "concentric"
+        elif abs(off - level) > 0.5:
+            problems.append(f"has ends {off:.1f} mm off each other's axis: neither concentric nor flat along one side ({level:.1f} mm)")
+        elif abs(aside[2]) < off * 0.999:
+            problems.append("has its flat side neither at the top nor at the bottom")
+        else:
+            style = "eccentric_flat_top" if aside[2] > 0 else "eccentric_flat_bottom"
+    cone = lambda a, b: math.pi / 12 * long * (a * a + a * b + b * b)  # noqa: E731
+    want, got = cone(big["od"], small["od"]) - cone(big["bore"], small["bore"]), _volume(np.asarray(verts, float), np.asarray(faces))
+    if not problems and abs(got - want) > 0.04 * want + 100:
+        problems.append(f"holds {got / want * 100:.0f} % of the steel it should")
+    return {"sizes": [f"DN{d}" for d in dns], "style": style, "problems": problems}
+
+
 def flange(verts, faces, od, wall, size):
     """A weld neck flange: its neck fits the pipe, and its face is one of the standards'."""
     open_at = mouths(verts, faces)
@@ -275,14 +316,16 @@ def read_list(path):
 
 
 def list_problems(rows, measured):
-    """What pipes.csv says against {line: {"pipes": [mm], "bends": [degrees], "tees": n, "flanges": n}} as measured."""
+    """What pipes.csv says against {line: {"pipes": [mm], "bends": [degrees], "tees": n, "flanges": n,
+    "flange_sizes": [size], "reducers": ["concentric DN150 x DN100"]}} as measured; the last two may be left out."""
     problems = [f"pipes.csv lists {name}, which isn't in the model" for name in sorted({r["Line"] for r in rows} - set(measured))]
     for name, m in measured.items():
         mine = [r for r in rows if r["Line"] == name]
         if not mine:
             problems.append(f"pipes.csv leaves out {name}")
             continue
-        said = {"Bend": {}, "Tee": 0, "Flange": 0}
+        said = {"Bend": {}, "Tee": 0, "Flange": 0, "Reducer": []}
+        flanges = []
         cuts, total = [], 0.0
         for r in mine:
             kind = r["Item"].split()[0]
@@ -292,8 +335,11 @@ def list_problems(rows, measured):
             elif kind == "Bend":
                 deg = int(r["Item"].split()[1])
                 said["Bend"][deg] = said["Bend"].get(deg, 0) + int(r["Quantity"])
+            elif kind == "Reducer":
+                said["Reducer"] += [f"{r['Item'].split()[1]} {r['Size']}"] * int(r["Quantity"])
             else:
                 said[kind] += int(r["Quantity"])
+                flanges += [r["Size"]] * int(r["Quantity"]) if kind == "Flange" else []
         real = sorted(m["pipes"])
         if len(cuts) != len(real) or any(abs(a - b) > 1 for a, b in zip(sorted(cuts), real)):
             problems.append(f"{name}: pipes.csv cuts the pipe to {'; '.join(f'{c:.0f}' for c in sorted(cuts))} mm, the model has {'; '.join(f'{c:.0f}' for c in real)}")
@@ -305,6 +351,9 @@ def list_problems(rows, measured):
         for what, a, b in (("bends", said["Bend"], turns), ("tees", said["Tee"], m["tees"]), ("flanges", said["Flange"], m["flanges"])):
             if a != b:
                 problems.append(f"{name}: pipes.csv lists {a} {what}, the model has {b}")
+        for what, a, b in (("reducers", said["Reducer"], m.get("reducers", [])), ("sizes of flanges", flanges, m.get("flange_sizes", flanges))):
+            if sorted(a) != sorted(b):
+                problems.append(f"{name}: pipes.csv lists the {what} {', '.join(sorted(a)) or 'none'}, the model has {', '.join(sorted(b)) or 'none'}")
     return problems
 
 

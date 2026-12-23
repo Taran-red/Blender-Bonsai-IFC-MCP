@@ -110,8 +110,8 @@ assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters 
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
 and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
-**Newest, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees and PN16
-or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
+**Newest, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
+at the nozzles and PN16 or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
 
 **Newer, tested on fewer models:** columns and level beams (steel sections by name, or your own rectangle, round, I, box or pipe); door and window schedules with tags on the plans; stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
 and gable, hip and shed roofs, with wings for L, T, U and cross plans (IFC4 and IFC2X3, millimetre and metre models); the layout check for parts that float, sit on the wrong
@@ -130,9 +130,9 @@ far: a typed steel column.
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
   name is HEA, HEB and IPE; other series need their sizes.
-- Pipe design: no pressure, flow, stress or insulation, and no valves, reducers, supports, slope, gaskets or bolts. A run
+- Pipe design: no pressure, flow, stress or insulation, and no valves, supports, slope, gaskets or bolts. A run
   goes where the job sends it and doesn't look for a way round obstacles; the check fails when it runs into something.
-  Bends are 90° only. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
+  Bends are 90° only. A reducer goes on a nozzle; a line can't change size halfway or at an open end. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
   sections don't name the lines. Pipes from another tool's file are drawn, but not named.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.

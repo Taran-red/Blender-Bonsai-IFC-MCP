@@ -30,6 +30,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `skid-assembly-r1` | An 8-part pump skid inserted as one assembly, every part matched to its STEP solid |
 | `skid-ifc4-r1` | The skid as its own IFC4 model: frame, nozzle and motor exact; the tank (filleted, torus face) faceted |
 | `demo-plant-room-r1` | A tank and two pumps (made-up samples from `samples/make_plant_samples.py`) joined by 5 pipe runs: 15.2 m of pipe in 14 pieces, 7 bends, 2 tees, 6 PN16 flanges, 26 joints. Every flange 0 mm off its nozzle with the bolt holes in line, 800 mm free on three sides of both pumps, `pipes.csv` equal to the measured pieces, 8 drawings at 1:50 |
+| `demo-plant-room-r2` | The same plant room with a DN150 suction line on the DN100 nozzles of the tank and the pumps: 3 eccentric reducers with a level top, each measured for both sizes, its length and its level side; 29 joints, every flange 0 mm off its nozzle, `pipes.csv` equal to the measured pieces |
 | `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
 
 ## Working on another tool's model

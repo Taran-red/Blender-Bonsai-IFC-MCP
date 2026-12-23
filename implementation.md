@@ -27,18 +27,19 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Reducers**, concentric and eccentric, where the pipe's size differs from the nozzle's | A pump's nozzles are often smaller than its pipes; today the run stops and says which size fits | A DN100 line joins a DN80 nozzle; the check measures both ends | M |
-| 2 | **Valves** in a run, as a body of the right length between flanges, or as a STEP part | Nearly every pump line has them | Placed at a distance along the run, listed in `pipes.csv`, joints checked both sides | M |
-| 3 | **Holes for pipes**: cut the opening where a run goes through a wall or floor, with a margin | Today it is a warning and a hand-placed `opening` | The warning is gone and the hole is centred on the pipe | S |
-| 4 | **45° bends** | Shorter runs and offsets | Moves along a diagonal, angle and radius measured | M |
-| 5 | **Pipe supports** at a given spacing | Long runs hang in the air | Each support touches the pipe and a floor, wall or beam | M |
-| 6 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
-| 7 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
-| 8 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
-| 9 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
+| 1 | **Valves** in a run, as a body of the right length between flanges, or as a STEP part | Nearly every pump line has them | Placed at a distance along the run, listed in `pipes.csv`, joints checked both sides | M |
+| 2 | **Holes for pipes**: cut the opening where a run goes through a wall or floor, with a margin | Today it is a warning and a hand-placed `opening` | The warning is gone and the hole is centred on the pipe | S |
+| 3 | **45° bends** | Shorter runs and offsets | Moves along a diagonal, angle and radius measured | M |
+| 4 | **Pipe supports** at a given spacing | Long runs hang in the air | Each support touches the pipe and a floor, wall or beam | M |
+| 5 | **Routing round obstacles**: suggest `via` moves when a run hits something | Today the job fails and the agent has to find the way | The plant room is piped without any `via` | L |
+| 6 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
+| 7 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
+| 8 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
 
 ## Later
 
+- Reducers: halfway along a line or at an open end; eccentric ones on upright nozzles (flat side towards a wall); the curved shape real
+  ones have (they are straight cones, with the right ends and length); a wall thickness for the nozzle's end (`wall_mm` is the pipe's).
 - Pipes: sloping runs, insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
 - Stairs and railings: ramps, spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
   are already in the model.
@@ -47,6 +48,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, high windows
   drawn on plans, dimensions and heights along pipes, line names on elevations and sections, names for pipes in files from
   other tools (drawn already), and a way to finish a plan when a name has no room (today the job fails and asks for a larger scale).
+- Round parts made of flat strips look dark on elevations and sections, because every strip's edge is drawn: the plant room's tank, and
+  eccentric reducers in IFC2X3 files.
 - Schedule marks (D1, W1) written into the model.
 - Conditions (if/else) inside a job.
 
@@ -65,6 +68,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-23 | Reducers on nozzles, concentric and eccentric, smaller or larger than the pipe | Every check passed while the eccentric ones came out black on the drawings: 96 flat strips each, every edge drawn. IFC4's tapered solid is smooth. Lengths came from a published table before the first line of code |
 | 2026-12-23 | Pipes on plans: dashed above the cut, each line's name and size beside it (`pipe_plans`) | The check found cracks left in the outlines that the picture didn't show, and first took 27 s of its own: time a new check too. Three of its tests passed without the code they were for: take the code out once to see them fail |
 | 2026-12-23 | Every inserted STEP part is checked against its source, also when the job doesn't ask (`step_parts`) | Two parts moved in a finished model passed every check before this. A new check also needs a try with something done on purpose: its first version failed a hole cut into a part |
 | 2026-12-23 | Bend radii compared with a published table, and kept by a test | All 14 were right |
