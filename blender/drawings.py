@@ -136,7 +136,7 @@ def paper_points(node):
             pts = list(zip(nums[0::2], nums[1::2]))
         out += pts
     for t in node.getElementsByTagName("text"):
-        if t.parentNode.getAttribute("class") in ("blender-mcp-pipe-label", "blender-mcp-valve-label"):
+        if t.parentNode.getAttribute("class") in ("blender-mcp-pipe-label", "blender-mcp-valve-label", "blender-mcp-height-label"):
             out += corners(t, pipeplan.TEXT, 0.58)
             continue
         try:
@@ -509,21 +509,32 @@ def show_pipes(g, storey, lines, model, scale):
                 named.append({"text": v["text"], "guid": v["guid"], "line": ln["guid"], "straights": [], "spots": [], "boxes": [(*paper.min(0), *paper.max(0))],
                               "on": pipeplan.nearest_middle(paper)})
     placed = pipeplan.place(named, solids, others, taken)
+    levels = [{"text": f"CL {round(s['z'] - level)}", "guid": ln["guid"], **pipeplan.places_for(s, level, top, spot)}
+              for ln in lines for s in (ln["levels"] if scale <= schedule.FINEST_WITHOUT_TAGS else ())]
+    heights = with_heights(g, levels, placed, solids, others, taken)
     if dashed.childNodes:
         g.appendChild(dashed)
-    for group in name_groups(doc, placed):
+    for group in name_groups(doc, placed, heights):
         g.appendChild(group)
 
 
-def name_groups(doc, placed):
-    """Placed names as drawn: a group for the lines of pipe and one for the valves, those that have any."""
+def with_heights(g, levels, placed, solids, others, taken):
+    """The heights of a view's level pipes, placed; those without room are written down in the view's group for make() to report."""
+    heights, left_out = pipeplan.heights(levels, placed, solids, others, taken)
+    if left_out:
+        g.setAttribute("data-no-height", json.dumps(left_out))
+    return heights
+
+
+def name_groups(doc, placed, heights=()):
+    """Placed names as drawn: a group for the lines of pipe, one for the valves and one for the heights, those that have any."""
     lines, valves = [t for t in placed if t and "line" not in t], [t for t in placed if t and "line" in t]
-    return [pipeplan.labels(doc, t, kind) for t, kind in ((lines, "pipe"), (valves, "valve")) if t]
+    return [pipeplan.labels(doc, t, kind) for t, kind in ((lines, "pipe"), (valves, "valve"), (heights, "height")) if t]
 
 
-def name_view(doc, g, kind, dims, lines, parts, scale):
+def name_view(doc, g, kind, dims, lines, parts, scale, storeys):
     """The names on an elevation or a section, clear of its dimensions: one for every line of pipe and every valve it shows (a list of
-    groups). parts: [(id, verts, faces)] of everything in the model, world mm."""
+    groups), and the height of every level stretch. parts: [(id, verts, faces)] of everything in the model, world mm."""
     plane, page = json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3"))
     hi = 0.0 if kind == "section" else math.inf
     spot = lambda q: (page[0][2] + q[0] / scale, page[1][2] - q[1] / scale)  # noqa: E731
@@ -541,10 +552,14 @@ def name_view(doc, g, kind, dims, lines, parts, scale):
         if long > 1e-6:
             x, y = -0.2 * (b[1] - a[1]) / long, 0.2 * (b[0] - a[0]) / long
             taken.append([(a[0] + x, a[1] + y), (b[0] + x, b[1] + y), (b[0] - x, b[1] - y), (a[0] - x, a[1] - y)])
-    named = []
+    named, levels = [], []
     for ln in lines:
         if not ln["text"]:
             continue
+        for s in ln["levels"]:
+            floor = max((z for z, _ in storeys if z <= s["z"] + 1), default=min((z for z, _ in storeys), default=0.0))
+            levels.append({"text": f"CL {round(s['z'] - floor)}", "guid": ln["guid"],
+                           **pipeviews.places({"ids": ln["ids"], "parts": [(pipeviews.turned(v, plane), f, True) for v, f, _ in s["parts"]]}, blockers, spot, hi)})
         at = pipeviews.places({**ln, "parts": [(pipeviews.turned(v, plane), f, straight) for v, f, straight in ln["parts"]]}, blockers, spot, hi)
         if at["straights"] or at["spots"]:
             named.append({"text": ln["text"], "guid": ln["guid"], **at})
@@ -552,7 +567,8 @@ def name_view(doc, g, kind, dims, lines, parts, scale):
             shows = v["text"] and pipeviews.box_of(v["id"], (pipeviews.turned(v["mesh"][0], plane), v["mesh"][1]), blockers, spot, hi)
             if shows:
                 named.append({"text": v["text"], "guid": v["guid"], "line": ln["guid"], "straights": [], "spots": [], "boxes": [shows[0]], "on": shows[1]})
-    return name_groups(doc, pipeplan.place(named, solids, others, taken))
+    placed = pipeplan.place(named, solids, others, taken)
+    return name_groups(doc, placed, with_heights(g, levels, placed, solids, others, taken))
 
 
 def tag_view(doc, g, storey, dims, listed, scale):
@@ -603,7 +619,7 @@ def lay_out(found, model, scale, north, dimensioned, listed=None, pipes=()):
                     x, y, r = (float(c.getAttribute(k)) for k in ("cx", "cy", "r"))
                     around = (x - r, y - r, x + r, y + r)
                 box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
-        names = name_view(doc, g, kind, dims, pipes, parts, scale) if parts and kind != "plan" else []
+        names = name_view(doc, g, kind, dims, pipes, parts, scale, model.storeys) if parts and kind != "plan" else []
         for n in names:
             around = extent(n)
             box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
@@ -747,6 +763,8 @@ def make(ifc, folder, spec, job_id, model_name):
         dashed += [what for what, name in (("beams", "blender-mcp-overbeam"), ("pipes", "blender-mcp-overhead")) if any(n_.getAttribute("class") == name for n_ in g.getElementsByTagName("g"))]
         if dashed:
             says.append(pipeplan.NOTE.format(" and ".join([", ".join(dashed[:-1]), dashed[-1]] if dashed[1:] else dashed)))
+        if any(n_.getAttribute("class") == "blender-mcp-height-label" for n_ in new.getElementsByTagName("g")):
+            says.append(pipeplan.HEIGHTS_NOTE)
         if says:
             note = doc.createElement("text")
             for k, v in (("class", "blender-mcp-note"), ("x", f"{x0 + border + 2:.3f}"), ("y", f"{y0 + h - border - TITLE_H - 1.5:.3f}")):
@@ -766,6 +784,8 @@ def make(ifc, folder, spec, job_id, model_name):
             view["facing_deg"] = round(bearing(sx, sy, north), 2)
         if redrawn:
             view["redrawn"] = redrawn
+        if g.getAttribute("data-no-height"):
+            view["no_height"] = json.loads(g.getAttribute("data-no-height"))
         if arrow:
             view["north_arrow"] = True
         out.append(view)

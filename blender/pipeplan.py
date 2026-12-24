@@ -17,17 +17,19 @@ LEADER_FROM = 3.0  # paper: farther than this from its pipe, a label gets a line
 MOST = 40  # letters
 CSS = """
 .blender-mcp-overhead path { fill: none; stroke: #000; stroke-width: 0.18; stroke-dasharray: 1.4 0.7; }
-.blender-mcp-pipe-labels path, .blender-mcp-valve-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
-.blender-mcp-pipe-labels text, .blender-mcp-valve-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
+.blender-mcp-pipe-labels path, .blender-mcp-valve-labels path, .blender-mcp-height-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
+.blender-mcp-pipe-labels text, .blender-mcp-valve-labels text, .blender-mcp-height-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
 """
 NOTE = "Dashed: {} above the plan's cut."
+HEIGHTS_NOTE = "CL: height of a pipe's centre line above the floor it is on."
+SHORTEST = 8.0  # paper: a level stretch that shows less than this has no height beside it
 
 
 # ---- what there is
 
 def collect(ifc):
     """Every line of pipe with its valves: {"guid", "text" (name and size, None when it isn't one of the pipe op's), "parts": [(verts, faces, straight)],
-    "ids": their elements' ids, "valves": [{"id", "guid", "text" (its name, None like the line's), "mesh"}]}, world mm. Pipes that belong to no system come as one line without a guid."""
+    "ids": their elements' ids, "levels" (stretches(), of a line with a text), "valves": [{"id", "guid", "text" (its name, None like the line's), "mesh"}]}, world mm. Pipes that belong to no system come as one line without a guid."""
     import ifcopenshell.geom
     import ifcopenshell.util.element as ue
     s = ifcopenshell.geom.settings()
@@ -59,7 +61,44 @@ def collect(ifc):
     for line in lines.values():
         for v in line["valves"] if line["text"] is None else ():
             v["text"] = None
+        line["levels"] = stretches(ifc, line) if line["text"] else []
     return list(lines.values())
+
+
+def stretches(ifc, line):
+    """The parts of a line that stay at one height: [{"z" (of the centre, world mm), "parts" (its straight pieces)}]. Pieces are joined through their
+    ports; what climbs parts them, a valve, a tee or a level bend doesn't."""
+    import ifcopenshell.util.placement as up
+    import ifcopenshell.util.system as us
+    import ifcopenshell.util.unit as uu
+    height, of, ports, unit = {}, {}, {}, uu.calculate_unit_scale(ifc) * 1000
+    for i, (verts, _, straight) in zip(line["ids"], line["parts"]):
+        ports[i] = us.get_ports(ifc.by_id(i))
+        if straight:
+            ends = [float(up.get_local_placement(p.ObjectPlacement)[2][3]) * unit for p in ports[i]]
+            if len(ends) < 2 or max(ends) - min(ends) >= 1:
+                continue
+            height[i] = float(verts[:, 2].max() + verts[:, 2].min()) / 2
+        of[i] = i
+
+    def root(i):
+        while of[i] != i:
+            i = of[i]
+        return i
+    for i in of:
+        for port in ports[i]:
+            other = us.get_connected_port(port)
+            there = us.get_port_element(other) if other else None
+            if there is not None and there.id() in of:
+                of[root(i)] = root(there.id())
+    part, out = dict(zip(line["ids"], line["parts"])), []
+    for i, z in height.items():
+        mine = next((s for s in out if s["root"] == root(i) and abs(s["z"] - z) < 1), None)
+        if mine:
+            mine["parts"].append(part[i])
+        else:
+            out.append({"z": z, "root": root(i), "parts": [part[i]]})
+    return out
 
 
 # ---- the outline from above
@@ -312,11 +351,25 @@ def place(runs, solids, lines, taken):
     return out
 
 
+def heights(runs, placed, solids, lines, taken):
+    """Where the heights of level stretches go, clear of the names placed before them: (placed as place() does, [[guid, text] of those without room]).
+    runs: {"guid", "text", "straights", "spots"} for every stretch that shows; one shorter than SHORTEST goes without."""
+    runs = [r for r in runs if r["straights"] and np.ptp([e for a, b, _ in r["straights"] for e in (a, b)], axis=0).max() >= SHORTEST]
+    taken = list(taken)
+    for t in placed:
+        if t:
+            taken.append(_box(np.array(t["at"]), wide(t["text"]) / 2 + 0.2, np.array(t["way"]), HIGH + 0.2))
+            if t["leader"]:
+                taken.append(list(shapely.LineString(t["leader"]).buffer(0.2).exterior.coords))
+    out = place([{**r, "spots": []} for r in runs], solids, lines, taken)
+    return [t for t in out if t], [[r["guid"], r["text"]] for r, t in zip(runs, out) if not t]
+
+
 def labels(doc, placed, kind="pipe"):
-    """The labels as drawn. kind: "pipe" or "valve"."""
+    """The labels as drawn. kind: "pipe", "valve" or "height"."""
     g = _node(doc, "g", cls=f"blender-mcp-{kind}-labels")
     for t in placed:
-        one = _node(doc, "g", cls=f"blender-mcp-{kind}-label", **{"data_line" if kind == "pipe" else "data_valve": t.get("guid", "")})
+        one = _node(doc, "g", cls=f"blender-mcp-{kind}-label", **{"data_valve" if kind == "valve" else "data_line": t.get("guid", "")})
         if t["leader"]:
             one.appendChild(_node(doc, "path", d=_line(t["leader"])))
             (x, y), r = t["leader"][1], 0.35  # a dot on the pipe it belongs to

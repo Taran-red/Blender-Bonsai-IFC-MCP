@@ -954,7 +954,7 @@ def c_schedule():
                 if g in drawn or m["storey_guid"] == plan["storey"] and m["in_wall"]}
         found = sd.tags(plan["root"])
         wrong, _ = sd.tag_problems(found, here, [d["box"] for d in dc.dims(plan["root"])] + dc.room_labels(plan["group"])
-                                      + [t["box"] for t in pk.read(plan["root"])[1]])
+                                      + [t["box"] for k in ("pipe", "valve", "height") for t in pk.labels(plan["root"], k)])
         count += len(found)
         faint = [t["mark"] for t in found if plan["px"] and sd.ring_ink(sheets["gray"], plan["px"], t) < (0.4 if t["high"] else 0.8)]
         if faint:
@@ -1469,17 +1469,12 @@ def c_pipe_views():
     import drawcheck as dc
     import pipeplancheck as pk
     runs, valves = pipe_runs()
-    shapes = {e.id(): scene()["mesh"][e.id()] for e in scene()["elements"]}
-    shapes.update({e.id(): fine(e) for r in runs.values() for e in r["els"]})
     problems, rows = [], []
     for view in sheets["views"] if runs else ():
         if view["kind"] == "plan":
             continue
-        turn, at = view["plane"][:3, :3], view["plane"][:3, 3] * 1000
-        depth = np.array([0.0, 0.0, at @ turn[:, 2]])
         hi = 0.0 if view["kind"] == "section" else np.inf
-        parts = {i: (v @ turn - depth, f) for i, (v, f) in shapes.items()}
-        seen, wrong, row = pk.sight(parts, view["place"], hi), [], {"view": view["name"]}
+        (parts, seen), wrong, row = view_sight(view, runs), [], {"view": view["name"]}
         sheet = view["group"].parentNode
         dims, found = dc.dims(sheet), {k: pk.labels(sheet, k) for k in ("pipe", "valve")}
         words, lines = [d["box"] for d in dims] + dc.room_labels(view["group"]), [piece for d in dims for piece in zip(d["line"], d["line"][1:])]
@@ -1502,6 +1497,70 @@ def c_pipe_views():
         rows.append(row)
         problems += [f"{view['name']}: {p_}" for p_ in wrong]
     return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems)}
+
+
+def view_sight(view, runs):
+    """What an elevation or a section shows of every part, painted once for the checks that ask."""
+    import pipeplancheck as pk
+    if "seen" not in view:
+        shapes = {e.id(): scene()["mesh"][e.id()] for e in scene()["elements"]}
+        shapes.update({e.id(): fine(e) for r in runs.values() for e in r["els"]})
+        turn, at = view["plane"][:3, :3], view["plane"][:3, 3] * 1000
+        depth = np.array([0.0, 0.0, at @ turn[:, 2]])
+        view["parts"] = {i: (v @ turn - depth, f) for i, (v, f) in shapes.items()}
+        view["seen"] = pk.sight(view["parts"], view["place"], 0.0 if view["kind"] == "section" else np.inf)
+    return view["parts"], view["seen"]
+
+
+def c_pipe_heights():
+    """The heights of pipes: on plans, elevations and sections every stretch of a line that stays at one height and shows there has the height
+    of its centre above its floor beside it once, equal to the measured one, readable and clear of other words, and nothing else has one."""
+    import drawcheck as dc
+    import pipecheck as pc
+    import pipeplancheck as pk
+    import schedulecheck as sd
+    runs, _ = pipe_runs()
+    levels, stretches = sorted(placement_mm(st)[2, 3] for st in ifc.by_type("IfcBuildingStorey")) or [0.0], []
+    for guid, r in runs.items():
+        meshes = {e.id(): fine(e) for e in r["els"]}
+        pieces = {e.id(): (pc.mouths(*meshes[e.id()]), e.is_a("IfcPipeSegment") or (of := ue.get_type(e)) is not None and of.is_a("IfcPipeSegmentType")) for e in r["els"]}
+        for z, keys in pk.levels(pieces) if r["wanted"] else ():
+            stretches.append({"line": guid, "name": r["text"], "z": z, "keys": keys, "meshes": [meshes[k] for k in keys],
+                              "above": z - max((f for f in levels if f <= z + 1), default=levels[0])})
+    problems, warnings, rows = [], [], []
+    for view in [{**p_, "kind": "plan"} for p_ in sheets["plans"]] + [v for v in sheets["views"] if v["kind"] != "plan"]:
+        sheet, kept = view["group"].parentNode, next((v.get("no_height", []) for v in native["drawings"]["views"] if v["name"] == view["name"]), [])
+        found, dims = pk.labels(sheet, "height"), dc.dims(sheet)
+        words = [d["box"] for d in dims] + dc.room_labels(view["group"]) + [t["box"] for k in ("pipe", "valve") for t in pk.labels(sheet, k)]
+        words += [(t["at"], t["r"], t["r"], np.array([1.0, 0.0])) for t in sd.tags(sheet)]
+        lines, want, floor, top = [piece for d in dims for piece in zip(d["line"], d["line"][1:])], {}, None, None
+        if view["kind"] == "plan":
+            floor = placement_mm(ifc.by_guid(view["storey"]))[2, 3]
+            top = min((z for z in levels if z > floor + 1), default=np.inf)
+        for n, s in enumerate(stretches):
+            if view["kind"] == "plan":
+                if not floor - 1 <= s["z"] < top:
+                    continue
+                shape = {"meshes": s["meshes"]}
+                paper = np.array([view["place"](q) for v, _ in s["meshes"] for q in v])
+            else:
+                seen = view_sight(view, runs)[1]
+                tri = [seen[k] for k in s["keys"] if k in seen]
+                shape = {"seen": np.concatenate(tri) if tri else None}
+                paper = np.concatenate(tri).reshape(-1, 2) if tri else np.zeros((1, 2))
+            half = abs(s["above"] % 1 - 0.5) < 0.1  # half a millimetre may be written either way
+            said = next((t["text"] for t in found if half and t["text"] in (f"CL {int(np.floor(s['above']))}", f"CL {int(np.ceil(s['above']))}")), f"CL {round(s['above'])}")
+            long = np.ptp(paper, axis=0).max() >= 10  # mm of paper; the drawing gives one from 8
+            left_out = [s["line"], said] in kept
+            if long and left_out:
+                warnings.append(f"{view['name']}: no room for the height of {s['name']} ({said})")
+            want[n] = {"text": said, "wanted": long and not left_out, **shape}
+        wrong = pk.label_problems(found, want, floor, top, view["place"], words, lines)
+        if view["px"]:
+            wrong += [f"the height {t['text']!r} can't be read on the rendered sheet" for t in found if not 0.04 < pk.word_ink(sheets["gray"], view["px"], t["box"]) < 0.7]
+        rows.append({"view": view["name"], "heights": [t["text"] for t in found]})
+        problems += [f"{view['name']}: {p_}" for p_ in wrong]
+    return not problems, {"stretches": len(stretches), "rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
 
 
 def c_pipe_plans():
@@ -1967,6 +2026,8 @@ try:
             check("pipe_plans", c_pipe_plans)
         if any(v["kind"] != "plan" for v in sheets.get("views", ())) and pipe_lines():
             check("pipe_views", c_pipe_views)
+        if sheets.get("views") and pipe_lines():
+            check("pipe_heights", c_pipe_heights)
         if "isometrics" in sheets and (sheets["isometrics"] or of_kind("pipe") or (native.get("drawings") or {}).get("isometrics_left_out")):
             check("isometrics", c_isometrics)
     check("layout", c_layout)

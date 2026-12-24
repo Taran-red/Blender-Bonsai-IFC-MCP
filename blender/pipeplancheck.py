@@ -299,3 +299,33 @@ def word_ink(gray, px, box):
             if 0 <= y < gray.shape[0] and 0 <= x < gray.shape[1]:
                 dark.append(gray[y, x] < 0.7)
     return float(np.mean(dark)) if dark else 0.0
+
+
+def levels(pieces):
+    """The stretches of a line of pipe that stay at one height: [(height of the centre, [keys of its straight pieces])]. pieces: {key: (the piece's
+    open mouths, is it a straight one)}. Pieces belong together when their measured mouths meet, unless something that climbs is between them."""
+    import pipecheck as pc
+    height, climbs = {}, set()
+    for k, (mouths, straight) in pieces.items():
+        if straight and len(mouths) >= 2:
+            a, b = max(((m["at"], o["at"]) for m in mouths for o in mouths), key=lambda e: np.linalg.norm(e[0] - e[1]))
+            if abs(a[2] - b[2]) < 1:
+                height[k] = (a[2] + b[2]) / 2
+            else:
+                climbs.add(k)
+    of = {k: k for k in pieces if k not in climbs}
+
+    def root(k):
+        while of[k] != k:
+            k = of[k]
+        return k
+    for a, b in pc.joints({k: pieces[k][0] for k in of})[0]:
+        of[root(a)] = root(b)
+    out = []
+    for k, z in height.items():
+        mine = next((s for s in out if s[1] == root(k) and abs(s[0] - z) < 1), None)
+        if mine:
+            mine[2].append(k)
+        else:
+            out.append((z, root(k), [k]))
+    return [(float(z), keys) for z, _, keys in out]

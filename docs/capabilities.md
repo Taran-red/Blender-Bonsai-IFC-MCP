@@ -98,6 +98,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Tampered names on a plant room's drawings (a line's name missing, two swapped, a valve's name missing, one invisible, one wrong, one for a pipe behind a wall) | All six found by the `pipe_plans` and `pipe_views` checks |
 | A tampered plan (a dashed beam missing, one moved 100 mm, one invisible, one that belongs to nothing) | All four found by the `beam_plans` check |
 | A tampered plan (a high window missing, one moved, one invisible, one whose gap is filled in, one that belongs to nothing) | All five found by the `high_windows` check; thicker dashes passed |
+| Tampered heights of pipes (one missing on a plan and one on another view, one 10 mm wrong, one invisible, one beside nothing) | All five found by the `pipe_heights` check; a thinner white edge round the numbers passed |
 | A tank and two pumps drawn as black blocks on plans and sections | Looking at the drawings; the `equipment` check now measures it on the rendered sheet |
 | Eccentric reducers without a length on the isometrics (1458 and 52 beside a 1650 mm straight) | Looking at the sheets; the check now asks for it |
 | Pumps called "open end" on the isometrics, and a line that got no sheet | The first plant room: the `isometrics` check and its warning |

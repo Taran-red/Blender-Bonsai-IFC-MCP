@@ -27,7 +27,9 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Heights of pipes** on plans and sections | A plan says where a line runs and not how high | Each level straight that has room gives the height of its middle above the floor, equal to the measured one | S |
+| 1 | **Names and marks of equipment** (tanks, pumps) on drawings and in a list | Pipes and valves have names, what they join has none | Every STEP part placed by a job has its name beside it on plans, elevations and sections where it shows, and once in a list with its place | S |
+| 2 | **Sloping pipe** | Drains and condensate lines need a fall, and a run can only be level, upright or at 45 degrees | A run takes a fall (1:100), its joints still measure as tight, and drawings give the fall and the height at both ends | M |
+| 3 | **Supports on risers, and support numbers on drawings** | A tall riser hangs from its bends today, and the numbers are on isometrics only | A riser is held at the set spacing or the job says where it can't be; plans show the same numbers as the isometric | M |
 
 ## Later
 
@@ -39,11 +41,11 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Diagonals: 45° branches (laterals), short radius bends, 30° and 60° bends, two diagonals in a row (a rolling offset).
 - Holes for pipes: sleeves, fire sealing and lintels, one opening for several pipes, curtain walls, holes round a tee's branch, holes named on
   drawings or in a list.
-- Pipe supports: on risers and sloping pipe, guides, anchors and springs, one frame for several pipes, held from columns, extra ones beside
-  heavy valves, sizes from the load (today rules of thumb), numbers on drawings, positions in a list.
+- Pipe supports: on sloping pipe, guides, anchors and springs, one frame for several pipes, held from columns, extra ones beside
+  heavy valves, sizes from the load (today rules of thumb), positions in a list.
 - Valves: a maker's STEP part as the valve; butterfly, safety and control valves, actuators; which way a check valve opens; heights from a
   published table (today a rule of thumb, and `height_mm`); valves with other ends than flanges.
-- Pipes: sloping runs, insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
+- Pipes: insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
 - Stairs and railings: ramps, spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
   are already in the model.
 - Roofs: dormers, roof windows, wings with their own pitch or eaves height.
@@ -58,11 +60,13 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Dimensions beside slanting and curved walls: openings in walls that are neither straight nor round (one bent wall in a file from another
   tool, an ellipse), where a curve's centre lies, radii of curves without openings when there is no space (not reported), inner walls that meet a
   curve, curved edges of slabs. The arc sign stands before the number, as CAD forums report for ISO 129-1; the standard itself wasn't read.
-- Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, dimensions along pipes, names for pipes in files from
+- Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, lengths along pipes on plans (the isometrics have them), names for pipes in files from
   other tools (drawn already), and a way to finish a plan when a name has no room (today the job fails and asks for a larger scale).
+- Heights of pipes: above the floor of the pipe's storey only (no level from a datum, no choice of the pipe's bottom, "BOP"); none for risers' ends, 45 degree
+  climbs or stretches under 8 mm of paper; one without room is left out with a warning. No drafting standard was found for them, only what CAD programs offer.
 - Names on elevations and sections: a line glimpsed through a gap (2.5 mm of paper or less) has none; a straight pipe open
   at both ends, seen on its end with another line right behind it, fails the check, because the dot of its name lies in the bore; windows count as solid, so a pipe behind a pane has no name (the drawing engine doesn't show it either); a line shown in
-  two places is named once; tanks and pumps have no names on any drawing.
+  two places is named once.
 - DXF files: a layer per kind for what is seen beyond the cut and on elevations too (all on *Outlines* now: the drawing engine joins those lines without saying whose they are),
   DWG, real dimension objects that follow what they measure, true arcs and circles (now short straight pieces), blocks for doors, valves and the title
   block, the user's own layer names, and a look at one in AutoCAD itself (none on this PC: they were read back by ezdxf and by the verifier's own reader, and drawn by ezdxf). The check
@@ -96,6 +100,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 | Date | Item | What the round taught |
 |---|---|---|
 | 2026-12-24 | High windows on plans: dashed in a light gap across their wall (`high_windows`) | Dashes on a black wall can't be seen, so the wall itself has to open. The check slices the finished wall at the cut and at the window's height instead of trusting the opening. Another check would then have called a wall that is mostly high windows unfilled: ask of each new mark which older checks look at the same spot |
+| 2026-12-24 | Heights of level pipe on plans, elevations and sections (`pipe_heights`) | A number on a drawing needs its zero: the note says from which floor. One height per level stretch, not per piece, keeps the sheet readable; the generator joins pieces through their ports, the check by measuring where their open ends meet. Tests that compare a whole note word for word break with every new note |
 | 2026-12-24 | Every drawing sheet also as DXF for CAD: real size, named layers, text as text, title block on a layout (check `dxf`) | The first check passed with a valve missing from a plan: it looked for dark spots, and thin lines are only grey on the picture. It also missed two kinds on one layer, because cut walls are outlined twice. Plant faults on a real job and look at each one that isn't reported. One noisy sheet had filled the report and hidden three others: keep a few faults per sheet. The library (`ezdxf`) was already installed with build123d |
 | 2026-12-24 | Names of lines and valves on elevations and sections, of valves on plans (check `pipe_views`) | The first plant room failed: seen from above, the middle of a valve on a riser is its open bore, so the line from its name ended on nothing. Looking then found a name written on its own pipe and two across a wall's edge, which no check minds. The tests also showed that a job asking for elevations only got plans as well. The oldest plant room then failed too: a pipe glimpsed through the gap round another got a name, and a dot on a pipe's very edge lay on the pipe behind it |
 | 2026-12-24 | Beams, rafters and braces above a plan's cut dashed on it (check `beam_plans`) | A test that expected nothing upstairs found an old fault: an empty floor got a plan cut at height 0, showing the floor below. It now gets none. Ask of every drawing what it shows where there is nothing to show |

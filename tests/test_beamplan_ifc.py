@@ -10,6 +10,7 @@ import drawings  # noqa: E402
 import elements  # noqa: E402
 import ifcopenshell.api.aggregate  # noqa: E402
 import ifcopenshell.api.root  # noqa: E402
+import pipeplan  # noqa: E402
 import pipeplancheck as pk  # noqa: E402
 from common import Resolver  # noqa: E402
 
@@ -61,5 +62,5 @@ def test_the_members_of_a_curtain_wall_are_left_to_the_wall(tmp_path):
 def test_the_plan_says_what_dashed_means(tmp_path):
     note = lambda p: next(t.firstChild.data for t in plans(p, tmp_path)[0][0].getElementsByTagName("text") if t.getAttribute("class") == "blender-mcp-note")  # noqa: E731
     assert note(frame()).endswith("Dashed: beams above the plan's cut.")
-    assert note(frame(p=plant())).endswith("Dashed: beams and pipes above the plan's cut.")
+    assert note(frame(p=plant())).endswith("Dashed: beams and pipes above the plan's cut. " + pipeplan.HEIGHTS_NOTE)
     assert drawings.PLAN_NOTE in note(plant())

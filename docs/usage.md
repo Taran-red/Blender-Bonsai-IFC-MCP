@@ -211,6 +211,9 @@ near the building? By default it only warns (`warnings` in the result, and the p
   where there is no room. Valves have their names too. Not at scales smaller than 1:200. When a name fits nowhere the job fails: draw at a
   larger scale.
 - **Pipes** on elevations and sections: every line and valve that can be seen there has its name, once; what a wall or a tank hides has none.
+- **Heights of pipes** on plans, elevations and sections: every stretch of a line that stays level has "CL 2600" beside it, the height of
+  the pipe's centre line in mm above the floor of the storey it is on; a note on the sheet says so. A stretch ends where the line climbs. Stretches
+  shorter than 8 mm on paper have none, and one without room is left out with a warning. For the bottom of the pipe, take off half its outside diameter.
 - **Piping isometrics** (made for the lines the job's `pipe` features make, unless `false`; `true` draws every line of pipe in the
   model whose pieces are joined through ports): one sheet per line with every length to the middle of bends and tees and to flange
   faces, heights (`EL`), what each end joins, supports, a north arrow, and numbered parts with a bill of materials and cut lengths.

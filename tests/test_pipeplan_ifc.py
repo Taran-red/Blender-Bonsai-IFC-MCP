@@ -71,7 +71,7 @@ def test_overhead_pipes_are_dashed_and_every_line_has_its_name(tmp_path, version
 def test_the_plan_says_what_dashed_means(tmp_path):
     ground, upper = plans(plant(), tmp_path)
     note = lambda r: [t.firstChild.data for t in r.getElementsByTagName("text") if t.getAttribute("class") == "blender-mcp-note"]  # noqa: E731
-    assert note(ground[0]) == [drawings.PLAN_NOTE + " Dashed: pipes above the plan's cut."] and note(upper[0]) == [drawings.PLAN_NOTE]
+    assert note(ground[0]) == [drawings.PLAN_NOTE + " Dashed: pipes above the plan's cut. " + pipeplan.HEIGHTS_NOTE] and note(upper[0]) == [drawings.PLAN_NOTE]
 
 
 def test_dimension_lines_stay_visible_beside_overhead_pipes(tmp_path):
