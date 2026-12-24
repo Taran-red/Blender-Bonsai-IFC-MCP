@@ -200,7 +200,9 @@ near the building? By default it only warns (`warnings` in the result, and the p
   floor with nothing of its own gets no plan.
 - **Pipes** on plans: a pipe above the plan's cut (1.2 m over the floor) and below the next floor is dashed, and every line made
   by the `pipe` operation has its name and size beside it ("P-103 DN100"), or at the end of a thin line with a dot on the pipe
-  where there is no room. Not at scales smaller than 1:200. When a name fits nowhere the job fails: draw at a larger scale.
+  where there is no room. Valves have their names too. Not at scales smaller than 1:200. When a name fits nowhere the job fails: draw at a
+  larger scale.
+- **Pipes** on elevations and sections: every line and valve that can be seen there has its name, once; what a wall or a tank hides has none.
 - **Piping isometrics** (made for the lines the job's `pipe` features make, unless `false`; `true` draws every line of pipe in the
   model whose pieces are joined through ports): one sheet per line with every length to the middle of bends and tees and to flange
   faces, heights (`EL`), what each end joins, supports, a north arrow, and numbered parts with a bill of materials and cut lengths.

@@ -99,3 +99,40 @@ def test_an_empty_storey_gets_no_plan_from_the_pipes_below_it(tmp_path):
     for w in [w for w in p.ifc.by_type("IfcWall") if w.Name.startswith("Wu")]:
         ifcopenshell.api.root.remove_product(p.ifc, product=w)
     assert len(plans(p, tmp_path)) == 1
+
+
+def names(root, kind="pipe"):
+    return sorted(t["text"] for t in pk.labels(root, kind))
+
+
+def views(p, folder, *wanted):
+    info = drawings.make(p.ifc, folder, {"views": list(wanted), "scale": 50}, "t-r1", "t.ifc")
+    return {v["name"]: minidom.parse(str(folder / v["file"])).documentElement for v in info["views"] if v["kind"] in ("plan", "elevation", "section")}
+
+
+@pytest.mark.parametrize("version,prefix", [("IFC4", "MILLI"), ("IFC4", None), ("IFC2X3", "MILLI")])
+def test_plans_and_sections_name_the_valves(tmp_path, version, prefix):
+    drawn = views(plant(version, prefix), tmp_path, "plans", "sections")
+    assert names(drawn["Plan Ground"], "valve") == ["V-1"] and names(drawn["Plan Upper"], "valve") == []
+    (east_west,) = [r for n, r in drawn.items() if "East" in n]
+    # looking north from y = 2500: "high" and its valve stand behind the cut, "low" and "up" in front of it
+    assert names(east_west) == ["HIGH DN50"] and names(east_west, "valve") == ["V-1"]
+
+
+def test_elevations_name_only_the_pipes_that_show(tmp_path):
+    p = plant()
+    p.pipe("out", size="DN50", **{"from": {"at_mm": [-600, 2500, 2600], "facing": "-x"}, "to": {"at_mm": [600, 2500, 2600], "facing": "+x"}})
+    pipework.finish(p.ifc)
+    drawn = views(p, tmp_path, "elevations")
+    assert {n: names(r) for n, r in drawn.items()} == {"South elevation": ["OUT DN50"], "North elevation": ["OUT DN50"], "West elevation": ["OUT DN50"], "East elevation": []}
+    assert all(names(r, "valve") == [] for r in drawn.values()), "the only valve is behind the walls"
+
+
+def test_the_names_of_valves_on_a_riser_point_at_the_valves_not_down_their_bore(tmp_path):
+    p = plant()
+    p.pipe("riser", valves=[{"name": "V-2", "kind": "check", "near_mm": [2500, 4200, 1000]}, {"name": "V-3", "kind": "gate", "near_mm": [2500, 4200, 1800]}],
+           **{"from": {"at_mm": [2500, 4200, 300], "facing": "-z"}, "to": {"at_mm": [2500, 4200, 2700], "facing": "+z"}})
+    pipework.finish(p.ifc)
+    root, _, place = plans(p, tmp_path)[0]
+    valves = {e.GlobalId: {"text": e.Name, "meshes": [fine(e)], "wanted": True} for e in p.ifc.by_type("IfcValve")}
+    assert len(valves) == 3 and pk.label_problems(pk.labels(root, "valve"), valves, 0, 3000, place, []) == []

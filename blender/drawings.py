@@ -17,12 +17,15 @@ import re
 from datetime import date
 from xml.dom import minidom
 
+import numpy as np
+
 import beamplan
 import dimensions
 import equipment
 import isometric
 import paper as papers
 import pipeplan
+import pipeviews
 import pipework
 import schedule
 
@@ -132,7 +135,7 @@ def paper_points(node):
             pts = list(zip(nums[0::2], nums[1::2]))
         out += pts
     for t in node.getElementsByTagName("text"):
-        if t.parentNode.getAttribute("class") == "blender-mcp-pipe-label":
+        if t.parentNode.getAttribute("class") in ("blender-mcp-pipe-label", "blender-mcp-valve-label"):
             out += corners(t, pipeplan.TEXT, 0.58)
             continue
         try:
@@ -402,7 +405,7 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, soli
     found = []
     for g in [n for n in root.childNodes if n.nodeType == 1 and n.tagName == "g"]:
         info = view_info(g, north)
-        if not info:
+        if not info or info[0] + "s" not in views:  # the engine draws plans whether asked to or not
             continue
         if info[0] == "plan" and (lambda low, _, level: low <= level + 1)(*above(model, g, info[2])):
             continue  # nothing on this storey: the engine cuts it at height 0, and what it shows is another floor
@@ -474,7 +477,7 @@ def above(model, g, storey):
 
 def show_pipes(g, storey, lines, model, scale):
     """Add to a plan what the engine leaves out of it: the pipes between its cut and the next floor, dashed, and beside every line of
-    pipe on this storey its name. In the plan's own group, so that dimensions and tags keep clear of both."""
+    pipe and every valve on this storey its name. In the plan's own group, so that dimensions and tags keep clear of both."""
     (cut, top, level), spot, doc = above(model, g, storey), on_plan(g, scale), g.ownerDocument
     solids, others, taken = [], [], words_on(g, 2.5, 0.6)
     for part in g.getElementsByTagName("g"):
@@ -492,11 +495,57 @@ def show_pipes(g, storey, lines, model, scale):
         at = pipeplan.places_for(ln, level, top, spot) if ln["text"] else None
         if at and (at["straights"] or at["spots"]):
             named.append({"text": ln["text"], "guid": ln["guid"], **at})
-    placed = [t for t in pipeplan.place(named, solids, others, taken) if t]
+        for v in ln["valves"]:
+            middles = v["mesh"][0][v["mesh"][1]].mean(1)
+            paper = np.array([spot(q) for q in np.concatenate([v["mesh"][0], middles]) if level < q[2] < top])
+            if v["text"] and len(paper):
+                named.append({"text": v["text"], "guid": v["guid"], "line": ln["guid"], "straights": [], "spots": [], "boxes": [(*paper.min(0), *paper.max(0))],
+                              "on": pipeplan.nearest_middle(paper)})
+    placed = pipeplan.place(named, solids, others, taken)
     if dashed.childNodes:
         g.appendChild(dashed)
-    if placed:
-        g.appendChild(pipeplan.labels(doc, placed))
+    for group in name_groups(doc, placed):
+        g.appendChild(group)
+
+
+def name_groups(doc, placed):
+    """Placed names as drawn: a group for the lines of pipe and one for the valves, those that have any."""
+    lines, valves = [t for t in placed if t and "line" not in t], [t for t in placed if t and "line" in t]
+    return [pipeplan.labels(doc, t, kind) for t, kind in ((lines, "pipe"), (valves, "valve")) if t]
+
+
+def name_view(doc, g, kind, dims, lines, parts, scale):
+    """The names on an elevation or a section, clear of its dimensions: one for every line of pipe and every valve it shows (a list of
+    groups). parts: [(id, verts, faces)] of everything in the model, world mm."""
+    plane, page = json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3"))
+    hi = 0.0 if kind == "section" else math.inf
+    spot = lambda q: (page[0][2] + q[0] / scale, page[1][2] - q[1] / scale)  # noqa: E731
+    blockers = pipeviews.Blockers([(i, pipeviews.turned(v, plane), f) for i, v, f in parts])
+    solids, others = [], []
+    for part in g.getElementsByTagName("g"):
+        edges = [e for p in part.childNodes if p.nodeName == "path" for e in pieces_of(p.getAttribute("d"))]
+        if part.getAttribute("ifc:guid") and "blender-mcp-equipment" not in part.getAttribute("class"):
+            solids.append(edges)
+        else:
+            others += edges
+    taken = words_on(g, 2.5, 0.6) + words_on(dims, dimensions.TEXT, 0.556)
+    for a, b in (e for p in dims.getElementsByTagName("path") for e in pieces_of(p.getAttribute("d"))):
+        long = math.dist(a, b)
+        if long > 1e-6:
+            x, y = -0.2 * (b[1] - a[1]) / long, 0.2 * (b[0] - a[0]) / long
+            taken.append([(a[0] + x, a[1] + y), (b[0] + x, b[1] + y), (b[0] - x, b[1] - y), (a[0] - x, a[1] - y)])
+    named = []
+    for ln in lines:
+        if not ln["text"]:
+            continue
+        at = pipeviews.places({**ln, "parts": [(pipeviews.turned(v, plane), f, straight) for v, f, straight in ln["parts"]]}, blockers, spot, hi)
+        if at["straights"] or at["spots"]:
+            named.append({"text": ln["text"], "guid": ln["guid"], **at})
+        for v in ln["valves"]:
+            shows = v["text"] and pipeviews.box_of(v["id"], (pipeviews.turned(v["mesh"][0], plane), v["mesh"][1]), blockers, spot, hi)
+            if shows:
+                named.append({"text": v["text"], "guid": v["guid"], "line": ln["guid"], "straights": [], "spots": [], "boxes": [shows[0]], "on": shows[1]})
+    return name_groups(doc, pipeplan.place(named, solids, others, taken))
 
 
 def tag_view(doc, g, storey, dims, listed, scale):
@@ -521,9 +570,16 @@ def tag_view(doc, g, storey, dims, listed, scale):
     return schedule.tags(doc, drawn) if drawn else None
 
 
-def lay_out(found, model, scale, north, dimensioned, listed=None):
-    """What stands around each view: [{"doc", "dims" (group), "tags" (group or None), "arrow", "box" (paper, all of it), "bare" (paper, the view)}]."""
-    out = []
+def lay_out(found, model, scale, north, dimensioned, listed=None, pipes=()):
+    """What stands around each view: [{"doc", "dims" (group), "tags" (group or None), "names" (groups), "arrow", "box" (paper, all of it), "bare" (paper, the view)}]."""
+    out, parts = [], []
+    if any(ln["text"] for ln in pipes) and scale <= schedule.FINEST_WITHOUT_TAGS and any(info[0] != "plan" for _, info, _ in found):
+        in_line = {i: p for ln in pipes for i, p in zip(ln["ids"], ln["parts"])}
+        for el in model.ifc.by_type("IfcElement"):
+            if el.Representation and not el.is_a("IfcFeatureElement"):
+                verts, faces = in_line[el.id()][:2] if el.id() in in_line else model.mesh(el)
+                if len(faces):
+                    parts.append((el.id(), verts, faces))
     for g, (kind, _, storey), _ in found:
         doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
         bare = box = extent(g)
@@ -540,12 +596,16 @@ def lay_out(found, model, scale, north, dimensioned, listed=None):
                     x, y, r = (float(c.getAttribute(k)) for k in ("cx", "cy", "r"))
                     around = (x - r, y - r, x + r, y + r)
                 box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
+        names = name_view(doc, g, kind, dims, pipes, parts, scale) if parts and kind != "plan" else []
+        for n in names:
+            around = extent(n)
+            box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
         arrow = None
         d = paper_north(g, north) if kind == "plan" and north is not None else None
         if d is not None:  # room for the arrow right of the plan's top corner
             arrow = (box[2] + MARGIN / 2 + NORTH_ARROW_R + 4, box[1] + NORTH_ARROW_R + 4, d)
             box = (box[0], box[1], arrow[0] + NORTH_ARROW_R + 4, max(box[3], arrow[1] + NORTH_ARROW_R + 4))
-        out.append({"doc": doc, "dims": dims, "tags": marked, "arrow": arrow, "box": box, "bare": bare})
+        out.append({"doc": doc, "dims": dims, "tags": marked, "names": names, "arrow": arrow, "box": box, "bare": bare})
     return out
 
 
@@ -628,13 +688,13 @@ def make(ifc, folder, spec, job_id, model_name):
     model = dimensions.Model(ifc)
     items = schedule.collect(ifc, model) if spec.get("schedule", "plans" in views) else []
     listed = (schedule.rows(items), items) if items else None
-    pipes = pipeplan.collect(ifc) if "plans" in views else []
+    pipes = pipeplan.collect(ifc) if views else []
     solids = equipment.solids(ifc, model)
     beams = beamplan.collect(ifc, model) if "plans" in views else {}
 
     def draw_at(scale):
         drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids, beams)
-        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed)
+        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed, pipes)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME
     tables = []
@@ -659,12 +719,14 @@ def make(ifc, folder, spec, job_id, model_name):
             h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
             y0 = box[1] - MARGIN - FRAME
         x0 = (box[0] + box[2] - w) / 2
-        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if kind == "plan" and pipes else "") + (beamplan.CSS if kind == "plan" and beams else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
+        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if pipes else "") + (beamplan.CSS if kind == "plan" and beams else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
         new.appendChild(doc.importNode(g, True))
         if lay["dims"].childNodes:
             new.appendChild(lay["dims"])
         if lay["tags"]:
             new.appendChild(lay["tags"])
+        for names in lay["names"]:
+            new.appendChild(names)
         says = []
         if kind == "plan" and lay["dims"].childNodes:
             walls = any(n_.getAttribute("class").startswith("IfcWall") for n_ in new.getElementsByTagName("g"))

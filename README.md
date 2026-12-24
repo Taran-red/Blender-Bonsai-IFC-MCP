@@ -99,7 +99,7 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 - A **plant room**: a tank and two pumps from STEP files joined by five pipe runs in DN100 and DN50, with bends, tees and
   flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
   in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line. On the plan, pipes under the
-  ceiling are dashed and every line has its name and size beside it.
+  ceiling are dashed; plans, elevations and sections have the name and size of every line and the name of every valve beside it.
 - **Piping isometrics**: a sheet for each line of pipe with its lengths, heights, ends, supports, numbered parts, bill of
   materials and cut lengths, compared by the checker with the measured solids.
 - **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the
@@ -141,8 +141,8 @@ far: a typed steel column.
   have the standard length and flanges but a simplified shape, and their height is a rough guess unless you give it; they don't show
   which way a check valve opens. Holes for pipes are round, one per pipe, and take plain straight pipe only: no sleeves, fire sealing or lintels. Supports are
   simple posts, hung clamps and wall brackets at a set spacing, on level pipe only: their strength isn't calculated, risers get none, and there are no
-  guides, anchors or shared frames. Plans show every line with its name and size, but no pipe dimensions or heights (the isometrics have them), and elevations and
-  sections don't name the lines. Pipes from another tool's file are drawn, but not named.
+  guides, anchors or shared frames. Plans, elevations and sections name every line and valve they show, but give no pipe dimensions or heights (the isometrics
+  have them). Pipes from another tool's file are drawn, but not named.
 - Isometrics are SVG, PNG and PDF, not DXF or DWG, and aren't to scale. A line that doesn't fit one A0 sheet, or that can't be drawn clearly, gets none (a warning says so).
   No weld numbers, insulation, gaskets or bolts on them, and a check valve's direction isn't shown.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so

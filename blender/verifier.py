@@ -1389,21 +1389,75 @@ def c_beam_plans():
     return not problems, {"beams": len(members), "rows": rows, "problems": problems[:12], "found": len(problems)}
 
 
-def c_pipe_plans():
-    """Pipes on the plans: between a plan's cut and the next floor each line is dashed where its pipes are, and nowhere else; each run the
-    job made has its name and size beside it on its storey; all of it visible on the rendered sheet and clear of other words."""
-    import drawcheck as dc
+def pipe_runs():
+    """What the names of pipes and valves should say: ({a line's guid: {"text", "els", "meshes", "wanted"}}, {a valve's guid: the same})."""
     import pipecheck as pc
-    import pipeplancheck as pk
-    import schedulecheck as sd
-    asked = {s.GlobalId: f["size"] for f, s in built("pipe")}
-    runs, problems, warnings, rows = {}, [], [], []
+    asked, runs, valves = {s.GlobalId: f["size"] for f, s in built("pipe")}, {}, {}
     for guid, els in pipe_lines().items():
-        meshes = [m for m in map(fine, els) if len(m[1])]
         across = [m["od"] for e in els if e.is_a("IfcPipeSegment") or e.is_a("IfcFlowSegment") for m in pc.mouths(*fine(e))[:1]][:1]
         size = asked.get(guid) or next((f"DN{dn}" for dn, (od, _) in pc.PIPES.items() if across and abs(od - across[0]) < 0.5), "?")
         name = " ".join((ifc.by_guid(guid).Name or "").split())[:34] if guid else "pipes without a system"
-        runs[guid] = {"text": f"{name} {size}", "meshes": meshes, "wanted": guid in asked and sheets["scale"] <= 200}
+        wanted = guid in asked and sheets["scale"] <= 200
+        runs[guid] = {"text": f"{name} {size}", "els": els, "meshes": [m for m in map(fine, els) if len(m[1])], "wanted": wanted}
+        valves.update({e.GlobalId: {"text": " ".join((e.Name or "").split())[:40], "els": [e], "meshes": [fine(e)], "wanted": wanted}
+                       for e in els if e.is_a("IfcValve") or (of := ue.get_type(e)) is not None and of.is_a("IfcValveType")})
+    return runs, valves
+
+
+def mixed_up(pipes, valves):
+    """Names of pipes and names of valves on one sheet that are drawn over each other."""
+    import pipeplancheck as pk
+    return [f"the labels {t['text']!r} and {o['text']!r} are drawn over each other" for t in pipes for o in valves if pk.meet(t["box"], o["box"])]
+
+
+def c_pipe_views():
+    """Pipes on elevations and sections: every line and every valve the job made that shows there has its name once, beside a part of it that
+    can be seen; what is hidden has none; all of it readable on the rendered sheet and clear of other words."""
+    import drawcheck as dc
+    import pipeplancheck as pk
+    runs, valves = pipe_runs()
+    shapes = {e.id(): scene()["mesh"][e.id()] for e in scene()["elements"]}
+    shapes.update({e.id(): fine(e) for r in runs.values() for e in r["els"]})
+    problems, rows = [], []
+    for view in sheets["views"] if runs else ():
+        if view["kind"] == "plan":
+            continue
+        turn, at = view["plane"][:3, :3], view["plane"][:3, 3] * 1000
+        depth = np.array([0.0, 0.0, at @ turn[:, 2]])
+        hi = 0.0 if view["kind"] == "section" else np.inf
+        parts = {i: (v @ turn - depth, f) for i, (v, f) in shapes.items()}
+        seen, wrong, row = pk.sight(parts, view["place"], hi), [], {"view": view["name"]}
+        sheet = view["group"].parentNode
+        dims, found = dc.dims(sheet), {k: pk.labels(sheet, k) for k in ("pipe", "valve")}
+        words, lines = [d["box"] for d in dims] + dc.room_labels(view["group"]), [piece for d in dims for piece in zip(d["line"], d["line"][1:])]
+        for kind, all_ in (("pipe", runs), ("valve", valves)):
+            shown = {}
+            for g, r in all_.items():
+                tri = [seen[e.id()] for e in r["els"] if e.id() in seen]
+                tri = np.concatenate(tri) if tri else None
+                wanted = r["wanted"] and tri is not None and np.ptp(tri.reshape(-1, 2), axis=0).max() >= 3
+                if wanted and kind == "valve":  # a corner of a valve behind a wall may go without
+                    alone = pk.sight({i: parts[i] for i in [r["els"][0].id()]}, view["place"], hi)
+                    wanted = pk.area(tri) > 0.5 * sum(map(pk.area, alone.values()))
+                shown[g] = {"text": r["text"], "seen": tri, "wanted": wanted}
+            wrong += pk.label_problems(found[kind], shown, None, None, None, words, lines)
+            row[f"{kind}s"] = [t["text"] for t in found[kind]]
+        wrong += mixed_up(found["pipe"], found["valve"])
+        if view["px"]:
+            wrong += [f"the label {t['text']!r} can't be read on the rendered sheet" for k in found for t in found[k]
+                      if not 0.04 < pk.word_ink(sheets["gray"], view["px"], t["box"]) < 0.7]
+        rows.append(row)
+        problems += [f"{view['name']}: {p_}" for p_ in wrong]
+    return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems)}
+
+
+def c_pipe_plans():
+    """Pipes on the plans: between a plan's cut and the next floor each line is dashed where its pipes are, and nowhere else; each run the
+    job made has its name and size beside it on its storey, and each valve its name; all of it visible on the rendered sheet and clear of other words."""
+    import drawcheck as dc
+    import pipeplancheck as pk
+    import schedulecheck as sd
+    (runs, valves), problems, warnings, rows = pipe_runs(), [], [], []
     levels = sorted(placement_mm(st)[2, 3] for st in ifc.by_type("IfcBuildingStorey"))
     for plan in sheets["plans"]:
         floor = placement_mm(ifc.by_guid(plan["storey"]))[2, 3]
@@ -1413,15 +1467,17 @@ def c_pipe_plans():
         wrong += ["a dashed outline belongs to no pipe" for g in outlines if g not in runs]
         dims = dc.dims(plan["root"])
         words = [d["box"] for d in dims] + dc.room_labels(plan["group"]) + [(t["at"], t["r"], t["r"], np.array([1.0, 0.0])) for t in sd.tags(plan["root"])]
-        wrong += pk.label_problems(found, runs, floor, top, plan["place"], words, [piece for d in dims for piece in zip(d["line"], d["line"][1:])])
+        lines, on_valves = [piece for d in dims for piece in zip(d["line"], d["line"][1:])], pk.labels(plan["root"], "valve")
+        wrong += pk.label_problems(found, runs, floor, top, plan["place"], words, lines) + mixed_up(found, on_valves)
+        wrong += pk.label_problems(on_valves, valves, floor, top, plan["place"], words, lines)
         warnings += [f"{plan['name']}: the pipe {t!r} points at is hidden by something" for t in
                      pk.pointing_at_nothing(found, runs, floor, top, plan["place"], dc.drawn_lines(plan["group"]))]
         if plan["px"]:
             wrong += [f"{runs[g]['text']}: its dashed outline is in the file but not visible on the rendered sheet" for g, r in outlines.items()
                       if g in runs and pk.ink(sheets["gray"], plan["px"], pk.along(r)[0]) < 0.4]
-            wrong += [f"the label {t['text']!r} can't be read on the rendered sheet" for t in found
+            wrong += [f"the label {t['text']!r} can't be read on the rendered sheet" for t in found + on_valves
                       if not 0.04 < pk.word_ink(sheets["gray"], plan["px"], t["box"]) < 0.7]
-        rows.append({"view": plan["name"], "dashed": len(outlines), "labels": [t["text"] for t in found]})
+        rows.append({"view": plan["name"], "dashed": len(outlines), "labels": [t["text"] for t in found], "valves": [t["text"] for t in on_valves]})
         problems += [f"{plan['name']}: {p_}" for p_ in wrong]
     return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
 
@@ -1853,6 +1909,8 @@ try:
             check("beam_plans", c_beam_plans)
         if sheets.get("plans") and pipe_lines():
             check("pipe_plans", c_pipe_plans)
+        if any(v["kind"] != "plan" for v in sheets.get("views", ())) and pipe_lines():
+            check("pipe_views", c_pipe_views)
         if "isometrics" in sheets and (sheets["isometrics"] or of_kind("pipe") or (native.get("drawings") or {}).get("isometrics_left_out")):
             check("isometrics", c_isometrics)
     check("layout", c_layout)

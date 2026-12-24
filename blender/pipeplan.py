@@ -1,6 +1,6 @@
-"""Pipes on the floor plans: the engine draws what a plan cuts and what lies below, so a pipe under the ceiling is missing from it.
+"""Pipes on the drawings, floor plans first: the engine draws what a plan cuts and what lies below, so a pipe under the ceiling is missing from it.
 Here every pipe between a plan's cut and the next floor gets a dashed outline, and every line made by the pipe op its name and size
-beside it. The verifier compares both with the pipes themselves in pipeplancheck.py, which shares no code with this.
+beside it; every valve has its name. pipeviews.py finds what elevations and sections show of them. The verifier compares both with the pipes themselves in pipeplancheck.py, which shares no code with this.
 """
 import math
 import re
@@ -17,8 +17,8 @@ LEADER_FROM = 3.0  # paper: farther than this from its pipe, a label gets a line
 MOST = 40  # letters
 CSS = """
 .blender-mcp-overhead path { fill: none; stroke: #000; stroke-width: 0.18; stroke-dasharray: 1.4 0.7; }
-.blender-mcp-pipe-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
-.blender-mcp-pipe-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
+.blender-mcp-pipe-labels path, .blender-mcp-valve-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
+.blender-mcp-pipe-labels text, .blender-mcp-valve-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
 """
 NOTE = "Dashed: {} above the plan's cut."
 
@@ -26,8 +26,8 @@ NOTE = "Dashed: {} above the plan's cut."
 # ---- what there is
 
 def collect(ifc):
-    """Every line of pipe with its valves: {"guid", "text" (name and size, None when it isn't one of the pipe op's), "parts": [(verts, faces, straight)]},
-    world mm. Pipes that belong to no system come as one line without a guid."""
+    """Every line of pipe with its valves: {"guid", "text" (name and size, None when it isn't one of the pipe op's), "parts": [(verts, faces, straight)],
+    "ids": their elements' ids, "valves": [{"id", "guid", "text" (its name, None like the line's), "mesh"}]}, world mm. Pipes that belong to no system come as one line without a guid."""
     import ifcopenshell.geom
     import ifcopenshell.util.element as ue
     s = ifcopenshell.geom.settings()
@@ -48,11 +48,17 @@ def collect(ifc):
         if not len(faces):
             continue
         system = next((r.RelatingGroup for r in el.HasAssignments if r.is_a("IfcRelAssignsToGroup") and r.RelatingGroup.is_a("IfcSystem")), None)
-        line = lines.setdefault(system.GlobalId if system else "", {"guid": system.GlobalId if system else "", "text": None, "parts": []})
+        line = lines.setdefault(system.GlobalId if system else "", {"guid": system.GlobalId if system else "", "text": None, "parts": [], "ids": [], "valves": []})
         size = re.match(r"DN\d+ (?=pipe )", getattr(kind, "Name", None) or "")
         if size and system and system.Name:
             line["text"] = " ".join(system.Name.split())[:MOST - 6] + " " + size.group().strip()
         line["parts"].append((verts, faces, what == "PipeSegment"))
+        line["ids"].append(el.id())
+        if what == "Valve":
+            line["valves"].append({"id": el.id(), "guid": el.GlobalId, "text": " ".join((el.Name or "").split())[:MOST] or None, "mesh": (verts, faces)})
+    for line in lines.values():
+        for v in line["valves"] if line["text"] is None else ():
+            v["text"] = None
     return list(lines.values())
 
 
@@ -207,6 +213,9 @@ def _from(point, a, b):
     return float(np.linalg.norm(point - a - d * min(1.0, max(0.0, float((point - a) @ d / max(d @ d, 1e-12))))))
 
 
+INSIDE = 0.8  # of a pipe's half width: where the dot of a leader lands, so that it can't be on something behind the pipe
+
+
 def _tries(run):
     """Every place worth trying for a label: (cost, middle, way of the words, how far off its pipe, point on the pipe)."""
     half = wide(run["text"]) / 2
@@ -224,34 +233,63 @@ def _tries(run):
                 for s in (-1, 1):
                     for aside in (0, 1, -1) if off > LEADER_FROM else (0,):  # words beside the end of their leader let others past
                         yield (off + 0.8 * over * (not aside) + 3 * abs(k - 0.5) + 0.3 * (s > 0) + 3 * (off > LEADER_FROM) + 2 * abs(aside)
-                               - min(size, 60) / 30, on + s * side * (r + GAP + HIGH + off) + aside * (half + 0.5) * way, way, off, on + s * side * r)
+                               - min(size, 60) / 30, on + s * side * (r + GAP + HIGH + off) + aside * (half + 0.5) * way, way, off, on + s * side * INSIDE * r)
+        for end in (1, -1) if size < 2 * half else ():  # words longer than the pipe may also start just inside either end of it
+            on = (a + b) / 2
+            for off in np.arange(0, LEADER_FROM, 0.75):
+                for s in (-1, 1):
+                    yield (off + 0.5 + 0.8 * (half - size / 2) + 0.3 * (s > 0) - min(size, 60) / 30,
+                           on + s * side * (r + GAP + HIGH + off) + end * (half - size / 2 + 0.6) * way, way, off, on + s * side * r)
     for at, r in run["spots"]:
         at = np.array(at)
         for off in np.arange(LEADER_FROM + 0.5, REACH, 1.5):
             for turn in np.radians(np.arange(0, 360, 30)):
                 d = np.array([math.cos(turn), math.sin(turn)])
-                yield 8 + off, at + d * (r + off) + np.array([half * d[0], HIGH * d[1]]), np.array([1.0, 0.0]), off, at + d * r
+                yield 8 + off, at + d * (r + off) + np.array([half * d[0], HIGH * d[1]]), np.array([1.0, 0.0]), off, at + d * INSIDE * r
+    for x0, y0, x1, y1 in run.get("boxes", ()):  # a valve: level words on any side of it
+        middle, size = np.array([x0 + x1, y0 + y1]) / 2, np.array([x1 - x0, y1 - y0]) / 2
+        for off in (*np.arange(0, LEADER_FROM, 0.5), *np.arange(LEADER_FROM + 0.5, REACH, 1.5)):
+            for d in np.array([(1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, 1.0)]):
+                for k in (0, 0.5, -0.5, 1, -1):
+                    aside = k * np.abs(d[::-1]) * (size + (off if off > LEADER_FROM else 0))
+                    yield (off + 0.6 * abs(k) + 3 * (off > LEADER_FROM), middle + d * (size + GAP + off + np.array([half, HIGH])) + aside,
+                           np.array([1.0, 0.0]), off, np.array(run.get("on", middle)))
+
+
+def nearest_middle(points):
+    """The paper point nearest to the middle of them all: seen down its bore, a valve has nothing in the middle."""
+    points = np.asarray(points, float)
+    return tuple(map(float, points[np.argmin(np.linalg.norm(points - (points.min(0) + points.max(0)) / 2, axis=1))]))
+
+
+def _away(at, box):
+    return math.hypot(max(box[0] - at[0], at[0] - box[2], 0), max(box[1] - at[1], at[1] - box[3], 0))
 
 
 def place(runs, solids, lines, taken):
-    """Where each line's label goes: [{"text", "at", "way", "leader": None or (from, to)} or None], paper mm. runs: {"text", "straights",
-    "spots"} (places_for); solids: outlines filled black, each a list of (point, point); lines: other lines, better not covered;
+    """Where each label goes: [{"text", "at", "way", "leader": None or (from, to)} or None], paper mm. runs: {"text", "straights",
+    "spots"} (places_for), for a valve with "boxes" (its corners), "on" (a point of its body) and "line" (the guid of the line it is in); solids: outlines filled black, each a list of (point, point); lines: other lines, better not covered;
     taken: outlines of words, never covered."""
     solid, (p, q) = [_ends(s) for s in solids if len(s)], _ends(lines)
     black = shapely.MultiLineString([s for edges in solids for s in edges])
     taken, out = [shapely.Polygon(t) for t in taken], []
     for n, run in enumerate(runs):
         half, best = wide(run["text"]) / 2, None
-        others = [s for i, o in enumerate(runs) if i != n for s in o["straights"]]
+        others = [s for i, o in enumerate(runs) if i != n and ("line" not in run or o.get("guid") != run["line"]) for s in o["straights"]]
+        mine, boxes = run.get("boxes", ()), [b for i, o in enumerate(runs) if i != n for b in o.get("boxes", ())]
         for cost, at, way, off, on in sorted(_tries(run), key=lambda t: t[0]):
             if best and cost >= best[0]:
                 break
             led = off > LEADER_FROM
             if not led and any(_from(at, a, b) - r < off + GAP + HIGH + 0.8 for a, b, r in others):
                 continue  # it would read as the other line's
+            if mine and not led and any(_away(at, b) < min(_away(at, m) for m in mine) + 0.5 for b in boxes):
+                continue  # or as the other valve's
             if any(_crossings(at, half, way, *s) or _inside(at, *s) for s in solid):
                 continue
             words = shapely.Polygon(_box(at, half + 0.2, way, HIGH + 0.2))
+            if mine and any(words.distance(shapely.LineString((a, b))) < r for o in runs for a, b, r in o["straights"]):
+                continue  # a valve's name on a pipe
             if any(words.intersects(t) for t in taken):
                 continue
             cost += min(20, 4 * _crossings(at, half, way, p, q))
@@ -265,7 +303,7 @@ def place(runs, solids, lines, taken):
                     continue
                 cost += 8 * (strip.distance(black) < 0.8 if solids else 0)  # a line to a wall's edge seems to mean the wall
             if not best or cost < best[0]:
-                best = (cost, {**{k: run[k] for k in ("text", "guid") if k in run}, "at": tuple(at), "way": tuple(way), "leader": leader}, words)
+                best = (cost, {**{k: run[k] for k in ("text", "guid", "line") if k in run}, "at": tuple(at), "way": tuple(way), "leader": leader}, words)
         out.append(best and best[1])
         if best:
             taken.append(best[2])
@@ -274,11 +312,11 @@ def place(runs, solids, lines, taken):
     return out
 
 
-def labels(doc, placed):
-    """The labels as drawn."""
-    g = _node(doc, "g", cls="blender-mcp-pipe-labels")
+def labels(doc, placed, kind="pipe"):
+    """The labels as drawn. kind: "pipe" or "valve"."""
+    g = _node(doc, "g", cls=f"blender-mcp-{kind}-labels")
     for t in placed:
-        one = _node(doc, "g", cls="blender-mcp-pipe-label", data_line=t.get("guid", ""))
+        one = _node(doc, "g", cls=f"blender-mcp-{kind}-label", **{"data_line" if kind == "pipe" else "data_valve": t.get("guid", "")})
         if t["leader"]:
             one.appendChild(_node(doc, "path", d=_line(t["leader"])))
             (x, y), r = t["leader"][1], 0.35  # a dot on the pipe it belongs to

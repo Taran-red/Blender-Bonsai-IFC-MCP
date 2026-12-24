@@ -1,5 +1,5 @@
-"""The verifier's own check of pipes on plans: the dashed outlines and the labels read back from the drawing and compared with the
-pipes' meshes, point by point. Plain numpy; shares nothing with the generator (pipeplan.py)."""
+"""The verifier's own check of pipes on drawings: the dashed outlines and the labels read back and compared with the pipes' meshes, point
+by point; for elevations and sections with a picture of what is in front. Plain numpy; shares nothing with the generator (pipeplan.py, pipeviews.py)."""
 import math
 import re
 
@@ -18,13 +18,19 @@ def _points(d):
 
 def read(root):
     """({a line's guid: its outline's closed rings}, [{"text", "box": (middle, half length, half height, way), "points_at", "line"}])."""
-    outlines, found = {}, []
+    outlines = {}
     for g in root.getElementsByTagName("g"):
-        kind = g.getAttribute("class")
-        if kind == "blender-mcp-overhead":
+        if g.getAttribute("class") == "blender-mcp-overhead":
             for p in g.getElementsByTagName("path"):
                 outlines.setdefault(g.getAttribute("data-line"), []).extend(_points(part) for part in p.getAttribute("d").split("M")[1:])
-        elif kind == "blender-mcp-pipe-label":
+    return outlines, labels(root, "pipe")
+
+
+def labels(root, kind):
+    """The names of the pipes or the valves (kind) on a sheet, as read() gives them."""
+    found = []
+    for g in root.getElementsByTagName("g"):
+        if g.getAttribute("class") == f"blender-mcp-{kind}-label":
             t = g.getElementsByTagName("text")[0]
             said = "".join(c.data for c in t.childNodes)
             turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
@@ -34,7 +40,7 @@ def read(root):
             leader = [_points(p.getAttribute("d"))[-1] for p in g.getElementsByTagName("path")]
             found.append({"text": said, "box": (foot + np.array([way[1], -way[0]]) * 0.72, 0.56 * len(said), 0.75, way),
                           "points_at": leader[0] if leader else None, "line": g.getAttribute("data-line")})
-    return outlines, found
+    return found
 
 
 def beams(root):
@@ -154,11 +160,15 @@ def meet(p, q):
 
 
 def label_problems(found, runs, lo, hi, place, words, lines=()):
-    """What is wrong with a plan's pipe labels. runs: {guid: {"text": what its label should say, "meshes", "wanted": must it have one}};
-    words: the boxes of other words and numbers; lines: other lines nobody may draw through the words, (point, point)."""
+    """What is wrong with a plan's pipe labels. runs: {guid: {"text": what its label should say, "meshes", "wanted": must it have one}},
+    or for a view with "seen" (what sight() found of it, or None) instead of "meshes"; words: the boxes of other words and numbers; lines: other lines nobody may draw through the words, (point, point)."""
     problems, seen, on = [], set(), {}
     for g, r in runs.items():
-        tri, z = _paper(r["meshes"], lo, hi, place)
+        if "seen" in r:
+            tri = np.zeros((0, 3, 2)) if r["seen"] is None else r["seen"]
+            z = np.zeros((len(tri), 3))
+        else:
+            tri, z = _paper(r["meshes"], lo, hi, place)
         if len(tri):
             on[g] = (tri, z, np.concatenate([tri[:, 0], tri[:, 1]]), np.concatenate([tri[:, 1], tri[:, 2]]))
     for i, t in enumerate(found):
@@ -186,6 +196,67 @@ def label_problems(found, runs, lo, hi, place, words, lines=()):
                 break
     problems += [f"no label at {r['text']} (without room for it, draw at a larger scale)" for g, r in runs.items() if r["wanted"] and g in on and g not in seen]
     return problems
+
+
+def sight(parts, place, hi, step=0.15):
+    """What a view shows of each part: {key: triangles on paper that cover its visible pixels}, without the keys that don't show. parts:
+    {key: (verts, faces)}, the third axis towards the viewer; hi: where a section cuts, nothing beyond it counts. A picture of the
+    view in pixels of `step` mm of paper, each pixel taken by the part nearest to the viewer."""
+    keys = [k for k, (_, f) in parts.items() if len(f)]
+    if not keys:
+        return {}
+    o = np.asarray(place(np.zeros(3)), float)
+    m = np.stack([np.asarray(place(np.eye(3)[i] * 1000.0), float) - o for i in (0, 1)], 1) / 1000
+    tri, owner = [], []
+    for n, k in enumerate(keys):
+        v, f = np.asarray(parts[k][0], float), np.asarray(parts[k][1], int)
+        tri.append(np.concatenate([v[:, :2] @ m.T + o, v[:, 2:]], 1)[f])
+        owner.append(np.full(len(f), n))
+    tri, owner = np.concatenate(tri), np.concatenate(owner)
+    near = tri[:, :, 2].min(1) < hi
+    tri, owner = tri[near], owner[near]
+    if not len(tri):
+        return {}
+    corner = tri[:, :, :2].min((0, 1)) - step
+    tri[:, :, :2] = (tri[:, :, :2] - corner) / step
+    wide, high = np.ceil(tri[:, :, :2].max((0, 1))).astype(int) + 1
+    depth, who = np.full(wide * high, -np.inf), np.full(wide * high, -1)
+    first = np.floor(tri[:, :, :2].min(1)).astype(int)
+    size = np.ceil(tri[:, :, :2].max(1)).astype(int) - first + 1
+    group = np.ceil(np.log2(np.maximum(size, 1))).astype(int)  # triangles of about the same size together
+    for w, h in np.unique(group, axis=0):
+        mine = np.flatnonzero((group == (w, h)).all(1))
+        w, h = min(2 ** int(w), wide), min(2 ** int(h), high)
+        gx, gy = (q.ravel() for q in np.meshgrid(np.arange(w), np.arange(h)))
+        for i in range(0, len(mine), max(1, 2_000_000 // (w * h))):
+            some = mine[i:i + max(1, 2_000_000 // (w * h))]
+            x, y = first[some, :1] + gx, first[some, 1:] + gy
+            a, b, c = (tri[some, j][:, :, None] for j in range(3))
+            d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                s = ((b[:, 1] - c[:, 1]) * (x + 0.5 - c[:, 0]) + (c[:, 0] - b[:, 0]) * (y + 0.5 - c[:, 1])) / d
+                t = ((c[:, 1] - a[:, 1]) * (x + 0.5 - c[:, 0]) + (a[:, 0] - c[:, 0]) * (y + 0.5 - c[:, 1])) / d
+                z = s * a[:, 2] + t * b[:, 2] + (1 - s - t) * c[:, 2]
+                hit = (s >= 0) & (t >= 0) & (s + t <= 1) & (z < hi) & (x < wide) & (y < high)
+            at, z, of = (y * wide + x)[hit], z[hit], np.repeat(owner[some], hit.sum(1))
+            order = np.argsort(z, kind="stable")
+            at, z, of = at[order], z[order], of[order]
+            better = z > depth[at]
+            depth[at[better]], who[at[better]] = z[better], of[better]  # the last one written is the nearest
+    who, out = who.reshape(high, wide), {}
+    for n, k in enumerate(keys):
+        mine = np.pad(who == n, ((0, 0), (1, 1))).astype(int)
+        y, x0 = np.nonzero(np.diff(mine, axis=1) == 1)
+        x1 = np.nonzero(np.diff(mine, axis=1) == -1)[1]
+        if len(y):  # each row of pixels as two triangles
+            p = np.stack([np.stack([x0, y], 1), np.stack([x1, y], 1), np.stack([x1, y + 1], 1), np.stack([x0, y + 1], 1)], 1) * step + corner
+            out[k] = np.concatenate([p[:, [0, 1, 2]], p[:, [0, 2, 3]]])
+    return out
+
+
+def area(tri):
+    e, f = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    return float(np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]).sum() / 2)
 
 
 def pointing_at_nothing(found, runs, lo, hi, place, lines):

@@ -94,6 +94,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A tampered plant room (a bend moved 5 mm, a pipe 12 mm too thick, a flange turned 10°, a joint missing from the model's data, a pump moved 400 mm, a false bend count) | All six found by the pipes check, and the moved pump by the clearance check too |
 | The plant room's plan with faults planted (a line missing, an outline 20 mm off, a wrong size, two names swapped, a name nobody can see) | All five found by the `pipe_plans` check; names moved along their own pipes still pass |
 | A plan of an empty floor that really showed the floor below it (the engine cuts such a floor at height 0) | A test of the new dashed beams; the drawings check now compares every plan's cut with its floor |
+| Tampered names on a plant room's drawings (a line's name missing, two swapped, a valve's name missing, one invisible, one wrong, one for a pipe behind a wall) | All six found by the `pipe_plans` and `pipe_views` checks |
 | A tampered plan (a dashed beam missing, one moved 100 mm, one invisible, one that belongs to nothing) | All four found by the `beam_plans` check |
 | A tank and two pumps drawn as black blocks on plans and sections | Looking at the drawings; the `equipment` check now measures it on the rendered sheet |
 | Eccentric reducers without a length on the isometrics (1458 and 52 beside a 1650 mm straight) | Looking at the sheets; the check now asks for it |

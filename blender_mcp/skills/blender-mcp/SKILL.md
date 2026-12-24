@@ -209,8 +209,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     With plans comes a door and window schedule: one mark per size and kind (D1, W1), a tag beside each on the plans, a last sheet
     with sizes, sills, storeys and quantities, and `schedule.csv`. `"schedule": false` leaves it out. The marks aren't written
     into the model.
-    On plans, beams, rafters, braces and pipes above the cut (1.2 m over the floor) are dashed and each `pipe` run has its name and size beside it, so
-    give runs short names ("P-101"). "no label at ..." from the `pipe_plans` check means there was no room: use a larger scale.
+    On plans, beams, rafters, braces and pipes above the cut (1.2 m over the floor) are dashed and each `pipe` run has its name and size beside it, each valve its name; elevations and sections name the runs and valves that can be seen there. So
+    give runs and valves short names ("P-101", "V-101"). "no label at ..." from the `pipe_plans` or `pipe_views` check means there was no room: use a larger scale.
     Each `pipe` run also gets a piping isometric (`drawing-p-101-isometric.svg`): lengths, heights, ends, supports, numbered parts and
     a bill of materials. It isn't to scale: say so, and never measure from it. `"isometrics": false` leaves them out; `true` draws every
     line in the model whose pieces are joined through ports. "has no isometric" in the warnings says which line has none and why.
