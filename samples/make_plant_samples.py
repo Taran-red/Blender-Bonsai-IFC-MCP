@@ -48,7 +48,7 @@ with BuildPart() as motor:
         Box(360, 260, 200, align=UP)
 with BuildPart() as tank:
     Cylinder(600, 2000, align=UP)
-    chamfer(tank.edges().group_by(Axis.Z)[-1], length=80)  # not a fillet: IFC can't hold that exactly, so it'd come in as 18,000 triangles
+    chamfer(tank.edges().group_by(Axis.Z)[-1], length=80)  # comes in as 10,000 triangles (the converter can't write its cone); a fillet would be 18,000
     nozzle("DN100", Plane((700, 0, 400), x_dir=(0, 1, 0), z_dir=(1, 0, 0)), 200)
     nozzle("DN50", Plane((0, 0, 2150), x_dir=(1, 0, 0), z_dir=(0, 0, 1)), 200)
 

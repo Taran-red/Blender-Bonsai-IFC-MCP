@@ -1,7 +1,9 @@
 """Rooms found from the walls a plan cuts, and where their dimensions go (blender/rooms.py); the verifier's own way of
 finding them (blender/drawcheck.py)."""
 import math
+import random
 import sys
+import time
 from xml.dom import minidom
 
 import numpy as np
@@ -273,3 +275,29 @@ def test_a_line_does_not_run_along_the_edge_of_what_is_drawn(stair):
             continue  # too short an edge to hide a line
         if d["a"] < stair[3 - k] - 200 and d["b"] > stair[1 - k] + 200:
             assert min(abs(d["at"] - stair[k]), abs(d["at"] - stair[k + 2])) >= 140, d
+
+
+def test_many_segments_at_once_meet_what_each_one_meets():
+    rng = random.Random(3)
+    spot = lambda: rng.choice((0.0, 100.0, 250.0, rng.uniform(-400, 400)))
+    lines = [(spot(), spot(), spot(), spot()) for _ in range(3000)] + [(0.0, 0.0, 0.0, 0.0), (100.0, -5.0, 100.0, 5.0)]
+    many = rooms.Segments(lines)
+    for _ in range(60):
+        x, y = spot(), spot()
+        box, line = (x, y, x + rng.uniform(0, 300), y + rng.uniform(0, 300)), (x, y, x + 200, y) if rng.random() < .5 else (x, y, x, y + 200)
+        assert list(many.meet(box)) == [rooms._meets(e, box) for e in lines]
+        assert list(many.boxes_met(line)) == [rooms._meets(line, (min(e[0], e[2]), min(e[1], e[3]), max(e[0], e[2]), max(e[1], e[3]))) for e in lines]
+        for k in (0, 1):
+            assert many.hide(line, k, 40.0) == rooms._hidden(line, k, lines, 40.0)
+    assert not len(rooms.Segments([]).meet((0, 0, 1, 1))) and not rooms.Segments([]).hide((0, 0, 1, 0), 0, 5)
+
+
+def test_a_finely_drawn_plan_is_dimensioned_quickly():
+    """A STEP part with curved faces draws thousands of short lines in one place on a plan."""
+    rng = random.Random(5)
+    drawn = [(x, y, x + 9, y + 5) for x, y in ((rng.uniform(8600, 9500), rng.uniform(4700, 5500)) for _ in range(12000))]
+    start = time.process_time()
+    found = rooms.dimension(HOUSE, DOORS, lines=drawn, scale=50)
+    took = time.process_time() - start
+    assert spans(found) == spans(rooms.dimension(HOUSE, DOORS, scale=50))
+    assert took < 1.5  # 0.2 s here; it was 9

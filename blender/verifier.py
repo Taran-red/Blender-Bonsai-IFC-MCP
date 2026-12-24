@@ -17,7 +17,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (Resolver, cli, enable_bonsai, progress, quantities_si, render_preview, render_sheet,  # noqa: E402
+from common import (Measured, Resolver, cli, enable_bonsai, progress, quantities_si, render_preview, render_sheet,  # noqa: E402
                     tint, write_json)  # noqa: E402
 
 START = time.time()
@@ -56,17 +56,9 @@ for k, guid in native.get("aliases", {}).items():
 res = Resolver(ifc, job["parameters"], aliases)
 
 
-def shape_mm(el, world=True, openings=True):
-    s = ifcopenshell.geom.settings()
-    s.set("use-world-coords", world)
-    s.set("disable-opening-subtractions", not openings)
-    # Measuring, not drawing: the default 0.5 rad mesh undercuts small curved parts (a D114 pipe measured 113.2 mm).
-    s.set("mesher-angular-deflection", 0.05)
-    s.set("mesher-linear-deflection", 0.0001)
-    sh = ifcopenshell.geom.create_shape(s, el)
-    verts = np.array(sh.geometry.verts).reshape(-1, 3) * 1000.0
-    faces = np.array(sh.geometry.faces).reshape(-1, 3)
-    return verts, faces
+# Measuring, not drawing: the default 0.5 rad mesh undercuts small curved parts (a D114 pipe measured 113.2 mm).
+shape_mm = Measured(0.05, 0.0001)
+fine = Measured(0.2, 0.0005)  # small round parts, of which there are many: the scene's own mesh is too coarse to measure
 
 
 def schema_issues(f):
@@ -1293,16 +1285,6 @@ def c_slab_openings():
         if blocked or not tested:
             problems.append(f"{f['name']}: {blocked} of {tested} points inside it are still solid")
     return not problems, {"openings": rows, "problems": problems[:12]}
-
-
-def fine(el):
-    """World mesh (mm) of a small round part: the scene's own is too coarse to measure."""
-    s = ifcopenshell.geom.settings()
-    s.set("use-world-coords", True)
-    s.set("mesher-angular-deflection", 0.2)
-    s.set("mesher-linear-deflection", 0.0005)
-    g = ifcopenshell.geom.create_shape(s, el).geometry
-    return np.array(g.verts).reshape(-1, 3) * 1000, np.array(g.faces).reshape(-1, 3)
 
 
 def pipe_lines():

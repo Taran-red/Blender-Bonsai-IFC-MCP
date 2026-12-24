@@ -27,7 +27,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
+| 1 | **Piping isometrics**: one sheet per line, with its dimensions, heights, numbered parts and bill of materials | It is what a pipe shop works from, and the model already holds every length, fitting and joint. Today there are only plans, elevations and `pipes.csv` | Each line of the plant room gets a sheet; a check of its own finds every dimension, number and quantity true to the model, and no two of them on top of each other | L |
+| 2 | **Round parts look dark** on elevations and sections: every flat strip's edge is drawn (the plant room's tank, eccentric reducers in IFC2X3 files) | Hard to read, and it hides what is drawn over it | The tank is drawn as its outline and its real edges only | M |
 
 ## Later
 
@@ -57,8 +58,9 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, high windows
   drawn on plans, dimensions and heights along pipes, line names on elevations and sections, names for pipes in files from
   other tools (drawn already), and a way to finish a plan when a name has no room (today the job fails and asks for a larger scale).
-- Round parts made of flat strips look dark on elevations and sections, because every strip's edge is drawn: the plant room's tank, and
-  eccentric reducers in IFC2X3 files.
+- Isometrics, after the first version: DXF or DWG output, a title block of the user's own, long lines split over several sheets, weld numbers.
+- STEP parts with cones or rounded edges come in as triangles (10,000 for the plant room's tank, 18,000 with its top edge rounded). Turning
+  their surfaces into splines keeps them exact and was tried: Blender's engine hadn't finished one tank after 50 s, against 2 to 4 s for triangles.
 - Schedule marks (D1, W1) written into the model.
 - Conditions (if/else) inside a job.
 
@@ -77,6 +79,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Speed with finely curved STEP parts: on the plant room with a rounded tank, drawings take 30% less time (37 to 26 s) and the checks 17% less (56 to 46 s), with the same drawings and the same evidence | The entry was wrong: a rounded tank took no longer than a chamfered one, because the chamfered one came in as triangles too, against what its own script said. Measure before believing the list. The time went elsewhere: into finding a place for two dimensions among 11,000 lines, and into measuring the same parts again for each check. The first speed test passed on the old code: lines spread evenly let it stop early, a real part bunches them. Single runs promised twice as much: this PC's speed varies by a third, so run old and new code in turn |
 | 2026-12-24 | Dimensions for openings in slanting and curved walls; round a curve a thin line that follows it, slim arrows, arc signs and the radius | Outlines made by hand passed while real walls got nothing: a mesh puts points in the middle of straight sides and up to 0.3 mm off a circle. Build test outlines the way meshes come. An older example, run again, found the second of these. A planted fault crashed the check instead of failing it: a crash says nothing about what is wrong |
 | 2026-12-24 | Sloping beams: `end_top_mm`, `kind` (rafter, brace) and `cut` (square, plumb) | A slope needs a decision a level beam doesn't: how its ends are cut. Square ends would have made rafters run into each other at the ridge. Two planted faults were hidden because the list of problems stops at 12: plant a few at a time |
 | 2026-12-23 | A run that hits something, or crosses space kept free, fails with `via` moves that go round it (`ways_round`) | The goal was first "piped without any `via`"; a line without moves fails for other reasons, so it became "what is suggested works when pasted in". The first suggestion missed everything and still failed, because no support could stand under it: try a suggestion the way the job will use it. Also fixed: quantities crashed on a column or beam without a material |

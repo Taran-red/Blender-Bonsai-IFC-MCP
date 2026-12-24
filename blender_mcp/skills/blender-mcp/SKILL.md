@@ -153,11 +153,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   `BlenderMCP_Source` property set (file, SHA-256, solid, part name, `Geometry`). Assembly solids keep their assembly
   position, so give every part of one assembly the same `location_mm`. Geometry is exact (IfcAdvancedBrep) where the
   model is IFC4 and IfcOpenShell can write the surfaces; otherwise faceted (IfcFacetedBrep, 0.1 mm chord): always in
-  IFC2X3 models, and for surfaces like the torus of a filleted edge. Report which one each part got.
+  IFC2X3 models, and for solids with a cone or a torus (a chamfered or filleted round edge). Report which one each part got.
   STEP units (mm, inch) and model units (mm, metre) are converted for you; job numbers stay mm.
 - `insert_assembly` brings a whole STEP assembly in as one IfcElementAssembly: every solid (or `solids: [...]`)
   becomes a part named `<name>/<STEP part name>`. Prefer it to one `insert_step` per part. `step_match` on the
-  assembly alias checks every part, its position too. A part with a filleted edge comes in as triangles and can slow drawings down.
+  assembly alias checks every part, its position too. A part that comes in as triangles adds seconds to a job, and round ones look dark on elevations.
 - A STEP file's parts are listed after any run that stages it, in `runs/<job_id>/verified/inputs/<dep>.facts.json`
   (or `partial/attempt-N/inputs/`): `label`, `bbox_mm`, `volume_mm3`, `face_types` per solid. Read it to pick
   `solid` indexes; don't guess them from the file name.

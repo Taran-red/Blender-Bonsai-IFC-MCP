@@ -1,8 +1,10 @@
 """A way round obstacles for a pipe run (blender/piperoute.py): pure numpy, on boxes. Whether a way is clear is measured here on its own,
 by walking along the finished pipe's middle line, bends included."""
+import heapq
 import math
 import sys
 import time
+import types
 from pathlib import Path
 
 import numpy as np
@@ -135,17 +137,19 @@ def test_a_flange_at_the_end_gets_its_room():
     assert np.linalg.norm(line[1] - line[0]) >= 52 + DN100["radius"] and np.linalg.norm(line[-1] - line[-2]) >= 300 + DN100["radius"]
 
 
-def test_an_end_outside_the_room_is_reached_quickly():
-    """The end lies behind a wall, so a hole is needed whatever the way: that must not make the search look everywhere else first."""
+def test_an_end_outside_the_room_is_reached_quickly(monkeypatch):
+    """The end lies behind a wall, so a hole is needed whatever the way: that must not make the search look everywhere else first.
+    Counted in steps, not seconds: a busy PC takes as many."""
+    steps = []
+    monkeypatch.setattr(pr, "heapq", types.SimpleNamespace(heappush=heapq.heappush, heappop=lambda q: steps.append(1) or heapq.heappop(q)))
     room = [FLOOR, box((7800, 0, 0), (8000, 5000, 3000), host=True), box((0, 0, 0), (200, 5000, 3000), host=True),
             box((0, 0, 0), (8000, 200, 3000), host=True), box((0, 4800, 0), (8000, 5000, 3000), host=True)]
     pump = [box((4050 + 90 * i, 1270 + 20 * i, 60 * i), (5150 - 70 * i, 1730 - 20 * i, 60 * i + 60), near=0) for i in range(9)]
     column = box((6050, 1350, 0), (6350, 1650, 3000))
     zones = [box((4050, 1730, 20), (5150, 2530, 2000)), box((4050, 470, 20), (5150, 1270, 2000)), box((5150, 1270, 20), (5950, 1730, 2000))]
     more = [box((900 + 700 * i, 3000 + 130 * i, 100 * i), (1300 + 700 * i, 3400 + 130 * i, 900 + 150 * i)) for i in range(8)]
-    began = time.time()
     line, moves = find((4300, 1500, 800), Z, (8200, 1500, 2600), -X, [*room, *pump, column, *zones, *more], hold=(52.0, 0.0), lo=(1500, -1000, 0), hi=(10700, 4000, 3000))
-    assert line is not None and time.time() - began < 8  # it took 17 s, and found nothing
+    assert line is not None and len(steps) < 8000  # 5,600; it takes 17,500 and finds nothing when nothing steers it towards the end
     assert clear(line, DN100, [column, *zones, *more]) >= 25 and len(moves) <= 4
 
 

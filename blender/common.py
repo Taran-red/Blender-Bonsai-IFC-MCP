@@ -356,6 +356,33 @@ QTY_KINDS = {"IfcQuantityLength": ("LENGTHUNIT", "m"), "IfcQuantityArea": ("AREA
              "IfcQuantityCount": (None, "count")}
 
 
+class Measured:
+    """Meshes for measuring, in mm. Each part is worked out once: a part from a STEP file can take most of a second, and
+    several checks ask for it. The meshes are shared, so they can't be written to."""
+
+    def __init__(self, angular, linear_m):
+        self.how, self.known = (angular, linear_m), {}
+
+    def __call__(self, el, world=True, openings=True):
+        """(vertices, triangles) in the world's or the part's own frame, with or without its openings cut."""
+        import numpy as np
+        key = el.id(), bool(openings and getattr(el, "HasOpenings", ()))
+        if key not in self.known:
+            import ifcopenshell.geom
+            s = ifcopenshell.geom.settings()
+            s.set("disable-opening-subtractions", not key[1])
+            s.set("mesher-angular-deflection", self.how[0])
+            s.set("mesher-linear-deflection", self.how[1])
+            made = ifcopenshell.geom.create_shape(s, el)
+            verts, m = np.array(made.geometry.verts).reshape(-1, 3), np.array(made.transformation.matrix).reshape(4, 4, order="F")
+            found = verts * 1000.0, (verts @ m[:3, :3].T + m[:3, 3]) * 1000.0, np.array(made.geometry.faces).reshape(-1, 3)
+            for a in found:
+                a.flags.writeable = False
+            self.known[key] = found
+        own, placed, faces = self.known[key]
+        return placed if world else own, faces
+
+
 def quantities_si(ifc, element):
     """{qto name: {quantity name: (value in SI, unit)}} for an element's IfcElementQuantity sets.
     Stored values are in the model's units (mm, m2, ...); this converts with each kind's project unit."""

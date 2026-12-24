@@ -104,7 +104,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Later jobs (Blender kept started in advance) | ~3–10 s |
 | Command-line run of the drawings + quantities house | ~14 s |
 | The two-storey cottage with drawings and quantities | ~14 s |
-| The plant room with quantities and drawings | ~55 s, plus Blender start-up |
+| The plant room with quantities and drawings | ~70–100 s, more with supports and valves |
 | Build + checks of a column grid: 15 / 200 / 800 columns (98 / 1,208 / 4,808 features) | ~3 s / ~4 s / ~9 s, plus Blender start-up |
 
 ## Limits

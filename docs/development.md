@@ -29,13 +29,13 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (about 740 tests, and 640 that also run in or need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (about 745 tests, and 655 that also run in or need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
 including one that loads IfcOpenShell, as MCP clients do. `tests/test_drawings_ifc.py` draws real models and measures
-them with the verifier's code, and `tests/test_elements_ifc.py` and `tests/test_shapes_ifc.py` do the same for stairs, roofs, curved walls and slab openings. All
+them with the verifier's code, and `tests/test_elements_ifc.py` and `tests/test_shapes_ifc.py` do the same for stairs, roofs, curved walls and slab openings (`tests/test_measured_ifc.py` tests the measuring itself). All
 three need IfcOpenShell 0.9 (the version Bonsai ships) and are skipped on 0.8. Run them in Blender's own Python with
 pytest on its path (`pip install --target <folder> pytest`), e.g. `blender -b --factory-startup --python-exit-code 1
---python <script that adds that folder to sys.path and calls pytest.main(["tests/test_drawings_ifc.py", "tests/test_elements_ifc.py", "tests/test_shapes_ifc.py"])>`.
+--python <script that adds that folder to sys.path and calls pytest.main(["tests/test_drawings_ifc.py", "tests/test_elements_ifc.py", "tests/test_shapes_ifc.py", "tests/test_measured_ifc.py"])>`.
 
 End-to-end checks with Blender: run the example jobs, e.g.
 ```powershell
