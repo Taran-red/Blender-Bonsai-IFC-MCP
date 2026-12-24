@@ -205,6 +205,8 @@ near the building? By default it only warns (`warnings` in the result, and the p
   They are **not to scale**: long pipes are drawn short and short ones long so that everything can be read, and the numbers count.
   Sheets are A3, or the paper you name, and larger when a line needs it. A line too long for one A0 sheet gets none, with a warning.
   Look at the north arrow: a line whose valve would hide behind its own pipe is drawn from the next corner.
+- **Equipment** (tanks, pumps, pipework, furniture and parts of no special kind) is drawn as an outline where a view cuts it; walls, slabs,
+  columns and beams are filled.
 - **Title block**: the project's name, the drawing's title, scale, sheet number and date are filled in. `project`, `client`,
   `date`, `revision`, `status`, `drawn_by` and `checked_by` are yours to give; a field you leave out isn't shown.
 

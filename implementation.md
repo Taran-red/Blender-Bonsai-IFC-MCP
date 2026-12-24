@@ -27,9 +27,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Equipment looks black** on plans and sections: a tank or pump the cut passes through is filled solid like a wall, and the edge of every flat strip of a round face is drawn over it (the plant room's tank, eccentric reducers in IFC2X3 files) | Hard to read, and it hides what is drawn over it | Cut equipment is an outline, walls and slabs stay filled; round faces show their outline and real corners only, with no real outline lost | M |
-| 2 | **Beams and rafters above the cut** are missing from floor plans | A plan of the steel frame shows columns and no beams, without saying so. Pipes above the cut are already drawn dashed | Each beam, rafter and brace between the cut and the next floor is dashed on its plan, and a check of its own finds one that is missing or out of place | M |
-| 3 | **Line names on elevations and sections**, and valve names on plans | Plans name the lines and isometrics name the valves; the other drawings leave the reader to guess which pipe is which | Every line that shows on an elevation or section has its name once, checked as on plans; so has every valve on a plan | M |
+| 1 | **Beams and rafters above the cut** are missing from floor plans | A plan of the steel frame shows columns and no beams, without saying so. Pipes above the cut are already drawn dashed | Each beam, rafter and brace between the cut and the next floor is dashed on its plan, and a check of its own finds one that is missing or out of place | M |
+| 2 | **Line names on elevations and sections**, and valve names on plans | Plans name the lines and isometrics name the valves; the other drawings leave the reader to guess which pipe is which | Every line that shows on an elevation or section has its name once, checked as on plans; so has every valve on a plan | M |
 
 ## Later
 
@@ -66,6 +65,9 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
   published guides ([wermac](https://wermac.org/documents/isometric.html), [Projectmaterials](https://blog.projectmaterials.com/epc-projects/engineering/piping-isometrics)).
 - STEP parts with cones or rounded edges come in as triangles (10,000 for the plant room's tank, 18,000 with its top edge rounded). Turning
   their surfaces into splines keeps them exact and was tried: Blender's engine hadn't finished one tank after 50 s, against 2 to 4 s for triangles.
+- Equipment on drawings (`blender/equipment.py`): parts of no special kind (`IfcBuildingElementProxy`) count as equipment, so a concrete block
+  filed as one isn't filled; round faces of other parts made of flat strips (a column from a STEP file) still show every strip; no hatching by
+  material. The check looks for stray lines on the 40 largest parts made of flat faces and warns when there are more.
 - Schedule marks (D1, W1) written into the model.
 - Conditions (if/else) inside a job.
 
@@ -84,6 +86,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Equipment as outlines on plans and sections, round faces without lines between their flat strips (check `equipment`) | The list had the cause wrong: the tank was black because cut parts are filled like walls, not because of its strips. Look at the drawing before trusting the list. The new check first looked 4 m to the side on sections and said nothing about the tank, which hid behind its own cut; only its other half, on the walls, gave that away. A check needs an example in which its subject can be seen. A second example (the office skid) then found strip lines kept because of an edge hidden behind them |
 | 2026-12-24 | Piping isometrics: a sheet per line with lengths, heights, ends, supports, numbered parts and bill of materials (`isometrics`) | 36 tests passed and the first real plant room still found three faults: pumps are assemblies without a shape of their own, a valve on a 45° pipe is hidden by it from the usual corner, and the browser that prints the PDF sometimes never exits. Then looking at the sheets found a fourth: eccentric reducers had no length, and the check had been told to accept that. An exception written into a check needs a reason a reader of the drawing would accept. The older plant rooms then failed on a sheet that was fine: small slanting print blurs to more grey than the check allowed, so it now measures how light the print is |
 | 2026-12-24 | Speed with finely curved STEP parts: on the plant room with a rounded tank, drawings take 30% less time (37 to 26 s) and the checks 17% less (56 to 46 s), with the same drawings and the same evidence | The entry was wrong: a rounded tank took no longer than a chamfered one, because the chamfered one came in as triangles too, against what its own script said. Measure before believing the list. The time went elsewhere: into finding a place for two dimensions among 11,000 lines, and into measuring the same parts again for each check. The first speed test passed on the old code: lines spread evenly let it stop early, a real part bunches them. Single runs promised twice as much: this PC's speed varies by a third, so run old and new code in turn |
 | 2026-12-24 | Dimensions for openings in slanting and curved walls; round a curve a thin line that follows it, slim arrows, arc signs and the radius | Outlines made by hand passed while real walls got nothing: a mesh puts points in the middle of straight sides and up to 0.3 mm off a circle. Build test outlines the way meshes come. An older example, run again, found the second of these. A planted fault crashed the check instead of failing it: a crash says nothing about what is wrong |

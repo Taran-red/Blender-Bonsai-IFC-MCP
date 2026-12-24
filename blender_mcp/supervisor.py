@@ -35,7 +35,8 @@ ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blen
           "blender/railings.py", "blender/railcheck.py", "blender/schedule.py", "blender/schedulecheck.py",
           "blender/framing.py", "blender/framecheck.py",
           "blender/piping.py", "blender/piperoute.py", "blender/pipesupport.py", "blender/pipework.py", "blender/pipecheck.py",
-          "blender/pipeplan.py", "blender/pipeplancheck.py", "blender/isometric.py", "blender/isocheck.py"]
+          "blender/pipeplan.py", "blender/pipeplancheck.py", "blender/isometric.py", "blender/isocheck.py",
+          "blender/equipment.py", "blender/equipmentcheck.py"]
 
 
 class Rejected(ValueError):

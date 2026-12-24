@@ -18,6 +18,7 @@ from datetime import date
 from xml.dom import minidom
 
 import dimensions
+import equipment
 import isometric
 import paper as papers
 import pipeplan
@@ -46,7 +47,7 @@ text { font-size: 2.5px; font-family: Arial, Helvetica, sans-serif; fill: #000; 
 .blender-mcp-scalebar rect.f { fill: #000; }
 .blender-mcp-scalebar text { font-size: 2.2px; text-anchor: middle; }
 .blender-mcp-note { font-size: 2px; fill: #333; text-anchor: start; }
-"""
+""" + equipment.CSS
 
 # The engine stands an elevation's plane just outside the walls, so it cuts whatever reaches further (a roof's overhang)
 # and fills it black. On an elevation nothing is cut: those parts are outlines like the rest.
@@ -384,7 +385,7 @@ def doors_by_storey(ifc):
     return out
 
 
-def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes):
+def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ())):
     """Every view as the engine draws it at a scale, cleaned up, in sheet order: (the SVG's attributes, its defs and
     styles, [(group, (kind, name, storey), names of redrawn elements)])."""
     import ifcopenshell.draw as draw
@@ -409,6 +410,9 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes):
             elif guid in stairs:
                 part.setAttribute("class", part.getAttribute("class") + " blender-mcp-stair")
         redrawn = redraw_tangled(model, g, scale) if info[0] != "elevation" else []
+        if solids[0]:
+            equipment.drop_strips(g, *solids, json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3")), scale)
+        equipment.outline(ifc, g)
         if pipes and info[0] == "plan":
             show_pipes(g, info[2], pipes, model, scale)
         if paper_points(g):
@@ -613,9 +617,10 @@ def make(ifc, folder, spec, job_id, model_name):
     items = schedule.collect(ifc, model) if spec.get("schedule", "plans" in views) else []
     listed = (schedule.rows(items), items) if items else None
     pipes = pipeplan.collect(ifc) if "plans" in views else []
+    solids = equipment.solids(ifc, model)
 
     def draw_at(scale):
-        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes)
+        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids)
         return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME

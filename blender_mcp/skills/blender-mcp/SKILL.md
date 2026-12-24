@@ -157,7 +157,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   STEP units (mm, inch) and model units (mm, metre) are converted for you; job numbers stay mm.
 - `insert_assembly` brings a whole STEP assembly in as one IfcElementAssembly: every solid (or `solids: [...]`)
   becomes a part named `<name>/<STEP part name>`. Prefer it to one `insert_step` per part. `step_match` on the
-  assembly alias checks every part, its position too. A part that comes in as triangles adds seconds to a job, and round ones look dark on elevations.
+  assembly alias checks every part, its position too. A part that comes in as triangles adds seconds to a job.
 - A STEP file's parts are listed after any run that stages it, in `runs/<job_id>/verified/inputs/<dep>.facts.json`
   (or `partial/attempt-N/inputs/`): `label`, `bbox_mm`, `volume_mm3`, `face_types` per solid. Read it to pick
   `solid` indexes; don't guess them from the file name.

@@ -660,7 +660,7 @@ def c_drawings():
         left, top, wide, _ = boxes[file]
         return lambda q: (left + (q[0] - vx) * wide / vw, top + (q[1] - vy) * wide / vw)
 
-    sheets.update(gray=gray, plans=[], schedules=[], isometrics=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
+    sheets.update(gray=gray, views=[], plans=[], schedules=[], isometrics=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
     for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
         if view["kind"] == "schedule":  # a table: c_schedule compares it with the model
@@ -843,6 +843,10 @@ def c_drawings():
             if err > 2 * DRAW_TOL:
                 problems.append(f"{view['name']}: drawn {got[0] * scale:.0f} x {got[1] * scale:.0f} mm, model {want[0] * scale:.0f} x {want[1] * scale:.0f} mm")
             a, b = float(pts[:, 0].min() - (allv @ u).min() / scale), float(pts[:, 1].max() + (allv @ w).min() / scale)
+        if a is not None:
+            sheets["views"].append({"name": view["name"], "kind": view["kind"], "group": group, "px": pixel(doc.documentElement, view["file"]), "plane": plane,
+                                    "place": lambda q, a=a, b=b: np.array([a + q[0] / scale, b - q[1] / scale]),
+                                    "back": lambda p_, a=a, b=b: np.stack([(p_[..., 0] - a) * scale, (b - p_[..., 1]) * scale], -1)})
         if view["kind"] == "plan" and a is not None:
             sheets["plans"].append({"name": view["name"], "storey": view["storey"], "root": doc.documentElement, "group": group,
                                     "px": pixel(doc.documentElement, view["file"]), "cut": plane[2, 3] * 1000,
@@ -1306,6 +1310,54 @@ def pipe_lines():
     return lines
 
 
+def c_equipment():
+    """Tanks, pumps, pipework and furniture on plans, elevations and sections: what a view cuts of them isn't filled while walls, slabs,
+    columns and beams are, and round faces made of flat strips have their outlines and corners and no lines between the strips."""
+    import re
+
+    import equipmentcheck as ec
+    kinds, filled = ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy"), ("IfcWall", "IfcSlab", "IfcColumn", "IfcBeam")
+    in_stair = {e.id() for st in ifc.by_type("IfcStair") for e in ue.get_decomposition(st)}
+    els = {e.id(): e for e in scene()["elements"]}
+    machines = [i for i, e in els.items() if any(e.is_a(k) for k in kinds)]
+    names = {i: f"{e.Name or e.is_a()} ({e.GlobalId})" for i, e in els.items()}
+
+    def flat_faces(e):
+        items = [i for r in e.Representation.Representations if r.RepresentationIdentifier == "Body" for i in r.Items]
+        items += [i for m in items if m.is_a("IfcMappedItem") for i in m.MappingSource.MappedRepresentation.Items]
+        return any(re.search("Faceted|FaceSet|SurfaceModel", i.is_a()) for i in items)
+    size = lambda i: float(np.ptp(scene()["mesh"][i][0], axis=0).max())  # noqa: E731
+    round_ones = sorted((i for i in machines if flat_faces(els[i])), key=lambda i: -size(i))
+    problems, rows = [], []
+    for view in sheets["views"]:
+        turn = view["plane"][:3, :3]
+        depth = np.array([0.0, 0.0, view["plane"][:3, 3] @ turn[:, 2] * 1000])  # across and up are the model's own, as the drawing is placed by them
+        parts = {names[i]: (v @ turn - depth, f) for i, (v, f) in scene()["mesh"].items() if i in names}
+        filled_ones = 0
+        for i, e in els.items() if view["kind"] != "elevation" and view["px"] else ():
+            wall = any(e.is_a(k) for k in filled) and i not in in_stair
+            if not wall and i not in machines:
+                continue
+            spots = ec.material(*parts[names[i]], sheets["scale"], 12)
+            if len(spots) < 4:
+                continue
+            filled_ones += 1
+            dark = float(np.mean([sheets["gray"][min(max(int(round(y)), 0), sheets["gray"].shape[0] - 1), min(max(int(round(x)), 0), sheets["gray"].shape[1] - 1)] < 0.7
+                                  for x, y in (view["px"](view["place"](q)) for q in spots)]))
+            if wall and dark < 0.5:
+                problems.append(f"{view['name']}: {e.Name} is cut but not filled")
+            if not wall and dark > 0.4:
+                problems.append(f"{view['name']}: {e.Name} is filled in like a wall")
+        pieces = [p_ for g in view["group"].getElementsByTagName("g") if g.getAttribute("class") == "projection" for q in g.getElementsByTagName("path")
+                  for run in q.getAttribute("d").split("M")[1:] for v in [[tuple(map(float, c.split(","))) for c in re.findall(r"[-\d.e]+,[-\d.e]+", run)]] for p_ in zip(v, v[1:])]
+        lines = view["back"](np.array(pieces, float).reshape(-1, 2, 2))
+        for i in round_ones[:40]:
+            problems += [f"{view['name']}: {p_}" for p_ in ec.line_problems(names[i], parts, lines, sheets["scale"])]
+        rows.append({"view": view["name"], "cut_parts": filled_ones})
+    extra = {"warnings": [f"only the 40 largest of {len(round_ones)} parts made of flat faces were looked at for stray lines"]} if len(round_ones) > 40 else {}
+    return not problems, {"parts": len(machines), "of_flat_faces": len(round_ones), "views": rows, "problems": problems[:12], "found": len(problems), **extra}
+
+
 def c_pipe_plans():
     """Pipes on the plans: between a plan's cut and the next floor each line is dashed where its pipes are, and nowhere else; each run the
     job made has its name and size beside it on its storey; all of it visible on the rendered sheet and clear of other words."""
@@ -1764,6 +1816,8 @@ try:
         check("drawings", c_drawings)
         if sheets:
             check("schedule", c_schedule)
+        if sheets.get("views") and any(e.is_a(k) for e in scene()["elements"] for k in ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy")):
+            check("equipment", c_equipment)
         if sheets.get("plans") and pipe_lines():
             check("pipe_plans", c_pipe_plans)
         if "isometrics" in sheets and (sheets["isometrics"] or of_kind("pipe") or (native.get("drawings") or {}).get("isometrics_left_out")):
