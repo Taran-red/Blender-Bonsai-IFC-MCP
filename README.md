@@ -95,7 +95,7 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 - A **steel frame** of 9 columns and 16 beams (HEA 200, IPE 300, IPE 200) from one step per member and three loops. The
   checker measures each one's place, length and cross-section against the published section tables, and says what
   every beam end rests on. A second one has a **pitched top**: rafters that meet at the ridge, and diagonal braces. Plans show the
-  members above their cut dashed.
+  members above their cut dashed. Windows above the cut are dashed in their walls.
 - A **plant room**: a tank and two pumps from STEP files joined by five pipe runs in DN100 and DN50, with bends, tees and
   flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
   in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line. On the plan, pipes under the

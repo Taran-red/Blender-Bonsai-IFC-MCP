@@ -23,7 +23,7 @@ LAYERS = {  # the class of a group, or of an element in it -> its layer
     "IfcStair": "Stairs", "IfcStairFlight": "Stairs", "blender-mcp-stair": "Stairs", "IfcRailing": "Railings", "IfcSpace": "Rooms",
     "IfcPipeSegment": "Pipes", "IfcPipeFitting": "Pipes", "IfcFlowSegment": "Pipes", "IfcFlowFitting": "Pipes", "IfcValve": "Valves",
     "IfcFlowController": "Valves", "IfcDiscreteAccessory": "Supports", "blender-mcp-equipment": "Equipment", "projection": "Outlines",
-    "blender-mcp-overhead": "Pipes above the cut", "blender-mcp-overbeam": "Beams above the cut", "blender-mcp-dims": "Dimensions",
+    "blender-mcp-overhead": "Pipes above the cut", "blender-mcp-overbeam": "Beams above the cut", "blender-mcp-high": "Windows above the cut", "blender-mcp-dims": "Dimensions",
     "blender-mcp-level": "Levels", "blender-mcp-tags": "Tags", "blender-mcp-pipe-labels": "Pipe names", "blender-mcp-valve-labels": "Valve names",
     "blender-mcp-title": "Title block", "blender-mcp-note": "Notes", "blender-mcp-north": "North arrow", "blender-mcp-schedule": "Schedule",
     "blender-mcp-iso": "Pipes", "blender-mcp-iso-dim": "Dimensions", "blender-mcp-iso-witness": "Dimensions", "blender-mcp-iso-list": "Parts list",

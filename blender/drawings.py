@@ -22,6 +22,7 @@ import numpy as np
 import beamplan
 import dimensions
 import equipment
+import highwindows
 import isometric
 import paper as papers
 import pipeplan
@@ -389,7 +390,7 @@ def doors_by_storey(ifc):
     return out
 
 
-def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ()), beams=None):
+def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ()), beams=None, openings=None):
     """Every view as the engine draws it at a scale, cleaned up, in sheet order: (the SVG's attributes, its defs and
     styles, [(group, (kind, name, storey), names of redrawn elements)])."""
     import ifcopenshell.draw as draw
@@ -419,6 +420,12 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, soli
         if solids[0]:
             equipment.drop_strips(g, *solids, json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3")), scale)
         equipment.outline(ifc, g)
+        if openings and info[0] == "plan":
+            low, high, _ = above(model, g, info[2])
+            highs, kinds = highwindows.drawn(g, openings, low, high, on_plan(g, scale))
+            if kinds:
+                highs.setAttribute("data-kinds", " ".join(kinds))
+                g.appendChild(highs)
         if beams and info[0] == "plan":
             low, high, _ = above(model, g, info[2])
             dashed = beamplan.drawn(g.ownerDocument, beams, low, high, on_plan(g, scale))
@@ -691,9 +698,10 @@ def make(ifc, folder, spec, job_id, model_name):
     pipes = pipeplan.collect(ifc) if views else []
     solids = equipment.solids(ifc, model)
     beams = beamplan.collect(ifc, model) if "plans" in views else {}
+    openings = highwindows.collect(ifc, model) if "plans" in views else {}
 
     def draw_at(scale):
-        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids, beams)
+        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids, beams, openings)
         return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed, pipes)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME
@@ -719,7 +727,7 @@ def make(ifc, folder, spec, job_id, model_name):
             h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
             y0 = box[1] - MARGIN - FRAME
         x0 = (box[0] + box[2] - w) / 2
-        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if pipes else "") + (beamplan.CSS if kind == "plan" and beams else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
+        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if pipes else "") + (beamplan.CSS if kind == "plan" and beams else "") + (highwindows.CSS if kind == "plan" and openings else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
         new.appendChild(doc.importNode(g, True))
         if lay["dims"].childNodes:
             new.appendChild(lay["dims"])
@@ -735,9 +743,10 @@ def make(ifc, folder, spec, job_id, model_name):
                 kinds = [n_.getAttribute("class").split() for n_ in lay["dims"].getElementsByTagName("g")]
                 says += [ANGLED_NOTE] if any("angled" in k and "curved" not in k for k in kinds) else []
                 says += [CURVED_NOTE] if any("curved" in k for k in kinds) else []
-        dashed = [what for what, name in (("beams", "blender-mcp-overbeam"), ("pipes", "blender-mcp-overhead")) if any(n_.getAttribute("class") == name for n_ in g.getElementsByTagName("g"))]
+        dashed = [k for n_ in g.getElementsByTagName("g") for k in n_.getAttribute("data-kinds").split()]
+        dashed += [what for what, name in (("beams", "blender-mcp-overbeam"), ("pipes", "blender-mcp-overhead")) if any(n_.getAttribute("class") == name for n_ in g.getElementsByTagName("g"))]
         if dashed:
-            says.append(pipeplan.NOTE.format(" and ".join(dashed)))
+            says.append(pipeplan.NOTE.format(" and ".join([", ".join(dashed[:-1]), dashed[-1]] if dashed[1:] else dashed)))
         if says:
             note = doc.createElement("text")
             for k, v in (("class", "blender-mcp-note"), ("x", f"{x0 + border + 2:.3f}"), ("y", f"{y0 + h - border - TITLE_H - 1.5:.3f}")):

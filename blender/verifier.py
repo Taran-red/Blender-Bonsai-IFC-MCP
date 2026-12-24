@@ -1318,6 +1318,7 @@ def c_equipment():
     import re
 
     import equipmentcheck as ec
+    import highcheck as hc
     kinds, filled = ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy"), ("IfcWall", "IfcSlab", "IfcColumn", "IfcBeam")
     in_stair = {e.id() for st in ifc.by_type("IfcStair") for e in ue.get_decomposition(st)}
     els = {e.id(): e for e in scene()["elements"]}
@@ -1336,11 +1337,15 @@ def c_equipment():
         depth = np.array([0.0, 0.0, view["plane"][:3, 3] @ turn[:, 2] * 1000])  # across and up are the model's own, as the drawing is placed by them
         parts = {names[i]: (v @ turn - depth, f) for i, (v, f) in scene()["mesh"].items() if i in names}
         filled_ones = 0
+        gaps = [r for d in hc.read(view["group"]).values() for r in d["gap"]] if view["kind"] == "plan" else []  # c_high_windows judges these
         for i, e in els.items() if view["kind"] != "elevation" and view["px"] else ():
             wall = any(e.is_a(k) for k in filled) and i not in in_stair
             if not wall and i not in machines:
                 continue
             spots = ec.material(*parts[names[i]], sheets["scale"], 12)
+            if wall and gaps and len(spots):
+                on = np.array([view["place"](q) for q in spots], float)[:, :2]
+                spots = spots[~np.any([hc.inside(on, np.stack([r[:-1], r[1:]], 1)) for r in gaps], axis=0)]
             if len(spots) < 4:
                 continue
             filled_ones += 1
@@ -1387,6 +1392,29 @@ def c_beam_plans():
         rows.append({"view": plan["name"], "dashed": len(drawn)})
         problems += [f"{plan['name']}: {p_}" for p_ in wrong]
     return not problems, {"beams": len(members), "rows": rows, "problems": problems[:12], "found": len(problems)}
+
+
+def c_high_windows():
+    """Windows and doors above a plan's cut: each has a gap of its own size through its wall and is dashed in it, visibly, and nothing else is."""
+    import highcheck as hc
+    openings = {}
+    for el in (e for k in ("IfcWindow", "IfcDoor") for e in ifc.by_type(k) if e.Representation):
+        host = next((v_.RelatingBuildingElement for r in el.FillsVoids for v_ in r.RelatingOpeningElement.VoidsElements), None)
+        mesh = fine(el)
+        if len(mesh[1]):
+            openings[el.GlobalId] = {"name": el.Name or el.is_a(), "window": mesh, "wall": fine(host) if host and host.Representation else None}
+    levels = sorted(placement_mm(st)[2, 3] for st in ifc.by_type("IfcBuildingStorey"))
+    problems, rows = [], []
+    for plan in sheets["plans"]:
+        floor = placement_mm(ifc.by_guid(plan["storey"]))[2, 3]
+        top = min((z for z in levels if z > floor + 1), default=np.inf)
+        drawn = hc.read(plan["root"])
+        wrong = hc.problems(drawn, openings, plan["cut"], top, plan["place"])
+        if plan["px"]:
+            wrong += [f"{openings[g]['name']}: {w}" for g, d in drawn.items() if g in openings for w in hc.unseen(d, sheets["gray"], plan["px"])]
+        rows.append({"view": plan["name"], "dashed": len(drawn)})
+        problems += [f"{plan['name']}: {p_}" for p_ in wrong]
+    return not problems, {"doors_and_windows": len(openings), "rows": rows, "problems": problems[:12], "found": len(problems)}
 
 
 def pipe_runs():
@@ -1933,6 +1961,8 @@ try:
             check("equipment", c_equipment)
         if sheets.get("plans") and loose_members():
             check("beam_plans", c_beam_plans)
+        if sheets.get("plans") and (ifc.by_type("IfcWindow") or ifc.by_type("IfcDoor")):
+            check("high_windows", c_high_windows)
         if sheets.get("plans") and pipe_lines():
             check("pipe_plans", c_pipe_plans)
         if any(v["kind"] != "plan" for v in sheets.get("views", ())) and pipe_lines():

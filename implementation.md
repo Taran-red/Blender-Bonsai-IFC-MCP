@@ -27,8 +27,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **High windows on plans** | A window above the plan's cut has a tag and no window | Such a window is dashed in its wall, and a check of its own finds one that is missing or out of place | S |
-| 2 | **Heights of pipes** on plans and sections | A plan says where a line runs and not how high | Each level straight that has room gives the height of its middle above the floor, equal to the measured one | S |
+| 1 | **Heights of pipes** on plans and sections | A plan says where a line runs and not how high | Each level straight that has room gives the height of its middle above the floor, equal to the measured one | S |
 
 ## Later
 
@@ -50,6 +49,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Roofs: dormers, roof windows, wings with their own pitch or eaves height.
 - Beams: rolled about their own line, curved, notched over a support (birdsmouth), cut to any other angle, a whole set of rafters fitted to a
   roof in one step, slopes and lengths written on elevations, pipes hung from sloping beams, rafters and braces (a support needs a level face, on a beam).
+- High windows on plans: where they are along the wall (a dimension, as the lower ones have), their sill height beside them, holes above the cut without a window in
+  them, windows in curtain walls and roofs (only their own outline is dashed, or nothing).
 - Beams on plans: names or section sizes beside them, a single centre line at small scales, plates and other parts of a frame above the cut,
   the edges of roofs and slabs above it. A beam right over a wall is dashed on black, where it can't be seen.
 - The beams check lists the first 12 problems only, without saying that there are more.
@@ -94,6 +95,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | High windows on plans: dashed in a light gap across their wall (`high_windows`) | Dashes on a black wall can't be seen, so the wall itself has to open. The check slices the finished wall at the cut and at the window's height instead of trusting the opening. Another check would then have called a wall that is mostly high windows unfilled: ask of each new mark which older checks look at the same spot |
 | 2026-12-24 | Every drawing sheet also as DXF for CAD: real size, named layers, text as text, title block on a layout (check `dxf`) | The first check passed with a valve missing from a plan: it looked for dark spots, and thin lines are only grey on the picture. It also missed two kinds on one layer, because cut walls are outlined twice. Plant faults on a real job and look at each one that isn't reported. One noisy sheet had filled the report and hidden three others: keep a few faults per sheet. The library (`ezdxf`) was already installed with build123d |
 | 2026-12-24 | Names of lines and valves on elevations and sections, of valves on plans (check `pipe_views`) | The first plant room failed: seen from above, the middle of a valve on a riser is its open bore, so the line from its name ended on nothing. Looking then found a name written on its own pipe and two across a wall's edge, which no check minds. The tests also showed that a job asking for elevations only got plans as well. The oldest plant room then failed too: a pipe glimpsed through the gap round another got a name, and a dot on a pipe's very edge lay on the pipe behind it |
 | 2026-12-24 | Beams, rafters and braces above a plan's cut dashed on it (check `beam_plans`) | A test that expected nothing upstairs found an old fault: an empty floor got a plan cut at height 0, showing the floor below. It now gets none. Ask of every drawing what it shows where there is nothing to show |
