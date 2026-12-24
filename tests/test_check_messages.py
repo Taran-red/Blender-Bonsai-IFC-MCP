@@ -179,6 +179,7 @@ BEAM = {"op": "beam", "name": "B", "container": "$g", "start_mm": [0, 1000], "en
 
 @pytest.mark.parametrize("feature", [
     COLUMN, {**COLUMN, "rotation_z_deg": 90, "base_mm": 50, "material": "S355", "as": "c"}, BEAM, {**BEAM, "material": "S355", "as": "b"},
+    {**BEAM, "end_top_mm": 4500}, {**BEAM, "end_top_mm": 4500, "kind": "rafter", "cut": "square"}, {**BEAM, "kind": "brace", "end_top_mm": {"param": "w"}},
     {**COLUMN, "profile": {"shape": "rectangle", "width_mm": {"param": "w"}, "depth_mm": 400}}, {**BEAM, "profile": {"shape": "pipe", "diameter_mm": 168.3, "wall_mm": 7.1}}])
 def test_columns_and_beams_are_accepted(feature):
     assert check(room(feature, w=300)) == []
@@ -188,6 +189,8 @@ def test_columns_and_beams_are_accepted(feature):
     ({**COLUMN, "profile": "HEA210"}, "HEA200, HEA220"), ({**COLUMN, "height_mm": 0}, "height"), ({**BEAM, "end_mm": [0, 1000]}, "same place"),
     ({**BEAM, "profile": {"shape": "box", "width_mm": 100, "depth_mm": 100, "wall_mm": 50}}, "no hollow"),
     ({**BEAM, "profile": {"shape": "rectangle", "width_mm": 100}}, "depth_mm"),
+    ({**BEAM, "end_mm": [0, 1000], "end_top_mm": 6000}, "use a column"), ({**BEAM, "end_mm": [300, 1000], "end_top_mm": 6000, "cut": "plumb"}, "too steep"),
+    ({**BEAM, "kind": "purlin"}, "rafter"),
     ({k: v for k, v in BEAM.items() if k != "top_mm"}, "top_mm")])
 def test_columns_and_beams_that_cannot_be_built(feature, says):
     assert says in only(check(room(feature)))

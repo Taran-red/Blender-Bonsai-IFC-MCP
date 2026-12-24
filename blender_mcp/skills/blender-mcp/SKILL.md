@@ -60,14 +60,18 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     the flights). Each landing takes the place of one tread and is as deep as the stair is wide (`length_mm` changes
     that, not for quarter turns). Work out where the last flight ends before drawing the stairwell.
   - `column`: `at_mm` (middle of the section), `height_mm`, `profile`, optional `base_mm`, `rotation_z_deg`, `material`. Unturned, an
-    I section's flanges run along X and its web along Y. `beam`: level, from `start_mm` to `end_mm` (its middle line), `top_mm` its
-    top above the storey, `profile`, optional `material`. `profile` is a name (HEA100-1000, HEB100-1000, IPE80-600) or
+    I section's flanges run along X and its web along Y. `beam`: from `start_mm` to `end_mm` (its middle line on plan), `top_mm` its
+    top above the storey, `profile`, optional `material`. It is level unless `end_top_mm` gives its top at `end_mm`; `kind` is `beam`, `rafter` or `brace`. `profile` is a name (HEA100-1000, HEB100-1000, IPE80-600) or
     `{"shape": "rectangle", "width_mm", "depth_mm"}`, `circle` (`diameter_mm`), `i` (`width_mm`, `depth_mm`, `web_mm`, `flange_mm`,
     `radius_mm`), `box` (`width_mm`, `depth_mm`, `wall_mm`), `pipe` (`diameter_mm`, `wall_mm`); a beam's depth is its height. Work the levels out
     first: beams on top of columns mean column height = beam top - beam depth, and a beam under a slab has its top at the slab's
     underside. Ends that aren't on a column or wall are listed in the evidence (`beams.free_ends`): tell the user. Don't pick sections
     or materials as if they were designed: use the user's, or say that yours are placeholders an engineer must check. Many alike: put one
     in a `grid` or `repeat`. Example: `jobs/examples/demo-frame-r1.json`.
+    Sloping: `top_mm` and `end_top_mm` are where the middle of its top is at each end. `cut` is `square` or `plumb` (upright ends; a rafter's default,
+    up to 80°). Two rafters with plumb ends that share an `end_mm` and `end_top_mm` meet at the ridge without running into each other. A
+    rafter's underside at its foot is `top_mm` - depth × slope length / plan length: put the column's top there. A square-cut brace
+    reaches a little past its points at the corners, so stop it short of the column's face. Example: `jobs/examples/demo-frame-r2.json`.
   - `railing`: posts, top rail and balusters, in one of two forms. Beside a stair: `"on": "$stair", "side": "left"|"right"`
     (looking up it; one railing per side; the stair must be made earlier in the same job). Along a floor's edge:
     `container` (the storey) and `path_mm`, its middle line, with `closed` and `base_mm` if needed. Optional: `height_mm`
@@ -124,10 +128,10 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
     pressure, flow, stress or the strength of supports. Examples:
     `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, `demo-plant-room-r5.json` with a diagonal, `demo-plant-room-r6.json` with supports, and `demo-plant-room-r7.json` round two columns.
-  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, supports on risers, pipe guides and anchors, sloping pipes, insulation, sloping beams (use `api`), spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
+  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, supports on risers, pipe guides and anchors, sloping pipes, insulation, beams rolled about their own line, curved or notched over a support, spiral and winding stairs, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
-  (sloping members, other profiles, material layers, types, MEP, relationships). Before writing one, read the
+  (other profiles, material layers, types, MEP, relationships). Before writing one, read the
   reference skill that covers it: `get_skill()` lists them, `get_skill("ifc-profiles")` serves one with a note on
   how to write its Python as job features and which of its calls don't exist in 0.9 (their examples are 0.8:
   `void` is now `feature`, `product=` is now `products=`). `check_job` checks every call's name and arguments

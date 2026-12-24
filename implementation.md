@@ -27,9 +27,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Sloping beams** | Rafters and bracing need low-level calls today | Place, length and section measured like level beams | S |
-| 2 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
-| 3 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
+| 1 | **Dimensions for openings in curved and slanting walls** | Those openings get none | The drawings check treats them like the others | M |
+| 2 | **Speed of drawings with filleted STEP parts** | A rounded edge comes in as thousands of triangles and slows each view | The plant room with a filleted tank takes no more than twice as long as with a chamfered one | M |
 
 ## Later
 
@@ -49,6 +48,9 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Stairs and railings: ramps, spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
   are already in the model.
 - Roofs: dormers, roof windows, wings with their own pitch or eaves height.
+- Beams: rolled about their own line, curved, notched over a support (birdsmouth), cut to any other angle, a whole set of rafters fitted to a
+  roof in one step, slopes and lengths written on elevations, beams above the cut drawn dashed on plans (as pipes are; today they are missing), pipes hung from sloping beams, rafters and braces (a support needs a level face, on a beam).
+- The beams check lists the first 12 problems only, without saying that there are more.
 - Steel sections by name beyond HEA, HEB and IPE (UPN, L, RHS, CHS).
 - Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, high windows
   drawn on plans, dimensions and heights along pipes, line names on elevations and sections, names for pipes in files from
@@ -73,6 +75,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Sloping beams: `end_top_mm`, `kind` (rafter, brace) and `cut` (square, plumb) | A slope needs a decision a level beam doesn't: how its ends are cut. Square ends would have made rafters run into each other at the ridge. Two planted faults were hidden because the list of problems stops at 12: plant a few at a time |
 | 2026-12-23 | A run that hits something, or crosses space kept free, fails with `via` moves that go round it (`ways_round`) | The goal was first "piped without any `via`"; a line without moves fails for other reasons, so it became "what is suggested works when pasted in". The first suggestion missed everything and still failed, because no support could stand under it: try a suggestion the way the job will use it. Also fixed: quantities crashed on a column or beam without a material |
 | 2026-12-23 | Pipe supports: posts, hung clamps and wall brackets, spacing from a [published table](https://www.engineeringtoolbox.com/piping-support-d_362.html) | A name used without its import passed every unit test, because none of them runs the verifier itself: only a real job does. The first plant room put a post in a pump's service space, and `clearance` caught it: what is placed automatically has to respect what the job keeps free |
 | 2026-12-23 | 45° bends: a `diagonal` move, measured for angle and corner | Diagonals already worked through `at_mm`, but only with worked-out points, and a slip gave a 37.6° bend nobody sells without a word. Try the gap before building: it was smaller than, and different from, what the list said. The first real job then failed on a correct pipe: the check of the moves had only been tried on made-up ends, never on the move before the diagonal. Run a new check on a real model in the suite too |

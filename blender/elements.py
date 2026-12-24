@@ -492,20 +492,24 @@ def column(ifc, res, body, f):
 
 
 def beam(ifc, res, body, f):
-    """A level beam from start_mm to end_mm (its middle line on plan), its top top_mm above the storey."""
-    (x0, y0), (x1, y1) = ([num(res, c) for c in f[k]] for k in ("start_mm", "end_mm"))
-    length = math.hypot(x1 - x0, y1 - y0)
-    container = res.element(f["container"])
+    """A beam from start_mm to end_mm (its middle line on plan), its top top_mm above the storey, or going up or down to end_top_mm.
+    A rafter or a brace is an IfcMember; a rafter's ends are cut plumb unless the job says otherwise."""
+    start, end = ([num(res, c) for c in f[k]] for k in ("start_mm", "end_mm"))
+    container, top, kind = res.element(f["container"]), num(res, f["top_mm"]), f.get("kind", "beam")
     m = np.eye(4)
-    if length:  # along the member is its own +Z, up is +Y
-        along = np.array([(x1 - x0) / length, (y1 - y0) / length, 0.0])
-        m[:3, 0], m[:3, 1], m[:3, 2] = (-along[1], along[0], 0), (0, 0, 1), along
-    m[:3, 3] = np.array([x0, y0, world_si(ifc, container)[2, 3] * 1000 + num(res, f["top_mm"])]) / 1000
-    return _member(ifc, res, body, f, "IfcBeam", container, m, length)
+    try:  # along the member is its own +Z, up is +Y
+        m[:3, :3], length, lean = framing.slope(start, end, num(res, f.get("end_top_mm", top)) - top, f.get("cut", CUTS.get(kind)) == "plumb")
+    except ValueError as exc:
+        raise ValueError(f"beam '{f['name']}': {exc}") from None
+    m[:3, 3] = np.array([*start, world_si(ifc, container)[2, 3] * 1000 + top]) / 1000
+    return _member(ifc, res, body, f, "IfcBeam" if kind == "beam" else "IfcMember", container, m, length, kind.upper(), lean)
 
 
-def _member(ifc, res, body, f, ifc_class, container, m, length):
-    what = f"{ifc_class[3:].lower()} '{f['name']}'"
+CUTS = {"rafter": "plumb"}  # how a kind of beam is cut when the job doesn't say; the others square
+
+
+def _member(ifc, res, body, f, ifc_class, container, m, length, sort="COLUMN", lean=0.0):
+    what = f"{'column' if ifc_class == 'IfcColumn' else 'beam'} '{f['name']}'"
     said = f["profile"]
     if not isinstance(said, str):
         said = {k.removesuffix("_mm"): v if k == "shape" else num(res, v) for k, v in said.items()}
@@ -515,28 +519,34 @@ def _member(ifc, res, body, f, ifc_class, container, m, length):
         raise ValueError(f"{what}: {exc}") from None
     if length < 1:
         raise ValueError(f"{what}: is {length:.2f} mm long")
-    if ifc_class == "IfcBeam":  # its line is the middle of its top
-        m = m.copy()
-        m[2, 3] -= s["depth"] / 2000
+    cuts, solid = [], length
+    if ifc_class != "IfcColumn":  # its line is the middle of its top
+        m, half, before = m.copy(), s["depth"] / 2000, 0.0
+        if lean:  # longer, and both ends cut off upright through the line's ends
+            before = max(lean, 0) * s["depth"] + 10
+            solid = length + abs(lean) * s["depth"] + 20
+            out = np.array([0.0, -lean, 1.0]) / math.hypot(1, lean)
+            cuts = [{"location": (0.0, half, at / 1000), "normal": tuple(float(v) for v in way)} for at, way in ((before, -out), (before + length, out))]
+        m[:3, 3] -= m[:3, 1] * half + m[:3, 2] * before / 1000
     el = api.root.create_entity(ifc, ifc_class=ifc_class, name=f["name"])
     if ifc.schema != "IFC2X3":  # there only the type says what kind it is
-        set_kind(el, ifc_class[3:].upper())
+        set_kind(el, sort)
     contain(ifc, container, el)
     api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
-    kind, profile = member_type(ifc, ifc_class, s, f.get("material"))
+    kind, profile = member_type(ifc, ifc_class, s, f.get("material"), sort)
     api.type.assign_type(ifc, related_objects=[el], relating_type=kind)
-    rep = api.geometry.add_profile_representation(ifc, context=body, profile=profile, depth=length / 1000)
+    rep = api.geometry.add_profile_representation(ifc, context=body, profile=profile, depth=solid / 1000, **({"clippings": cuts} if cuts else {}))
     api.geometry.assign_representation(ifc, product=el, representation=rep)
     return el
 
 
-MEMBER_TYPES = {}  # (class, section, material) -> GlobalIds of the type made for it in this job and the id of its profile
+MEMBER_TYPES = {}  # (class, sort, section, material) -> GlobalIds of the type made for it in this job and the id of its profile
 
 
-def member_type(ifc, ifc_class, s, material):
+def member_type(ifc, ifc_class, s, material, sort):
     """The type that members of one section and material share, and its profile. The material is what the job says; a
     member without one gets none."""
-    key = (ifc_class, tuple(sorted(s.items(), key=str)), material)
+    key = (ifc_class, sort, tuple(sorted(s.items(), key=str)), material)
     for guid, profile in MEMBER_TYPES.get(key, []):
         try:
             return ifc.by_guid(guid), ifc.by_id(profile)
@@ -552,7 +562,7 @@ def member_type(ifc, ifc_class, s, material):
              "pipe": lambda: {"Radius": u("width") / 2, "WallThickness": u("wall")}}[s["shape"]]()
     profile = ifc.create_entity(what, ProfileType="AREA", ProfileName=s["name"], Position=ifc.createIfcAxis2Placement2D(
         ifc.createIfcCartesianPoint((0.0, 0.0))), **sizes)
-    kind = api.root.create_entity(ifc, ifc_class=ifc_class + "Type", name=s["name"], predefined_type=ifc_class[3:].upper())
+    kind = api.root.create_entity(ifc, ifc_class=ifc_class + "Type", name=s["name"], predefined_type=sort)
     stuff = None
     if material:
         stuff = next((m for m in ifc.by_type("IfcMaterial") if m.Name == material), None) or api.material.add_material(ifc, name=material)

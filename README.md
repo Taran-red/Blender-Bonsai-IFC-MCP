@@ -94,7 +94,7 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   (0.0 % volume error).
 - A **steel frame** of 9 columns and 16 beams (HEA 200, IPE 300, IPE 200) from one step per member and three loops. The
   checker measures each one's place, length and cross-section against the published section tables, and says what
-  every beam end rests on.
+  every beam end rests on. A second one has a **pitched top**: rafters that meet at the ridge, and diagonal braces.
 - A **plant room**: a tank and two pumps from STEP files joined by five pipe runs in DN100 and DN50, with bends, tees and
   flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
   in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line. On the plan, pipes under the
@@ -113,19 +113,20 @@ and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repea
 **Newest, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
 at the nozzles, flanged valves (gate, globe, ball, check), round holes through the walls and floors they cross, and PN16 or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
 
-**Newer, tested on fewer models:** columns and level beams (steel sections by name, or your own rectangle, round, I, box or pipe); door and window schedules with tags on the plans; stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
+**Newer, tested on fewer models:** columns, beams, rafters and braces, level or sloping (steel sections by name, or your own rectangle, round, I, box or pipe); door and window schedules with tags on the plans; stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
 and gable, hip and shed roofs, with wings for L, T, U and cross plans (IFC4 and IFC2X3, millimetre and metre models); the layout check for parts that float, sit on the wrong
 storey or lie outside the building. The stair limits (headroom, riser, going) and the railing defaults (1,000 mm high, 100 mm gaps) are common rules of thumb, **not a building
 code check**.
 
 **Works with care (low-level `api` features plus reference skills):** anything `ifcopenshell.api` can do in one call
-per step: sloping members and other profiles, materials and material sets, element types, MEP systems,
+per step: other profiles, materials and material sets, element types, MEP systems,
 relationships, classifications. The agent writes one feature per call. The server checks names and arguments
 before running, and verification proves the result, but each new kind of element needs its own checks. Proven so
 far: a typed steel column.
 
 **Not supported (yet):**
-- Ramps and sloping beams as one-step operations (possible only through `api` calls, untested). No spiral or winding stairs, dormers
+- Ramps as a one-step operation (possible only through `api` calls, untested). Beams are straight, and a sloping one can't be rolled about
+  its own line or notched over a support. No spiral or winding stairs, dormers
   or roof windows. Railings come in one style (square posts, a top rail, upright balusters), go on stairs made in the same
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by

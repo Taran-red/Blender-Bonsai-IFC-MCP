@@ -58,8 +58,11 @@ files in [samples/](../samples)).
 - A `wall` with `through_mm` is curved: an arc from its start through that point to its end. Openings work on it too.
 - `column`, `beam`: `profile` is a steel section by name (`"HEA200"`, `"IPE 300"`; HEA, HEB and IPE) or an own shape, e.g.
   `{"shape": "rectangle", "width_mm": 300, "depth_mm": 500}` (also `circle`, `i`, `box`, `pipe`). A column stands at `at_mm` and is
-  `height_mm` tall; a beam runs level from `start_mm` to `end_mm` with its top at `top_mm` above the storey. `material` is
+  `height_mm` tall; a beam runs from `start_mm` to `end_mm` with its top at `top_mm` above the storey. `material` is
   optional. Members of one section and material share a type. See `jobs/examples/demo-frame-r1.json`.
+- A `beam` with `end_top_mm` slopes to that height at its end. `"kind": "rafter"` or `"brace"` makes it an `IfcMember` of that kind.
+  `cut` is how its ends are cut: `square` to it, or `plumb` (upright), so that two rafters meet at a ridge; rafters are cut plumb
+  unless you say otherwise. See `jobs/examples/demo-frame-r2.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
@@ -138,7 +141,7 @@ kept (edits), every inserted STEP part true to its source in shape, size and pos
 quantities, STEP export (read back and compared), drawings (read back and measured).
 
 Columns, beams, stairs, railings, roofs, curved walls and slab openings are measured in the finished model:
-- **Columns and beams**: the line they stand or lie on, length, which way they are turned, size across, and the area of the
+- **Columns and beams**: the line they stand or lie on, slope, length, end cuts, which way they are turned, size across, and the area of the
   cross-section (for named sections, against the published tables). `rests_on` in the evidence names what holds each beam end,
   and `free_ends` lists those that rest on nothing. This is geometry, not a structural design.
 - **Stairs**: number and height of the steps, length, width, landings, and at least 2,000 mm of headroom over every tread (change it

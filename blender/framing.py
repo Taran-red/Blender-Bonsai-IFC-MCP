@@ -3,6 +3,7 @@
 Plain numbers in mm, no Blender: elements.py builds the IFC profile from section(), and check_job uses the same code to refuse an
 unknown name or impossible sizes before a run. The verifier measures the result with framecheck.py, which has its own table.
 """
+import math
 import re
 
 STANDARD = {  # name: (depth, width, web, flange, root radius)
@@ -84,3 +85,23 @@ def _unknown(said, name):
         by = sorted(known, key=lambda n: abs(int(n[3:]) - int(size)))[:2]
         return f"there is no {said!r}; the nearest are {', '.join(sorted(by, key=lambda n: int(n[3:])))}, {own}"
     return f"{said!r} is not one of the known sections (HEA100 to HEA1000, HEB100 to HEB1000, IPE80 to IPE600); use one of these {own}"
+
+
+STEEP = 80.0  # degrees: beyond this an upright end cut gets longer than makes sense
+
+
+def slope(start, end, rise, plumb):
+    """How a beam runs from start to end (its top's middle line on plan, mm) while its top rises by `rise`: its own axes in the world as the
+    columns of a matrix (to its left, up from it, along it), its length along the slope, and the lean of its end cuts: how far along they
+    move per mm of depth when they are plumb (upright), 0 when they are square to it."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    flat = math.hypot(dx, dy)
+    if flat < 1:
+        raise ValueError("start_mm and end_mm are the same place" + (": use a column for something upright" if rise else ""))
+    if plumb and abs(rise) > flat * math.tan(math.radians(STEEP)):
+        raise ValueError(f"is too steep for plumb ends ({math.degrees(math.atan2(abs(rise), flat)):.0f}°, up to {STEEP:.0f}° works): cut them square")
+    long = math.hypot(flat, rise)
+    along = (dx / long, dy / long, rise / long)
+    left = (-dy / flat, dx / flat, 0.0)
+    up = (along[1] * left[2] - along[2] * left[1], along[2] * left[0] - along[0] * left[2], along[0] * left[1] - along[1] * left[0])
+    return [[left[i], up[i], along[i]] for i in range(3)], long, rise / flat if plumb else 0.0

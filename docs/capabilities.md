@@ -18,6 +18,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-corner-house-r2` | The same house with railings up both sides of the stair, round its landing, and round the stairwell (6.92, 5.07 and 6.98 m): 1,000 mm high all along, widest gap 97 mm, every post and baluster on a step or the floor, touching nothing else. A bedroom behind an inner wall, its door placed from the nearer corner; 115 dimensions |
 | `demo-flat-r1` | A flat of five rooms and a hall on A3, with no scale given: 1:50 chosen, 7 sheets of exactly 420 × 297 mm (SVG and PDF), 80 dimensions, each of the 6 rooms measured both ways between its wall faces, the 5 inner doors placed from the nearest corner, 6 swing doors |
 | `demo-frame-r1` | A steel frame of 9 HEA 200 columns, 6 IPE 300 and 10 IPE 200 beams in S355, one step each inside three loops: 3 shared types, every member's place, length and cross-section measured (53.9, 53.9 and 28.5 cm²), every beam end resting on a column or a beam |
+| `demo-frame-r2` | A pitched steel frame, 12 × 8 m: 6 columns, 4 eaves beams, 6 IPE 240 rafters rising 1.5 m over 4 m, and 2 round pipe braces. Slope, length (4,272 mm along the slope, 4,362 mm tip to tip), plumb and square ends and cross-section (39.2 and 13.1 cm²) measured; each rafter rests on its column and on its partner at the ridge |
 | `demo-column-r2` | A typed HEA 200 steel column with an S355 material profile set, written from the `ifc-profiles` reference skill using low-level calls: 200 × 190 × 3000 mm at the placed corner, length quantity 3.0 m |
 | `demo-grid-r1` | 15 of those columns (5 × 3, 6 m × 4 m bays) written once with a `grid` loop: count, first, middle and last positions, and length quantity checked |
 
@@ -82,6 +83,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A door's tag drawn over its own swing (64 % of the arc still visible) | The drawings check; tags now keep 2 mm of paper off swings and stairs where there is space |
 | A tampered schedule (a false width, a false quantity, a false sill, a wrong tag, a missing tag, a tag without a visible outline) | All six found by the schedule check |
 | A tampered steel frame (a column moved, one turned a quarter, one lowered, a beam lowered, one too long, a web too thick) | All six found by the columns and beams checks |
+| A tampered pitched frame (a rafter 30 mm low, one 2° too steep, one with square ends, one rolled on its side, a brace 100 mm too long, braces marked as rafters) | All six found by the beams check |
 | A pump's base plate 250 mm out of place: the exact form of a STEP part lost the part's own position in its assembly | Looking at the preview. The converter now keeps it, and every inserted STEP part is compared with its source, position included, also when the job doesn't ask |
 | Drawings of finely curved parts that never finished (a mesh copied again for every corner) | The plant room: over 100 s before the fix, 18 s after |
 | Pipe bends turning the wrong way in files that don't say what unit angles are in | The pipe tests; models now declare radians |

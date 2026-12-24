@@ -29,7 +29,7 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (about 700 tests, and 590 that also run in or need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (about 710 tests, and 610 that also run in or need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
 including one that loads IfcOpenShell, as MCP clients do. `tests/test_drawings_ifc.py` draws real models and measures
 them with the verifier's code, and `tests/test_elements_ifc.py` and `tests/test_shapes_ifc.py` do the same for stairs, roofs, curved walls and slab openings. All

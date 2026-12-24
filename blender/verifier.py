@@ -1118,11 +1118,16 @@ def c_beams():
     judged: a cantilever's end is free)."""
     def where(f):
         a, b = (np.array([*(float(res.value(c)) for c in f[k]), 0.0]) for k in ("start_mm", "end_mm"))
-        a[2] = placement_mm(res.element(f["container"]))[2, 3] + value(f, "top_mm")
-        long = float(np.hypot(*(b - a)[:2]))
-        x, y = (b - a)[:2] / long
-        turned = np.array([[-y, 0, x], [x, 0, y], [0, 1, 0]])  # to the beam's left, up, along
-        return (lambda verts: (verts - a) @ turned), long, {"start": a, "along": np.array([x, y, 0.0]), "length": long}
+        floor = placement_mm(res.element(f["container"]))[2, 3]
+        a[2], b[2] = floor + value(f, "top_mm"), floor + value(f, "end_top_mm" if "end_top_mm" in f else "top_mm")
+        flat, long = float(np.hypot(*(b - a)[:2])), float(np.linalg.norm(b - a))
+        along = (b - a) / long
+        left = np.array([-along[1], along[0], 0.0]) * long / flat
+        up = np.cross(along, left)
+        plumb = f.get("cut", "plumb" if f.get("kind") == "rafter" else "square") == "plumb"
+        lean = float(b[2] - a[2]) / flat if plumb else 0.0
+        return (lambda verts: (verts - a) @ np.stack([left, up, along], 1)), long, {
+            "start": a, "along": along, "length": long, "lean": lean, "down": lambda deep: np.array([0, 0, -deep * long / flat]) if plumb else -up * deep}
     return members("beam", where)
 
 
@@ -1137,11 +1142,14 @@ def members(op, where):
                                                                     for k, x in f["profile"].items()}
         local, long, line = where(f)
         depth = fc.expected(said)[1]
-        m = fc.member(local(verts) + ([0, depth / 2, 0] if line else [0, 0, 0]), tri, said, long)
+        m = fc.member(local(verts) + ([0, depth / 2, 0] if line else [0, 0, 0]), tri, said, long, line["lean"] if line else 0.0)
+        kind = f.get("kind", op).upper()
+        if not el.is_a({"RAFTER": "IfcMember", "BRACE": "IfcMember"}.get(kind, f"Ifc{op.capitalize()}")) or ue.get_predefined_type(el) != kind:
+            m["problems"].append(f"is {el.is_a()} {ue.get_predefined_type(el)}, not a {kind.lower()}")
         if "material" in f and f["material"] not in [x.Name for x in ue.get_materials(el) if x]:
             m["problems"].append(f"isn't of {f['material']}")
         if job["outputs"].get("quantities"):
-            stored = quantities_si(ifc, el).get(f"Qto_{op.capitalize()}BaseQuantities", {}).get("Length")
+            stored = quantities_si(ifc, el).get(f"Qto_{el.is_a()[3:]}BaseQuantities", {}).get("Length")
             if stored and abs(stored[0] * 1000 - m["length_mm"]) > 1:
                 m["problems"].append(f"its length is stored as {stored[0]:.3f} m, measured {m['length_mm'] / 1000:.3f} m")
         if line:
@@ -1149,7 +1157,7 @@ def members(op, where):
             near = {i: scene()["mesh"][i] for i, (a, b) in boxes.items()
                     if i != el.id() and np.all(a <= hi + 20) and np.all(b >= lo - 20)}
             held = [ifc.by_id(i).Name or ifc.by_id(i).is_a() if i is not None else None
-                    for i in fc.ends({**line, "width": fc.expected(said)[0], "depth": depth}, near)]
+                    for i in fc.ends({**line, "down": line["down"](depth), "width": fc.expected(said)[0], "depth": depth}, near)]
             m["rests_on"] = held
             loose += [f"{f['name']} ({end})" for end, h in zip(("start", "end"), held) if h is None]
         problems += [f"{f['name']} {p}" for p in m.pop("problems")]

@@ -199,8 +199,9 @@ def _unbuildable(f, parameters, stair=None, pipes=None):
             if f["op"] == "column" and n("height_mm") is not None and n("height_mm") <= 0:
                 return "height_mm must be more than 0"
             ends = [[_number(c, parameters) for c in f[k]] for k in ("start_mm", "end_mm") if k in f]
-            if ends and None not in ends[0] + ends[1] and ends[0] == ends[1]:
-                return "start_mm and end_mm are the same place"
+            tops = [n("top_mm"), n("end_top_mm")] if "end_top_mm" in f else [0, 0]
+            if ends and None not in ends[0] + ends[1] + tops:
+                _shapes("framing").slope(*ends, tops[1] - tops[0], f.get("cut", "plumb" if f.get("kind") == "rafter" else "square") == "plumb")
         elif f["op"] in ("stair", "railing"):
             of = stair or f
             landings = [{"turn": p["turn"], "after": n("after", None, p), **{k: n(k + "_mm", 0, p) for k in ("length", "gap") if k + "_mm" in p}}

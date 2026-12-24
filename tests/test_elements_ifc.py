@@ -4,6 +4,7 @@ geometry with the verifier's code; and what the drawings do with a building of t
 Needs IfcOpenShell 0.9 (Bonsai's version) like test_drawings_ifc.py; skipped otherwise.
 """
 import importlib
+import math
 import sys
 from pathlib import Path
 from xml.dom import minidom
@@ -185,6 +186,58 @@ def test_columns_and_beams_measure_right(version, prefix):
     log = ifcopenshell.validate.json_logger()
     ifcopenshell.validate.validate(ifc, log)
     assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+def sloped(v, start, end, depth):
+    """World corners in a sloping beam's own axes, from its two top points: x to its left, y up from its middle, z along it."""
+    a, b = np.array(start, float), np.array(end, float)
+    z = (b - a) / np.linalg.norm(b - a)
+    x = np.cross([0, 0, 1], z) / np.linalg.norm(np.cross([0, 0, 1], z))
+    return (v - a) @ np.array([x, np.cross(z, x), z]).T + [0, depth / 2, 0]
+
+
+@pytest.mark.parametrize("version,prefix", MODELS)
+@pytest.mark.parametrize("rise", [1500, -2500])
+@pytest.mark.parametrize("cut", ["square", "plumb"])
+def test_a_sloping_beam_measures_right(version, prefix, rise, cut):
+    import framecheck as fc
+    ifc, make = model(version, prefix)
+    b = make("beam", container="$u", start_mm=[1000, 0], end_mm=[4000, 4000], top_mm=2800, end_top_mm=2800 + rise, cut=cut, profile="IPE200", material="S355")
+    v, f = mesh(b)
+    long, lean = math.hypot(5000, rise), rise / 5000
+    own = sloped(v, (1000, 0, 5800), (4000, 4000, 5800 + rise), 200)
+    assert fc.member(own, f, "IPE200", long, lean if cut == "plumb" else 0.0)["problems"] == []
+    assert fc.member(own, f, "IPE200", long, 0.0 if cut == "plumb" else lean)["problems"] != [], "and the other cut is told from it"
+    flat = (v[:, :2] - [1000, 0]) @ [0.6, 0.8]
+    if cut == "plumb":
+        assert abs(flat.min()) < 0.5 and abs(flat.max() - 5000) < 0.5
+    log = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(ifc, log)
+    assert [s for s in log.statements if "OwnerHistory" not in str(s)] == []
+
+
+@pytest.mark.parametrize("profile", [{"shape": "pipe", "diameter_mm": 88.9, "wall_mm": 5}, {"shape": "circle", "diameter_mm": 60},
+                                     {"shape": "box", "width_mm": 100, "depth_mm": 150, "wall_mm": 6}, {"shape": "rectangle", "width_mm": 45, "depth_mm": 220}])
+def test_other_sections_with_plumb_ends(profile):
+    import framecheck as fc
+    ifc, make = model()
+    b = make("beam", kind="brace", cut="plumb", container="$g", start_mm=[0, 0], end_mm=[0, 3000], top_mm=300, end_top_mm=3300, profile=profile)
+    said = {k.removesuffix("_mm"): v for k, v in profile.items()}
+    v, f = mesh(b)
+    assert fc.member(sloped(v, (0, 0, 300), (0, 3000, 3300), fc.expected(said)[1]), f, said, 3000 * math.sqrt(2), 1.0)["problems"] == []
+
+
+@pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])
+def test_rafters_and_braces_are_members_and_rafters_meet_at_the_ridge(version):
+    ifc, make = model(version)
+    ends = {"container": "$g", "top_mm": 3000, "end_top_mm": 5000, "profile": {"shape": "rectangle", "width_mm": 80, "depth_mm": 200}}
+    left, right = make("beam", kind="rafter", start_mm=[0, 0], end_mm=[4000, 0], **ends), make("beam", kind="rafter", start_mm=[8000, 0], end_mm=[4000, 0], **ends)
+    brace, plain = make("beam", kind="brace", start_mm=[0, 3000], end_mm=[4000, 3000], **ends), make("beam", start_mm=[0, 6000], end_mm=[4000, 6000], **ends)
+    assert [e.is_a() for e in (left, brace, plain)] == ["IfcMember", "IfcMember", "IfcBeam"]
+    assert [ue.get_predefined_type(ue.get_type(e)) for e in (left, brace, plain)] == ["RAFTER", "BRACE", "BEAM"]
+    assert ue.get_type(left) == ue.get_type(right) != ue.get_type(brace)
+    assert abs(mesh(left)[0][:, 0].max() - 4000) < 0.5 and abs(mesh(right)[0][:, 0].min() - 4000) < 0.5, "they touch, and don't run into each other"
+    assert mesh(brace)[0][:, 0].max() > 4050, "square ends reach past the point their top ends at"
 
 
 @pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])

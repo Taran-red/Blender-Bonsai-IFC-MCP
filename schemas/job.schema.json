@@ -851,7 +851,7 @@
           "additionalProperties": false
         },
         {
-          "description": "A level beam (IfcBeam) with a shared IfcBeamType per section.",
+          "description": "A beam (IfcBeam), level or sloping, or a rafter or brace (IfcMember), with a shared type per section.",
           "properties": {
             "op": {
               "const": "beam"
@@ -872,6 +872,18 @@
             "top_mm": {
               "$ref": "#/$defs/num",
               "description": "The height of its top above the storey. Under a slab: the slab's underside, e.g. -200 on the storey of a 200 mm slab whose top is the floor."
+            },
+            "end_top_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The height of its top at end_mm, for one that slopes (default: top_mm, level)."
+            },
+            "kind": {
+              "enum": ["beam", "rafter", "brace"],
+              "description": "Default beam."
+            },
+            "cut": {
+              "enum": ["square", "plumb"],
+              "description": "Its ends: square to it, or plumb (upright), so that two rafters meet at a ridge. Default plumb for a rafter, square otherwise."
             },
             "profile": {
               "$ref": "#/$defs/profile"

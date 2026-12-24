@@ -1,0 +1,232 @@
+{
+ "schema_version": 1,
+ "job_id": "demo-frame-r2",
+ "document_type": "ifc_new",
+ "units": "mm",
+ "description": "A steel frame with a pitched top, 12 x 8 m: HEA 200 columns, IPE 200 eaves beams between them, IPE 240 rafters that rise 1.5 m over 4 m and meet plumb at the ridge, and a round pipe brace in one bay of each long side. Every sloping member is one `beam` step with an `end_top_mm`.",
+ "parameters": {
+  "bay": 6000,
+  "half": 4000,
+  "eaves": 3000,
+  "rafter_foot": 3257,
+  "ridge": 4757
+ },
+ "dependencies": {},
+ "outputs": {
+  "model": "demo-frame.ifc",
+  "quantities": true,
+  "drawings": {
+   "views": [
+    "plans",
+    "elevations",
+    "sections"
+   ],
+   "title_block": {
+    "client": "Example client",
+    "status": "Preliminary"
+   }
+  }
+ },
+ "features": [
+  {
+   "op": "new_project",
+   "name": "Pitched frame",
+   "storeys": [
+    {
+     "name": "Ground",
+     "elevation_mm": 0,
+     "as": "ground"
+    }
+   ]
+  },
+  {
+   "op": "slab",
+   "name": "Ground slab",
+   "container": "$ground",
+   "outline_mm": [
+    [
+     -500,
+     -500
+    ],
+    [
+     12500,
+     -500
+    ],
+    [
+     12500,
+     8500
+    ],
+    [
+     -500,
+     8500
+    ]
+   ],
+   "depth_mm": 200,
+   "top_mm": 0
+  },
+  {
+   "op": "repeat",
+   "for": {
+    "i": [
+     0,
+     3
+    ],
+    "j": [
+     0,
+     2
+    ]
+   },
+   "features": [
+    {
+     "op": "column",
+     "name": "C-{letter(j)}{i+1}",
+     "container": "$ground",
+     "material": "S355",
+     "at_mm": [
+      {
+       "expr": "i*bay"
+      },
+      {
+       "expr": "2*j*half"
+      }
+     ],
+     "height_mm": {
+      "param": "eaves"
+     },
+     "rotation_z_deg": 90,
+     "profile": "HEA200",
+     "as": "col_{i}_{j}"
+    },
+    {
+     "op": "beam",
+     "kind": "rafter",
+     "name": "R-{letter(j)}{i+1}",
+     "container": "$ground",
+     "material": "S355",
+     "start_mm": [
+      {
+       "expr": "i*bay"
+      },
+      {
+       "expr": "2*j*half"
+      }
+     ],
+     "end_mm": [
+      {
+       "expr": "i*bay"
+      },
+      {
+       "param": "half"
+      }
+     ],
+     "top_mm": {
+      "param": "rafter_foot"
+     },
+     "end_top_mm": {
+      "param": "ridge"
+     },
+     "profile": "IPE240",
+     "as": "rafter_{i}_{j}"
+    }
+   ]
+  },
+  {
+   "op": "repeat",
+   "for": {
+    "i": [
+     0,
+     2
+    ],
+    "j": [
+     0,
+     2
+    ]
+   },
+   "features": [
+    {
+     "op": "beam",
+     "name": "E-{letter(j)}{i+1}",
+     "container": "$ground",
+     "material": "S355",
+     "start_mm": [
+      {
+       "expr": "i*bay+98"
+      },
+      {
+       "expr": "2*j*half"
+      }
+     ],
+     "end_mm": [
+      {
+       "expr": "(i+1)*bay-98"
+      },
+      {
+       "expr": "2*j*half"
+      }
+     ],
+     "top_mm": {
+      "param": "eaves"
+     },
+     "profile": "IPE200",
+     "as": "eaves_{i}_{j}"
+    }
+   ]
+  },
+  {
+   "op": "repeat",
+   "for": {
+    "j": [
+     0,
+     2
+    ]
+   },
+   "features": [
+    {
+     "op": "beam",
+     "kind": "brace",
+     "name": "X-{letter(j)}1",
+     "container": "$ground",
+     "material": "S355",
+     "start_mm": [
+      97,
+      {
+       "expr": "2*j*half"
+      }
+     ],
+     "end_mm": [
+      5868,
+      {
+       "expr": "2*j*half"
+      }
+     ],
+     "top_mm": 250,
+     "end_top_mm": 2700,
+     "profile": {
+      "shape": "pipe",
+      "diameter_mm": 88.9,
+      "wall_mm": 5
+     },
+     "as": "brace_{j}"
+    }
+   ]
+  }
+ ],
+ "validation": {
+  "expect_counts": {
+   "IfcColumn": 6,
+   "IfcBeam": 4,
+   "IfcMember": 8,
+   "IfcMemberType": 2,
+   "IfcMaterial": 1
+  },
+  "layout": {},
+  "expect_quantities": [
+   {
+    "element": "$rafter_0_0",
+    "qto": "Qto_MemberBaseQuantities",
+    "quantity": "Length",
+    "value": 4.362
+   }
+  ]
+ }
+}

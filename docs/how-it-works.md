@@ -38,7 +38,7 @@ and visibility checked, and that it doesn't run hidden along another line; the r
 too, with nothing outside the frame or over the title block), by `blender/drawcheck.py`,
 which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
 hinge), the door and window schedule (sheet, CSV and tags against the doors and windows as measured, in
-`blender/schedulecheck.py`), columns and beams (place, length and cross-section against its own table of published sections, in
+`blender/schedulecheck.py`), columns and beams, level or sloping (place, slope, length, end cuts and cross-section against its own table of published sections, in
 `blender/framecheck.py`), pipe runs (each piece's open ends, sizes, bends, reducers, valves, wall holes and supports, how they meet each other and the equipment's nozzles, and
 the pipe list, in `blender/pipecheck.py`; on plans, the dashed outlines and the names beside the lines, in `blender/pipeplancheck.py`; a run that hits something fails here, and the way round that comes with it is the worker's suggestion (`blender/piperoute.py`), which only counts once a next run has passed), stairs, railings, roofs and curved walls (rays through the finished mesh, in `blender/elementcheck.py` and
 `blender/railcheck.py`, which share no code with the geometry generators `blender/shapes.py` and `blender/railings.py`), the layout (what touches what, and where each part sits relative to its storey

@@ -50,9 +50,12 @@ def expected(profile):
     return w, d, w * d - ((w - 2 * p["wall"]) * (d - 2 * p["wall"]) if shape == "box" else 0), None, False
 
 
-def member(verts, faces, profile, length):
-    """Measure a member in its own axes (mm): x across its width, y along its depth, z along it from 0 to its length."""
+def member(verts, faces, profile, length, lean=0.0):
+    """Measure a member in its own axes (mm): x across its width, y along its depth, z along it from 0 to its length. lean: how far its end
+    cuts move along it per mm of depth, from its top edge; pushing the solid straight by that much makes them square and keeps its volume."""
     width, depth, area, flange, is_round = expected(profile)
+    whole = float(np.ptp(verts[:, 2]))
+    verts = verts - np.outer((verts[:, 1] - depth / 2) * lean, [0, 0, 1])
     lo, hi = verts.min(0), verts.max(0)
     a, b, c = (verts[faces[:, i]] for i in range(3))
     long = hi[2] - lo[2]
@@ -72,7 +75,7 @@ def member(verts, faces, profile, length):
         problems.append(f"is {long:.0f} mm long, expected {length:.0f}")
     if abs(got / area - 1) > (0.03 if is_round else AREA_TOL):
         problems.append(f"has a cross-section of {got / 100:.1f} cm2, expected {area / 100:.1f}")
-    return {"size_mm": [round(float(v), 1) for v in (hi - lo)[:2]], "length_mm": round(float(long), 1), "section_cm2": round(got / 100, 1), "problems": problems}
+    return {"size_mm": [round(float(v), 1) for v in (hi - lo)[:2]], "length_mm": round(whole, 1), "section_cm2": round(got / 100, 1), "problems": problems}
 
 
 def _distance(p, a, b, c):
@@ -101,10 +104,11 @@ def _within(p, a, b, c):
 
 def ends(beam, others):
     """What holds the start and the end of a beam: a name for each, or None. beam: {"start": the middle of its top at one end,
-    "along": unit vector, "length", "width", "depth"}; others: {name: (verts, faces)}, everything in world mm."""
-    side, out = np.array([-beam["along"][1], beam["along"][0], 0.0]), []
+    "along": unit vector, "length", "width", "depth", "down": from there to the bottom, straight down when left out}; others: {name: (verts, faces)}, everything in world mm."""
+    side, out = np.array([-beam["along"][1], beam["along"][0], 0.0]) / np.hypot(*beam["along"][:2]), []
+    down = beam.get("down", np.array([0.0, 0.0, -beam["depth"]]))
     for at in (beam["start"], beam["start"] + beam["along"] * beam["length"]):
-        points = [at + side * x - [0, 0, z] for x in (0, -beam["width"] / 2, beam["width"] / 2) for z in (0, beam["depth"] / 2, beam["depth"])]
+        points = [at + side * x + down * z for x in (0, -beam["width"] / 2, beam["width"] / 2) for z in (0, 0.5, 1)]
         lo, hi = np.min(points, axis=0) - HELD, np.max(points, axis=0) + HELD
         found, nearest = None, HELD
         for name, (verts, faces) in others.items():

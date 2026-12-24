@@ -141,6 +141,16 @@ def test_an_end_is_held_or_not(post, held):
     assert fc.ends(BEAM, other) == ["post" if held else None, "far"]
 
 
+def test_the_ends_of_a_sloping_beam():
+    """From 3 m up to 6 m over 4 m: its section leans with it when cut square, and is upright and taller when cut plumb."""
+    up = {"start": np.array([0., 0., 3000.]), "along": np.array([0.8, 0., 0.6]), "length": 5000., "width": 100., "depth": 200.}
+    ridge = {"ridge": block((4000, -100, 5700), (4100, 100, 6000))}
+    assert fc.ends({**up, "down": np.array([0., 0., -250.])}, ridge) == [None, "ridge"]
+    foot = {"pad": block((90, -100, 2700), (150, 100, 2845))}  # under the leaning lower corner at (120, 2840)
+    assert fc.ends({**up, "down": np.array([120., 0., -160.])}, foot) == ["pad", None]
+    assert fc.ends({**up, "down": np.array([0., 0., -250.])}, foot) == [None, None]
+
+
 def test_an_end_rests_on_what_is_nearest():
     others = {"opposite": block((-60, -50, 2800), (-7, 50, 3000)), "touching": block((-7, -500, 2700), (0, 500, 3000)), "far": block((5900, -100, 0), (6100, 100, 2700))}
     assert fc.ends(BEAM, others) == ["touching", "far"]
