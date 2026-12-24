@@ -111,7 +111,7 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 alignment; slabs from any outline; openings with doors and windows (also in other tools' walls); STEP parts and
 assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters and rotations; property sets;
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
-and a title block); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
+and a title block, also as DXF for CAD); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
 **Newest, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
 at the nozzles, flanged valves (gate, globe, ball, check), round holes through the walls and floors they cross, and PN16 or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
@@ -143,7 +143,9 @@ far: a typed steel column.
   simple posts, hung clamps and wall brackets at a set spacing, on level pipe only: their strength isn't calculated, risers get none, and there are no
   guides, anchors or shared frames. Plans, elevations and sections name every line and valve they show, but give no pipe dimensions or heights (the isometrics
   have them). Pipes from another tool's file are drawn, but not named.
-- Isometrics are SVG, PNG and PDF, not DXF or DWG, and aren't to scale. A line that doesn't fit one A0 sheet, or that can't be drawn clearly, gets none (a warning says so).
+- Drawings come as DXF for CAD, not DWG. In a DXF the dimensions are lines and numbers, not CAD's own linked dimensions; curves are short straight
+  pieces, there are no blocks, and what is seen beyond the cut (nearly all of an elevation) is on one layer. The files were read back by two separate readers and drawn by one of them, but not opened in AutoCAD itself.
+- Isometrics aren't to scale. A line that doesn't fit one A0 sheet, or that can't be drawn clearly, gets none (a warning says so).
   No weld numbers, insulation, gaskets or bolts on them, and a check valve's direction isn't shown.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
@@ -297,7 +299,7 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 | Part | What you can use |
 |---|---|
 | Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `pipe`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
-| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; an isometric per line of pipe; elevations named by TrueNorth, a north arrow and door swings on plans) |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG, PDF and DXF for CAD; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; an isometric per line of pipe; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `clearance`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls, slab openings and pipe runs the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:

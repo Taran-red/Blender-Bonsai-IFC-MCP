@@ -82,6 +82,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A room dimension drawn along the face of a wall, where it can't be seen | Looking at the drawings; lines now keep 2 mm of paper off the walls beside them, and the drawings check looks for it |
 | A third tampered set (a missing room dimension, a false number, a line over the title block, a sheet of the wrong size, a drawing pushed off its page) | All five found by the drawings check |
 | A dimension line drawn along the edge of a stair, where the two read as one line | Looking at the drawings; lines now keep off the edges of what is drawn where there is space |
+| Faults planted in the DXF files of the plant room (a valve and a pipe missing, equipment 100 mm aside, a false number, dimensions on the layer of the walls, a line hidden on the sheet, a layout at the wrong scale, a file missing) | All eight found by the DXF check, two of them only after it was improved; new colours for the layers passed, as they should |
 | Railings missing from the quantities (the default rules leave their length empty) | Reading `quantities.csv`; the railings check now compares the length with the mesh |
 | Tampered railings (lifted 60 mm, lowered 50 mm, balusters removed) and a plan with an inner door's width and a room size removed and a false number | All six found by the railings and drawings checks |
 | A door's tag drawn over its own swing (64 % of the arc still visible) | The drawings check; tags now keep 2 mm of paper off swings and stairs where there is space |

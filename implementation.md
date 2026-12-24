@@ -27,9 +27,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **DXF output** for plans, elevations, sections and isometrics | Offices and workshops work on in AutoCAD; SVG and PDF can't be edited there | Every sheet also as a DXF with named layers, real sizes and text as text, read back and compared with the SVG; no new dependency without asking | M |
-| 2 | **High windows on plans** | A window above the plan's cut has a tag and no window | Such a window is dashed in its wall, and a check of its own finds one that is missing or out of place | S |
-| 3 | **Heights of pipes** on plans and sections | A plan says where a line runs and not how high | Each level straight that has room gives the height of its middle above the floor, equal to the measured one | S |
+| 1 | **High windows on plans** | A window above the plan's cut has a tag and no window | Such a window is dashed in its wall, and a check of its own finds one that is missing or out of place | S |
+| 2 | **Heights of pipes** on plans and sections | A plan says where a line runs and not how high | Each level straight that has room gives the height of its middle above the floor, equal to the measured one | S |
 
 ## Later
 
@@ -63,7 +62,11 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Names on elevations and sections: a line glimpsed through a gap (2.5 mm of paper or less) has none; a straight pipe open
   at both ends, seen on its end with another line right behind it, fails the check, because the dot of its name lies in the bore; windows count as solid, so a pipe behind a pane has no name (the drawing engine doesn't show it either); a line shown in
   two places is named once; tanks and pumps have no names on any drawing.
-- Isometrics: DWG output, a title block of the user's own, long lines split over several sheets (one that doesn't fit A0 gets none, with a
+- DXF files: a layer per kind for what is seen beyond the cut and on elevations too (all on *Outlines* now: the drawing engine joins those lines without saying whose they are),
+  DWG, real dimension objects that follow what they measure, true arcs and circles (now short straight pieces), blocks for doors, valves and the title
+  block, the user's own layer names, and a look at one in AutoCAD itself (none on this PC: they were read back by ezdxf and by the verifier's own reader, and drawn by ezdxf). The check
+  doesn't notice a missing line that has another within 0.3 mm of paper, and a wrong layer only when two kinds end up on the same one.
+- Isometrics: a title block of the user's own, long lines split over several sheets (one that doesn't fit A0 gets none, with a
   warning), weld numbers, gaskets and bolts, a check valve's direction, wall and floor crossings, sizes that follow the sheet (small lines leave much
   of an A3 empty). They are drawn from two of the four corners; a line with a valve hidden by its own pipe from both gets no sheet, with a warning.
   Lines from other tools' files only when their pieces are joined through ports: tried on none yet. ISO 6412 wasn't read; the conventions come from
@@ -91,6 +94,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Every drawing sheet also as DXF for CAD: real size, named layers, text as text, title block on a layout (check `dxf`) | The first check passed with a valve missing from a plan: it looked for dark spots, and thin lines are only grey on the picture. It also missed two kinds on one layer, because cut walls are outlined twice. Plant faults on a real job and look at each one that isn't reported. One noisy sheet had filled the report and hidden three others: keep a few faults per sheet. The library (`ezdxf`) was already installed with build123d |
 | 2026-12-24 | Names of lines and valves on elevations and sections, of valves on plans (check `pipe_views`) | The first plant room failed: seen from above, the middle of a valve on a riser is its open bore, so the line from its name ended on nothing. Looking then found a name written on its own pipe and two across a wall's edge, which no check minds. The tests also showed that a job asking for elevations only got plans as well. The oldest plant room then failed too: a pipe glimpsed through the gap round another got a name, and a dot on a pipe's very edge lay on the pipe behind it |
 | 2026-12-24 | Beams, rafters and braces above a plan's cut dashed on it (check `beam_plans`) | A test that expected nothing upstairs found an old fault: an empty floor got a plan cut at height 0, showing the floor below. It now gets none. Ask of every drawing what it shows where there is nothing to show |
 | 2026-12-24 | Equipment as outlines on plans and sections, round faces without lines between their flat strips (check `equipment`) | The list had the cause wrong: the tank was black because cut parts are filled like walls, not because of its strips. Look at the drawing before trusting the list. The new check first looked 4 m to the side on sections and said nothing about the tank, which hid behind its own cut; only its other half, on the walls, gave that away. A check needs an example in which its subject can be seen. A second example (the office skid) then found strip lines kept because of an edge hidden behind them |

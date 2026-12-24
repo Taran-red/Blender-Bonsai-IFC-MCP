@@ -660,7 +660,7 @@ def c_drawings():
         left, top, wide, _ = boxes[file]
         return lambda q: (left + (q[0] - vx) * wide / vw, top + (q[1] - vy) * wide / vw)
 
-    sheets.update(gray=gray, views=[], plans=[], schedules=[], isometrics=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
+    sheets.update(pixel=pixel, gray=gray, views=[], plans=[], schedules=[], isometrics=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
     for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
         if view["kind"] == "schedule":  # a table: c_schedule compares it with the model
@@ -1410,6 +1410,31 @@ def mixed_up(pipes, valves):
     return [f"the labels {t['text']!r} and {o['text']!r} are drawn over each other" for t in pipes for o in valves if pk.meet(t["box"], o["box"])]
 
 
+def c_dxf():
+    """The DXF of every sheet: read back on its own and compared with the sheet it was made from and with how that looks."""
+    from xml.dom import minidom
+
+    import dxfcheck as dk
+    problems, rows, error = [], [], folder / "dxf_error.json"
+    if error.is_file():
+        problems.append("writing the DXF files failed: " + json.loads(error.read_text(encoding="utf-8"))["error"])
+    placed = {v["name"]: v for v in sheets["views"]}
+    for view in native["drawings"]["views"]:
+        file = folder / Path(view["file"]).with_suffix(".dxf").name
+        if not file.is_file():
+            problems.append(f"{view['name']} has no DXF")
+            continue
+        root, flat = minidom.parse(str(folder / view["file"])).documentElement, view["kind"] in ("schedule", "isometric")
+        if not flat and view["name"] not in placed:
+            problems.append(f"{view['name']}: its place in the model isn't known, so its DXF can't be checked")
+            continue
+        read = dk.read(file)
+        problems += [f"{view['name']}: {p_}" for p_ in dk.problems(root, read, None if flat else placed[view["name"]]["place"], 1.0 if flat else sheets["scale"],
+                                                                   sheets["gray"], sheets["pixel"](root, view["file"]))]
+        rows.append({"file": file.name, "entities": len(read["entities"]), "layers": sorted({e["layer"] for e in read["entities"]} - {"Viewport", "VIEWPORTS"})})
+    return not problems, {"rows": rows, "problems": problems[:40], "found": len(problems)}
+
+
 def c_pipe_views():
     """Pipes on elevations and sections: every line and every valve the job made that shows there has its name once, beside a part of it that
     can be seen; what is hidden has none; all of it readable on the rendered sheet and clear of other words."""
@@ -1903,6 +1928,7 @@ try:
         check("drawings", c_drawings)
         if sheets:
             check("schedule", c_schedule)
+            check("dxf", c_dxf)
         if sheets.get("views") and any(e.is_a(k) for e in scene()["elements"] for k in ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy")):
             check("equipment", c_equipment)
         if sheets.get("plans") and loose_members():

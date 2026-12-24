@@ -36,7 +36,7 @@ ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blen
           "blender/framing.py", "blender/framecheck.py",
           "blender/piping.py", "blender/piperoute.py", "blender/pipesupport.py", "blender/pipework.py", "blender/pipecheck.py",
           "blender/pipeplan.py", "blender/pipeviews.py", "blender/pipeplancheck.py", "blender/isometric.py", "blender/isocheck.py",
-          "blender/equipment.py", "blender/equipmentcheck.py", "blender/beamplan.py"]
+          "blender/equipment.py", "blender/equipmentcheck.py", "blender/beamplan.py", "blender_mcp/dxf.py", "blender/dxfcheck.py"]
 
 
 class Rejected(ValueError):
@@ -319,6 +319,11 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                     render.render(attempt)
                 except (OSError, TimeoutError, subprocess.SubprocessError) as exc:
                     atomic(attempt / "render_error.json", {"error": shorten(f"{type(exc).__name__}: {exc}", 600)})
+                try:
+                    from . import dxf  # here, not at the top: only jobs with drawings need it
+                    dxf.write(attempt)
+                except Exception as exc:  # the verifier's dxf check fails and passes this on
+                    atomic(attempt / "dxf_error.json", {"error": shorten(f"{type(exc).__name__}: {exc}", 600)})
             vcode, vtimed = bounded(hostmod.blender_command(ROOT / "blender" / "verifier.py", attempt),
                                     attempt / "verify.log", verify_timeout, progress)
             t3 = time.time()
@@ -338,7 +343,7 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                 names = ["job.json", "native.json", "evidence.json", pinned["outputs"]["model"]]
                 names += [p.name for p in attempt.glob("preview*.png")]
                 names += declared_outputs(pinned)
-                names += [p.name for p in attempt.glob("drawing-*.svg")]
+                names += [p.name for kind in ("svg", "dxf") for p in attempt.glob(f"drawing-*.{kind}")]
                 names += [p.name for p in attempt.glob("clashes.bcf")]  # allowed clashes (max > 0) still get issues
                 accepted = snapshot(attempt, names)
             except (OSError, ValueError) as exc:

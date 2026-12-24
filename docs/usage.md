@@ -184,6 +184,12 @@ near the building? By default it only warns (`warnings` in the result, and the p
   view at the scale. Name a size and leave `scale` out, and the finest usual scale that fits is chosen (1:50, 1:100, ...).
   Give both and they are kept; if the drawings don't fit, the job fails and says which size or scale would. `"fit"` cuts
   each sheet to its drawing. Print `drawings.pdf` at 100 % ("actual size") to keep the scale.
+- **DXF for CAD**: every sheet also comes as `drawing-*.dxf`, to work on in AutoCAD and other CAD programs. Plans, elevations and
+  sections are drawn at real size in millimetres in model space, a plan at the model's own x and y, so that several plans lie over each other. The
+  title block and notes are on a layout that shows the drawing at the sheet's scale. Isometrics and the schedule are drawn in the size
+  of their paper. What a plan or section cuts, the dimensions, names, tags and the title block have a layer for each kind; everything seen beyond the cut,
+  and nearly all of an elevation, is on one layer, *Outlines*. Lines keep their weights, and words
+  are text you can edit. Dimensions are lines and text, not linked to what they measure.
 - **Dimensions** (on unless `false`): openings, set-backs, walls and overall sizes around each plan, every room's
   clear sizes inside it (both arms of an L-shaped room), and the width and place of doors between rooms; storey levels, heights and
   the overall width on elevations and sections. In millimetres; levels in metres. Outside dimensions run to the outer faces
@@ -225,7 +231,7 @@ Everything is published to `runs/<job_id>/verified/`:
 | `evidence.json` | Always: every check with its numbers |
 | `quantities.csv` | `outputs.quantities` |
 | `<name>.step` | `outputs.step` |
-| `drawing-*.svg`, `drawings.png`, `drawings.pdf` | `outputs.drawings` |
+| `drawing-*.svg`, `drawings.png`, `drawings.pdf`, `drawing-*.dxf` | `outputs.drawings` |
 | `pipes.csv` | The job has pipe runs: pipe per line with cut lengths, bends, tees, flanges |
 | `schedule.csv` | With drawings, when the model has doors or windows |
 | `clashes.bcf` | Any clash found (open it in a BIM tool) |

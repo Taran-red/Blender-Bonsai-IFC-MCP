@@ -36,7 +36,8 @@ clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (re
 out again from the model's TrueNorth; each swing door's arc looked for at its own hinge; every dimension's number, ends
 and visibility checked, and that it doesn't run hidden along another line; beside a curved wall the length round its face, the arc sign, and a radius whose line points at the centre; the rooms found again from the cut walls, each arm measured both ways, and the doors between them placed; the paper's size, in the PDF
 too, with nothing outside the frame or over the title block), by `blender/drawcheck.py`,
-which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
+which shares no code with the drawing generator), the DXF of each sheet (its raw codes read without a DXF library, then places, sizes, words and layers compared with the sheet, and with how it looks
+when rendered: nothing missing and nothing hidden drawn, in `blender/dxfcheck.py`), swing doors in the model (operation type, host wall, side and
 hinge), the door and window schedule (sheet, CSV and tags against the doors and windows as measured, in
 `blender/schedulecheck.py`), columns and beams, level or sloping (place, slope, length, end cuts and cross-section against its own table of published sections, in
 `blender/framecheck.py`), pipe runs (each piece's open ends, sizes, bends, reducers, valves, wall holes and supports, how they meet each other and the equipment's nozzles, and
