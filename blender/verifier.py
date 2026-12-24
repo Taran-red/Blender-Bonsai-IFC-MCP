@@ -688,6 +688,8 @@ def c_drawings():
         u, w = axes(group)
         plane = np.array(json.loads(group.getAttribute("ifc:plane")))
         row = {"view": view["name"], "file": view["file"]}
+        if view["kind"] == "plan" and plane[2, 3] * 1000 <= placement_mm(ifc.by_guid(view["storey"]))[2, 3] + 1:
+            problems.append(f"{view['name']}: cut {plane[2, 3]:.2f} m up, not above its own floor: it shows another one")
         a, b, pieces = None, None, {}
         if view["kind"] == "plan":
             plan_height[view["storey"]] = plane[2, 3] * 1000
@@ -1358,6 +1360,35 @@ def c_equipment():
     return not problems, {"parts": len(machines), "of_flat_faces": len(round_ones), "views": rows, "problems": problems[:12], "found": len(problems), **extra}
 
 
+def loose_members():
+    """The beams, rafters and braces that aren't part of a curtain wall, a railing, a stair or the like."""
+    def whole(e):
+        while (e := next((r.RelatingObject for r in e.Decomposes), None)) is not None:
+            yield e
+    return [e for e in scene()["elements"] if (e.is_a("IfcBeam") or e.is_a("IfcMember")) and not
+            any(w.is_a(k) for w in whole(e) for k in ("IfcCurtainWall", "IfcRailing", "IfcStair", "IfcRamp", "IfcDoor", "IfcWindow"))]
+
+
+def c_beam_plans():
+    """Beams, rafters and braces on the plans: between a plan's cut and the next floor each is dashed where it is and nowhere else, visibly."""
+    import pipeplancheck as pk
+    members = {e.GlobalId: (e.Name or e.is_a(), fine(e)) for e in loose_members()}
+    levels = sorted(placement_mm(st)[2, 3] for st in ifc.by_type("IfcBuildingStorey"))
+    problems, rows = [], []
+    for plan in sheets["plans"]:
+        floor = placement_mm(ifc.by_guid(plan["storey"]))[2, 3]
+        top = min((z for z in levels if z > floor + 1), default=np.inf)
+        drawn = pk.beams(plan["root"])
+        wrong = [f"{name} {p_}" for g, (name, mesh) in members.items() if len(mesh[1]) for p_ in pk.outline_problems(drawn.get(g), [mesh], plan["cut"], top, plan["place"], cap=None)]
+        wrong += ["a dashed outline belongs to no beam" for g in drawn if g not in members]
+        if plan["px"]:
+            wrong += [f"{members[g][0]}: its dashed outline is in the file but not visible on the rendered sheet" for g, r in drawn.items()
+                      if g in members and pk.ink(sheets["gray"], plan["px"], pk.along(r)[0]) < 0.4]
+        rows.append({"view": plan["name"], "dashed": len(drawn)})
+        problems += [f"{plan['name']}: {p_}" for p_ in wrong]
+    return not problems, {"beams": len(members), "rows": rows, "problems": problems[:12], "found": len(problems)}
+
+
 def c_pipe_plans():
     """Pipes on the plans: between a plan's cut and the next floor each line is dashed where its pipes are, and nowhere else; each run the
     job made has its name and size beside it on its storey; all of it visible on the rendered sheet and clear of other words."""
@@ -1818,6 +1849,8 @@ try:
             check("schedule", c_schedule)
         if sheets.get("views") and any(e.is_a(k) for e in scene()["elements"] for k in ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy")):
             check("equipment", c_equipment)
+        if sheets.get("plans") and loose_members():
+            check("beam_plans", c_beam_plans)
         if sheets.get("plans") and pipe_lines():
             check("pipe_plans", c_pipe_plans)
         if "isometrics" in sheets and (sheets["isometrics"] or of_kind("pipe") or (native.get("drawings") or {}).get("isometrics_left_out")):

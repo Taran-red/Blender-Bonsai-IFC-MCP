@@ -37,6 +37,15 @@ def read(root):
     return outlines, found
 
 
+def beams(root):
+    """{a beam's guid: its dashed outline's closed rings}."""
+    out = {}
+    for g in root.getElementsByTagName("g"):
+        if g.getAttribute("class") == "blender-mcp-overbeam":
+            out.setdefault(g.getAttribute("data-beam"), []).extend(_points(part) for p in g.getElementsByTagName("path") for part in p.getAttribute("d").split("M")[1:])
+    return out
+
+
 def closed(mesh):
     """A pipe's mesh with a disc over each end that is open upwards or downwards: from above it reads as solid."""
     verts, faces = np.asarray(mesh[0], float), np.asarray(mesh[1], int)
@@ -105,9 +114,9 @@ def along(rings, step=0.5):
     return np.concatenate(points), np.concatenate(square)
 
 
-def outline_problems(rings, meshes, lo, hi, place):
-    """What is wrong with the dashed outline of one line of pipe between two heights."""
-    tri, z = _paper([closed(m) for m in meshes], lo, hi, place)
+def outline_problems(rings, meshes, lo, hi, place, cap=closed):
+    """What is wrong with the dashed outline of one line of pipe between two heights; of a beam without cap, which fills pipes' open ends."""
+    tri, z = _paper([cap(m) for m in meshes] if cap else meshes, lo, hi, place)
     e, f = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
     wide = np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) > 1e-5  # the side of a riser covers nothing
     tri, z = tri[wide], z[wide]

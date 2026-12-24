@@ -16,6 +16,7 @@ import elements  # noqa: E402
 import pipeplancheck as pk  # noqa: E402
 import pipeplan  # noqa: E402
 import pipework  # noqa: E402
+import ifcopenshell.api.root  # noqa: E402
 from common import Resolver  # noqa: E402
 
 
@@ -91,3 +92,10 @@ def test_a_valve_s_outline_has_no_spikes(kind):
     short = [round(float(d) * 50, 2) for r in rings for d in np.linalg.norm(np.roll(r, -1, 0) - r, axis=1) if d * 50 < 0.5]
     assert short == []
     assert pk.outline_problems(rings, meshes, 1200, np.inf, place) == []
+
+
+def test_an_empty_storey_gets_no_plan_from_the_pipes_below_it(tmp_path):
+    p = plant()
+    for w in [w for w in p.ifc.by_type("IfcWall") if w.Name.startswith("Wu")]:
+        ifcopenshell.api.root.remove_product(p.ifc, product=w)
+    assert len(plans(p, tmp_path)) == 1

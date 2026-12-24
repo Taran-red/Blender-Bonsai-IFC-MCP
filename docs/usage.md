@@ -196,6 +196,8 @@ near the building? By default it only warns (`warnings` in the result, and the p
   listed with sizes, sill heights, storeys and quantities on a last sheet and in `schedule.csv`. The mark stands beside each one
   on the plans: a circle for doors, a hexagon for windows, dashed for a window above the plan's cut. Plans at scales smaller
   than 1:200 have no room for tags. The model itself isn't changed.
+- **Beams**, rafters and braces above a plan's cut and below the next floor are dashed, and a note on the plan says so. They aren't named. A
+  floor with nothing of its own gets no plan.
 - **Pipes** on plans: a pipe above the plan's cut (1.2 m over the floor) and below the next floor is dashed, and every line made
   by the `pipe` operation has its name and size beside it ("P-103 DN100"), or at the end of a thin line with a dot on the pipe
   where there is no room. Not at scales smaller than 1:200. When a name fits nowhere the job fails: draw at a larger scale.

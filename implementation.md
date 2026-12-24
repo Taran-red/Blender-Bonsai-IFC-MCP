@@ -27,8 +27,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Beams and rafters above the cut** are missing from floor plans | A plan of the steel frame shows columns and no beams, without saying so. Pipes above the cut are already drawn dashed | Each beam, rafter and brace between the cut and the next floor is dashed on its plan, and a check of its own finds one that is missing or out of place | M |
-| 2 | **Line names on elevations and sections**, and valve names on plans | Plans name the lines and isometrics name the valves; the other drawings leave the reader to guess which pipe is which | Every line that shows on an elevation or section has its name once, checked as on plans; so has every valve on a plan | M |
+| 1 | **Line names on elevations and sections**, and valve names on plans | Plans name the lines and isometrics name the valves; the other drawings leave the reader to guess which pipe is which | Every line that shows on an elevation or section has its name once, checked as on plans; so has every valve on a plan | M |
 
 ## Later
 
@@ -50,6 +49,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Roofs: dormers, roof windows, wings with their own pitch or eaves height.
 - Beams: rolled about their own line, curved, notched over a support (birdsmouth), cut to any other angle, a whole set of rafters fitted to a
   roof in one step, slopes and lengths written on elevations, pipes hung from sloping beams, rafters and braces (a support needs a level face, on a beam).
+- Beams on plans: names or section sizes beside them, a single centre line at small scales, plates and other parts of a frame above the cut,
+  the edges of roofs and slabs above it. A beam right over a wall is dashed on black, where it can't be seen.
 - The beams check lists the first 12 problems only, without saying that there are more.
 - Steel sections by name beyond HEA, HEB and IPE (UPN, L, RHS, CHS).
 - Dimensions beside slanting and curved walls: openings in walls that are neither straight nor round (one bent wall in a file from another
@@ -86,6 +87,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Beams, rafters and braces above a plan's cut dashed on it (check `beam_plans`) | A test that expected nothing upstairs found an old fault: an empty floor got a plan cut at height 0, showing the floor below. It now gets none. Ask of every drawing what it shows where there is nothing to show |
 | 2026-12-24 | Equipment as outlines on plans and sections, round faces without lines between their flat strips (check `equipment`) | The list had the cause wrong: the tank was black because cut parts are filled like walls, not because of its strips. Look at the drawing before trusting the list. The new check first looked 4 m to the side on sections and said nothing about the tank, which hid behind its own cut; only its other half, on the walls, gave that away. A check needs an example in which its subject can be seen. A second example (the office skid) then found strip lines kept because of an edge hidden behind them |
 | 2026-12-24 | Piping isometrics: a sheet per line with lengths, heights, ends, supports, numbered parts and bill of materials (`isometrics`) | 36 tests passed and the first real plant room still found three faults: pumps are assemblies without a shape of their own, a valve on a 45° pipe is hidden by it from the usual corner, and the browser that prints the PDF sometimes never exits. Then looking at the sheets found a fourth: eccentric reducers had no length, and the check had been told to accept that. An exception written into a check needs a reason a reader of the drawing would accept. The older plant rooms then failed on a sheet that was fine: small slanting print blurs to more grey than the check allowed, so it now measures how light the print is |
 | 2026-12-24 | Speed with finely curved STEP parts: on the plant room with a rounded tank, drawings take 30% less time (37 to 26 s) and the checks 17% less (56 to 46 s), with the same drawings and the same evidence | The entry was wrong: a rounded tank took no longer than a chamfered one, because the chamfered one came in as triangles too, against what its own script said. Measure before believing the list. The time went elsewhere: into finding a place for two dimensions among 11,000 lines, and into measuring the same parts again for each check. The first speed test passed on the old code: lines spread evenly let it stop early, a real part bunches them. Single runs promised twice as much: this PC's speed varies by a third, so run old and new code in turn |

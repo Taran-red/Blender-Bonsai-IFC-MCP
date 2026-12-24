@@ -17,6 +17,7 @@ import re
 from datetime import date
 from xml.dom import minidom
 
+import beamplan
 import dimensions
 import equipment
 import isometric
@@ -385,7 +386,7 @@ def doors_by_storey(ifc):
     return out
 
 
-def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ())):
+def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ()), beams=None):
     """Every view as the engine draws it at a scale, cleaned up, in sheet order: (the SVG's attributes, its defs and
     styles, [(group, (kind, name, storey), names of redrawn elements)])."""
     import ifcopenshell.draw as draw
@@ -403,6 +404,8 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, soli
         info = view_info(g, north)
         if not info:
             continue
+        if info[0] == "plan" and (lambda low, _, level: low <= level + 1)(*above(model, g, info[2])):
+            continue  # nothing on this storey: the engine cuts it at height 0, and what it shows is another floor
         for part in g.getElementsByTagName("g") if info[0] == "plan" else ():
             guid = part.getAttribute("ifc:guid")
             if part.getAttribute("class") == "IfcDoor" and guid not in own_doors.get(info[2], ()):
@@ -413,6 +416,11 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, soli
         if solids[0]:
             equipment.drop_strips(g, *solids, json.loads(g.getAttribute("ifc:plane")), json.loads(g.getAttribute("ifc:matrix3")), scale)
         equipment.outline(ifc, g)
+        if beams and info[0] == "plan":
+            low, high, _ = above(model, g, info[2])
+            dashed = beamplan.drawn(g.ownerDocument, beams, low, high, on_plan(g, scale))
+            if dashed.childNodes:
+                g.appendChild(dashed)
         if pipes and info[0] == "plan":
             show_pipes(g, info[2], pipes, model, scale)
         if paper_points(g):
@@ -457,13 +465,17 @@ def on_plan(g, scale):
                       page[1][2] - sum((v - plane[i][3] * 1000) * plane[i][1] for i, v in enumerate(q[:2])) / scale)
 
 
+def above(model, g, storey):
+    """Between which heights a plan shows things dashed, from its cut to the next floor, and its own floor's height (world mm)."""
+    import ifcopenshell.util.placement as up
+    level = float(up.get_local_placement(model.ifc.by_guid(storey).ObjectPlacement)[2][3]) * model.unit
+    return json.loads(g.getAttribute("ifc:plane"))[2][3] * 1000, min((z for z, _ in model.storeys if z > level + 1), default=math.inf), level
+
+
 def show_pipes(g, storey, lines, model, scale):
     """Add to a plan what the engine leaves out of it: the pipes between its cut and the next floor, dashed, and beside every line of
     pipe on this storey its name. In the plan's own group, so that dimensions and tags keep clear of both."""
-    import ifcopenshell.util.placement as up
-    level = float(up.get_local_placement(model.ifc.by_guid(storey).ObjectPlacement)[2][3]) * model.unit
-    cut, spot, doc = json.loads(g.getAttribute("ifc:plane"))[2][3] * 1000, on_plan(g, scale), g.ownerDocument
-    top = min((z for z, _ in model.storeys if z > level + 1), default=math.inf)
+    (cut, top, level), spot, doc = above(model, g, storey), on_plan(g, scale), g.ownerDocument
     solids, others, taken = [], [], words_on(g, 2.5, 0.6)
     for part in g.getElementsByTagName("g"):
         what = part.getAttribute("class")
@@ -618,9 +630,10 @@ def make(ifc, folder, spec, job_id, model_name):
     listed = (schedule.rows(items), items) if items else None
     pipes = pipeplan.collect(ifc) if "plans" in views else []
     solids = equipment.solids(ifc, model)
+    beams = beamplan.collect(ifc, model) if "plans" in views else {}
 
     def draw_at(scale):
-        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids)
+        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids, beams)
         return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME
@@ -646,7 +659,7 @@ def make(ifc, folder, spec, job_id, model_name):
             h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
             y0 = box[1] - MARGIN - FRAME
         x0 = (box[0] + box[2] - w) / 2
-        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if kind == "plan" and pipes else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
+        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if kind == "plan" and pipes else "") + (beamplan.CSS if kind == "plan" and beams else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
         new.appendChild(doc.importNode(g, True))
         if lay["dims"].childNodes:
             new.appendChild(lay["dims"])
@@ -660,8 +673,9 @@ def make(ifc, folder, spec, job_id, model_name):
                 kinds = [n_.getAttribute("class").split() for n_ in lay["dims"].getElementsByTagName("g")]
                 says += [ANGLED_NOTE] if any("angled" in k and "curved" not in k for k in kinds) else []
                 says += [CURVED_NOTE] if any("curved" in k for k in kinds) else []
-        if any(n_.getAttribute("class") == "blender-mcp-overhead" for n_ in g.getElementsByTagName("g")):
-            says.append(pipeplan.NOTE)
+        dashed = [what for what, name in (("beams", "blender-mcp-overbeam"), ("pipes", "blender-mcp-overhead")) if any(n_.getAttribute("class") == name for n_ in g.getElementsByTagName("g"))]
+        if dashed:
+            says.append(pipeplan.NOTE.format(" and ".join(dashed)))
         if says:
             note = doc.createElement("text")
             for k, v in (("class", "blender-mcp-note"), ("x", f"{x0 + border + 2:.3f}"), ("y", f"{y0 + h - border - TITLE_H - 1.5:.3f}")):

@@ -20,7 +20,7 @@ CSS = """
 .blender-mcp-pipe-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
 .blender-mcp-pipe-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
 """
-NOTE = "Dashed: pipes above the plan's cut."
+NOTE = "Dashed: {} above the plan's cut."
 
 
 # ---- what there is
@@ -127,14 +127,14 @@ def _line(points):
     return "M" + " L".join(f"{x:.3f},{y:.3f}" for x, y in points)
 
 
-def drawn(doc, shapes, spot):
+def drawn(doc, shapes, spot, what="overhead", key="data_line"):
     """The dashed outlines as a group. shapes: {a line's guid: its overhead shape}; spot: world mm -> paper."""
     m, o = _flat(spot)
-    g = _node(doc, "g", cls="blender-mcp-overheads")
+    g = _node(doc, "g", cls=f"blender-mcp-{what}s")
     for guid, shape in shapes.items():
         rings = [r for p in shapely.get_parts(shape) if not p.is_empty for r in (p.exterior, *p.interiors)]
         if rings:
-            one = _node(doc, "g", cls="blender-mcp-overhead", data_line=guid)
+            one = _node(doc, "g", cls=f"blender-mcp-{what}", **{key: guid})
             one.appendChild(_node(doc, "path", d=" ".join(_line(np.array(r.coords)[:, :2] @ m.T + o) for r in rings)))
             g.appendChild(one)
     return g
