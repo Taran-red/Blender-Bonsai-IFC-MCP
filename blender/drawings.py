@@ -22,6 +22,7 @@ import numpy as np
 import beamplan
 import dimensions
 import equipment
+import equipnames
 import highwindows
 import isometric
 import paper as papers
@@ -136,7 +137,7 @@ def paper_points(node):
             pts = list(zip(nums[0::2], nums[1::2]))
         out += pts
     for t in node.getElementsByTagName("text"):
-        if t.parentNode.getAttribute("class") in ("blender-mcp-pipe-label", "blender-mcp-valve-label", "blender-mcp-height-label"):
+        if t.parentNode.getAttribute("class") in ("blender-mcp-pipe-label", "blender-mcp-valve-label", "blender-mcp-height-label", "blender-mcp-equipment-label"):
             out += corners(t, pipeplan.TEXT, 0.58)
             continue
         try:
@@ -390,7 +391,7 @@ def doors_by_storey(ifc):
     return out
 
 
-def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ()), beams=None, openings=None):
+def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids=((), ()), beams=None, openings=None, machines=()):
     """Every view as the engine draws it at a scale, cleaned up, in sheet order: (the SVG's attributes, its defs and
     styles, [(group, (kind, name, storey), names of redrawn elements)])."""
     import ifcopenshell.draw as draw
@@ -433,6 +434,10 @@ def engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, soli
                 g.appendChild(dashed)
         if pipes and info[0] == "plan":
             show_pipes(g, info[2], pipes, model, scale)
+        if machines and info[0] == "plan" and scale <= schedule.FINEST_WITHOUT_TAGS:  # here, so that dimensions and tags keep clear of them
+            named = equipnames.names(g.ownerDocument, g, "plan", above(model, g, info[2])[2], machines, everything(model), scale, words_on(g, 2.5, 0.6))
+            if named:
+                g.appendChild(named)
         if paper_points(g):
             found.append((g, info, redrawn))
     order = {"plan": 0, "elevation": 1, "section": 2}
@@ -532,6 +537,18 @@ def name_groups(doc, placed, heights=()):
     return [pipeplan.labels(doc, t, kind) for t, kind in ((lines, "pipe"), (valves, "valve"), (heights, "height")) if t]
 
 
+def strip(a, b):
+    """A thin box along the line a-b, for what may not be covered."""
+    long = math.dist(a, b)
+    x, y = (-0.2 * (b[1] - a[1]) / long, 0.2 * (b[0] - a[0]) / long) if long > 1e-6 else (0.2, 0.2)
+    return [(a[0] + x, a[1] + y), (b[0] + x, b[1] + y), (b[0] - x, b[1] - y), (a[0] - x, a[1] - y)]
+
+
+def dims_taken(dims):
+    """The outlines that dimensions take: their numbers and their lines."""
+    return words_on(dims, dimensions.TEXT, 0.556) + [strip(a, b) for p in dims.getElementsByTagName("path") for a, b in pieces_of(p.getAttribute("d")) if math.dist(a, b) > 1e-6]
+
+
 def name_view(doc, g, kind, dims, lines, parts, scale, storeys):
     """The names on an elevation or a section, clear of its dimensions: one for every line of pipe and every valve it shows (a list of
     groups), and the height of every level stretch. parts: [(id, verts, faces)] of everything in the model, world mm."""
@@ -546,12 +563,7 @@ def name_view(doc, g, kind, dims, lines, parts, scale, storeys):
             solids.append(edges)
         else:
             others += edges
-    taken = words_on(g, 2.5, 0.6) + words_on(dims, dimensions.TEXT, 0.556)
-    for a, b in (e for p in dims.getElementsByTagName("path") for e in pieces_of(p.getAttribute("d"))):
-        long = math.dist(a, b)
-        if long > 1e-6:
-            x, y = -0.2 * (b[1] - a[1]) / long, 0.2 * (b[0] - a[0]) / long
-            taken.append([(a[0] + x, a[1] + y), (b[0] + x, b[1] + y), (b[0] - x, b[1] - y), (a[0] - x, a[1] - y)])
+    taken = words_on(g, 2.5, 0.6) + dims_taken(dims)
     named, levels = [], []
     for ln in lines:
         if not ln["text"]:
@@ -593,16 +605,22 @@ def tag_view(doc, g, storey, dims, listed, scale):
     return schedule.tags(doc, drawn) if drawn else None
 
 
-def lay_out(found, model, scale, north, dimensioned, listed=None, pipes=()):
+def everything(model, pipes=()):
+    """[(id, verts, faces)] of every element with a shape, world mm. pipes: pipeplan.collect(), whose finer meshes are used."""
+    in_line, parts = {i: p for ln in pipes for i, p in zip(ln["ids"], ln["parts"])}, []
+    for el in model.ifc.by_type("IfcElement"):
+        if el.Representation and not el.is_a("IfcFeatureElement"):
+            verts, faces = in_line[el.id()][:2] if el.id() in in_line else model.mesh(el)
+            if len(faces):
+                parts.append((el.id(), verts, faces))
+    return parts
+
+
+def lay_out(found, model, scale, north, dimensioned, listed=None, pipes=(), machines=()):
     """What stands around each view: [{"doc", "dims" (group), "tags" (group or None), "names" (groups), "arrow", "box" (paper, all of it), "bare" (paper, the view)}]."""
     out, parts = [], []
-    if any(ln["text"] for ln in pipes) and scale <= schedule.FINEST_WITHOUT_TAGS and any(info[0] != "plan" for _, info, _ in found):
-        in_line = {i: p for ln in pipes for i, p in zip(ln["ids"], ln["parts"])}
-        for el in model.ifc.by_type("IfcElement"):
-            if el.Representation and not el.is_a("IfcFeatureElement"):
-                verts, faces = in_line[el.id()][:2] if el.id() in in_line else model.mesh(el)
-                if len(faces):
-                    parts.append((el.id(), verts, faces))
+    if (machines or any(ln["text"] for ln in pipes)) and scale <= schedule.FINEST_WITHOUT_TAGS and any(info[0] != "plan" for _, info, _ in found):
+        parts = everything(model, pipes)
     for g, (kind, _, storey), _ in found:
         doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
         bare = box = extent(g)
@@ -620,6 +638,11 @@ def lay_out(found, model, scale, north, dimensioned, listed=None, pipes=()):
                     around = (x - r, y - r, x + r, y + r)
                 box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
         names = name_view(doc, g, kind, dims, pipes, parts, scale, model.storeys) if parts and kind != "plan" else []
+        if machines and parts and kind != "plan":
+            taken = words_on(g, 2.5, 0.6) + [w for n in names for w in words_on(n, pipeplan.TEXT, 0.58)] + dims_taken(dims)
+            taken += [strip(a, b) for n in names for p in n.getElementsByTagName("path") for a, b in pieces_of(p.getAttribute("d"))]
+            named = equipnames.names(doc, g, kind, None, machines, parts, scale, taken)
+            names += [named] if named else []
         for n in names:
             around = extent(n)
             box = (min(box[0], around[0]), min(box[1], around[1]), max(box[2], around[2]), max(box[3], around[3]))
@@ -715,10 +738,11 @@ def make(ifc, folder, spec, job_id, model_name):
     solids = equipment.solids(ifc, model)
     beams = beamplan.collect(ifc, model) if "plans" in views else {}
     openings = highwindows.collect(ifc, model) if "plans" in views else {}
+    machines = equipnames.collect(ifc, model, every=bool(spec.get("equipment"))) if views and spec.get("equipment", bool(equipnames.PLACED)) else []
 
     def draw_at(scale):
-        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids, beams, openings)
-        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed, pipes)
+        drawn = engine_views(ifc, model, views, scale, own_doors, stairs, north, pipes, solids, beams, openings, machines)
+        return drawn, lay_out(drawn[2], model, scale, north, spec.get("dimensions", True), listed, pipes, machines)
     scale, (attributes, keep, found), laid, sheet_size = on_paper(draw_at, spec)
     border = papers.BORDER if sheet_size else FRAME
     tables = []
@@ -726,7 +750,11 @@ def make(ifc, folder, spec, job_id, model_name):
         schedule.write_csv(folder / "schedule.csv", listed[0])
         tables = schedule.pages(listed[0], sheet_size[2] - 2 * (border + papers.PAD) - TITLE_H if sheet_size else math.inf)
     runs, too_long = isometrics(ifc, spec, sheet_size, north) if spec.get("isometrics", bool(pipework.RUNS)) else ([], {})
-    total, out, used = len(found) + len(tables) + len(runs), [], set()
+    machine_rows = equipnames.rows(machines)
+    if machine_rows:
+        equipnames.write_csv(folder / "equipment.csv", machine_rows)
+    lists = equipnames.pages(machine_rows, sheet_size[2] - 2 * (border + papers.PAD) - TITLE_H if sheet_size else math.inf) if machine_rows else []
+    total, out, used = len(found) + len(tables) + len(lists) + len(runs), [], set()
     for sheet, ((g, (kind, name, storey), redrawn), lay) in enumerate(zip(found, laid), 1):
         file = f"drawing-{slug(name)}.svg"
         n = 2
@@ -743,7 +771,7 @@ def make(ifc, folder, spec, job_id, model_name):
             h = box[3] - box[1] + 2 * (MARGIN + FRAME) + TITLE_H
             y0 = box[1] - MARGIN - FRAME
         x0 = (box[0] + box[2] - w) / 2
-        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if pipes else "") + (beamplan.CSS if kind == "plan" and beams else "") + (highwindows.CSS if kind == "plan" and openings else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
+        new = empty_sheet(doc, attributes, keep, dimensions.CSS + schedule.CSS + (pipeplan.CSS if pipes or machines else "") + (beamplan.CSS if kind == "plan" and beams else "") + (highwindows.CSS if kind == "plan" and openings else "") + (ELEVATION_CSS if kind == "elevation" else ""), x0, y0, w, h)
         new.appendChild(doc.importNode(g, True))
         if lay["dims"].childNodes:
             new.appendChild(lay["dims"])
@@ -786,6 +814,8 @@ def make(ifc, folder, spec, job_id, model_name):
             view["redrawn"] = redrawn
         if g.getAttribute("data-no-height"):
             view["no_height"] = json.loads(g.getAttribute("data-no-height"))
+        if g.getAttribute("data-no-name"):
+            view["no_name"] = json.loads(g.getAttribute("data-no-name"))
         if arrow:
             view["north_arrow"] = True
         out.append(view)
@@ -802,6 +832,24 @@ def make(ifc, folder, spec, job_id, model_name):
         file = f"drawing-{slug(name)}.svg"
         (folder / file).write_text(doc.toxml(), encoding="utf-8")
         out.append({"file": file, "kind": "schedule", "name": name, "storey": None, "elements": 0, "paper_mm": [round(w, 1), round(h, 1)]})
+    for n, page in enumerate(lists, 1):
+        name = "Equipment list" + (f" {n}" if len(lists) > 1 else "")
+        w, h = sheet_size[1:] if sheet_size else (schedule.WIDE + 2 * (MARGIN + FRAME), equipnames.tall(page) + 2 * (MARGIN + FRAME) + TITLE_H)
+        pad = papers.PAD if sheet_size else MARGIN
+        doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
+        new = empty_sheet(doc, attributes, [], schedule.CSS, 0.0, 0.0, w, h)
+        new.appendChild(equipnames.table(doc, page, border + pad, border + pad))
+        note = doc.createElement("text")
+        for k, v in (("class", "blender-mcp-note"), ("x", f"{border + 2:.3f}"), ("y", f"{h - border - TITLE_H - 1.5:.3f}")):
+            note.setAttribute(k, v)
+        note.appendChild(doc.createTextNode(equipnames.NOTE))
+        new.appendChild(note)
+        fields = [f for f in title_fields(ifc, spec, scale, len(found) + len(tables) + n, total) if f[0] != "scale"]
+        new.appendChild(title_block(doc, border, border, w - border, h - border, name, fields, f"{model_name}   job {job_id}", None))
+        file = f"drawing-{slug(name)}.svg"
+        used.add(file)
+        (folder / file).write_text(doc.toxml(), encoding="utf-8")
+        out.append({"file": file, "kind": "equipment", "name": name, "storey": None, "elements": len(page), "paper_mm": [round(w, 1), round(h, 1)]})
     for n, (line, doc, drawn) in enumerate(runs, 1):
         name, (w, h) = f"{line['name']} isometric", drawn["size"]
         new = empty_sheet(doc, attributes, [], isometric.CSS, 0.0, 0.0, w, h)
@@ -812,7 +860,7 @@ def make(ifc, folder, spec, job_id, model_name):
             note.setAttribute(k, v)
         note.appendChild(doc.createTextNode(drawn["note"]))
         new.appendChild(note)
-        fields = [(k, label, "Not to scale" if k == "scale" else v) for k, label, v in title_fields(ifc, spec, scale, len(found) + len(tables) + n, total)]
+        fields = [(k, label, "Not to scale" if k == "scale" else v) for k, label, v in title_fields(ifc, spec, scale, len(found) + len(tables) + len(lists) + n, total)]
         new.appendChild(title_block(doc, papers.BORDER, papers.BORDER, w - papers.BORDER, h - papers.BORDER, name, fields, f"{model_name}   job {job_id}", None))
         file, k = f"drawing-{slug(name)}.svg", 2
         while file in used:

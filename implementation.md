@@ -27,9 +27,14 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Names and marks of equipment** (tanks, pumps) on drawings and in a list | Pipes and valves have names, what they join has none | Every STEP part placed by a job has its name beside it on plans, elevations and sections where it shows, and once in a list with its place | S |
-| 2 | **Sloping pipe** | Drains and condensate lines need a fall, and a run can only be level, upright or at 45 degrees | A run takes a fall (1:100), its joints still measure as tight, and drawings give the fall and the height at both ends | M |
-| 3 | **Supports on risers, and support numbers on drawings** | A tall riser hangs from its bends today, and the numbers are on isometrics only | A riser is held at the set spacing or the job says where it can't be; plans show the same numbers as the isometric | M |
+| 1 | **Change an existing building** ("make the living room 1 m wider") | Real projects are mostly changes, and today a job can only add, move or remove single things in a model | One operation moves a wall and everything that depends on it follows: the walls that meet it, slabs, roof, doors, windows and rooms. The job gives a before and after list of every change, and an independent check shows that what should have moved did, by the right distance, and that nothing else changed | L |
+
+Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
+
+| # | Item | Why | Done when | Size |
+|---|---|---|---|---|
+| 1 | **Sloping pipe** | Drains and condensate lines need a fall, and a run can only be level, upright or at 45 degrees | A run takes a fall (1:100), its joints still measure as tight, and drawings give the fall and the height at both ends | M |
+| 2 | **Supports on risers, and support numbers on drawings** | A tall riser hangs from its bends today, and the numbers are on isometrics only | A riser is held at the set spacing or the job says where it can't be; plans show the same numbers as the isometric | M |
 
 ## Later
 
@@ -67,6 +72,10 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Names on elevations and sections: a line glimpsed through a gap (2.5 mm of paper or less) has none; a straight pipe open
   at both ends, seen on its end with another line right behind it, fails the check, because the dot of its name lies in the bore; windows count as solid, so a pipe behind a pane has no name (the drawing engine doesn't show it either); a line shown in
   two places is named once.
+- Names of equipment (`blender/equipnames.py`): what the job inserts only, unless `"equipment": true`; nothing without a name, under 3 mm of paper, or mostly
+  hidden; pipes, dimensions and heights have their place first, so in a crowded view a name is left out with a warning. The list has no weights,
+  makers, duties or connections, gives sizes along the model's axes (a turned pump measures larger than it is) and places from the model's
+  origin, not from a wall or a grid. No standard for either was read; checklists for plant rooms ask for names on the layout and in a list.
 - DXF files: a layer per kind for what is seen beyond the cut and on elevations too (all on *Outlines* now: the drawing engine joins those lines without saying whose they are),
   DWG, real dimension objects that follow what they measure, true arcs and circles (now short straight pieces), blocks for doors, valves and the title
   block, the user's own layer names, and a look at one in AutoCAD itself (none on this PC: they were read back by ezdxf and by the verifier's own reader, and drawn by ezdxf). The check
@@ -99,6 +108,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Names of tanks, pumps and other inserted equipment on plans, elevations and sections, with a list (`equipment_names`) | A name measured against the box round a thing can hang in the air beside a thing that isn't a box: measure to the shape. The harmless change found that, not the six planted faults. A check that measures from the middle of a word fails long words that stand right beside their thing |
 | 2026-12-24 | High windows on plans: dashed in a light gap across their wall (`high_windows`) | Dashes on a black wall can't be seen, so the wall itself has to open. The check slices the finished wall at the cut and at the window's height instead of trusting the opening. Another check would then have called a wall that is mostly high windows unfilled: ask of each new mark which older checks look at the same spot |
 | 2026-12-24 | Heights of level pipe on plans, elevations and sections (`pipe_heights`) | A number on a drawing needs its zero: the note says from which floor. One height per level stretch, not per piece, keeps the sheet readable; the generator joins pieces through their ports, the check by measuring where their open ends meet. Tests that compare a whole note word for word break with every new note |
 | 2026-12-24 | Every drawing sheet also as DXF for CAD: real size, named layers, text as text, title block on a layout (check `dxf`) | The first check passed with a valve missing from a plan: it looked for dark spots, and thin lines are only grey on the picture. It also missed two kinds on one layer, because cut walls are outlined twice. Plant faults on a real job and look at each one that isn't reported. One noisy sheet had filled the report and hidden three others: keep a few faults per sheet. The library (`ezdxf`) was already installed with build123d |

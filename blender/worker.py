@@ -188,8 +188,16 @@ def op_insert_step(f_):
     dep = f_["dependency"]
     el = make_part(dep, step_facts(dep), f_.get("solid", 0), f_["ifc_class"], f_["name"], placement(res, f_))
     api.spatial.assign_container(ifc, relating_structure=res.element(f_["container"]), products=[el])
+    note_placed(el)
     if "as" in f_:
         aliases[f_["as"]] = el
+
+
+def note_placed(el):
+    """The drawings name what the job put in and list it; the verifier looks it up here."""
+    import equipnames
+    equipnames.PLACED.add(el.GlobalId)
+    native.setdefault("placed", []).append(el.GlobalId)
 
 
 def op_insert_assembly(f_):
@@ -213,6 +221,7 @@ def op_insert_assembly(f_):
     for p in parts:  # aggregation re-parents placements; keep every part exactly where the assembly put it
         api.geometry.edit_object_placement(ifc, product=p, matrix=matrix, is_si=True)
     native.setdefault("assemblies", {})[f_["name"]] = len(parts)
+    note_placed(asm)
     if "as" in f_:
         aliases[f_["as"]] = asm
 

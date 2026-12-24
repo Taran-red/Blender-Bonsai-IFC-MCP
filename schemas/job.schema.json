@@ -178,6 +178,10 @@
                   "type": "boolean",
                   "description": "Piping isometrics: a sheet for each line of pipe (not to scale) with every length, height, end, support and numbered part, and its bill of materials. Default: made for the lines this job's pipe features make. true: for every line of pipe in the model whose pieces are joined through ports."
                 },
+                "equipment": {
+                  "type": "boolean",
+                  "description": "The names of tanks, pumps and other equipment beside them on plans, elevations and sections, and an equipment list (sizes, places) on a sheet of its own and in equipment.csv. Default: made for the STEP parts and assemblies this job inserts. true: for all equipment in the model."
+                },
                 "title_block": {
                   "type": "object",
                   "additionalProperties": false,

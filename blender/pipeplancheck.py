@@ -159,9 +159,10 @@ def meet(p, q):
     return True
 
 
-def label_problems(found, runs, lo, hi, place, words, lines=()):
+def label_problems(found, runs, lo, hi, place, words, lines=(), from_words=False):
     """What is wrong with a plan's pipe labels. runs: {guid: {"text": what its label should say, "meshes", "wanted": must it have one}},
-    or for a view with "seen" (what sight() found of it, or None) instead of "meshes"; words: the boxes of other words and numbers; lines: other lines nobody may draw through the words, (point, point)."""
+    or for a view with "seen" (what sight() found of it, or None) instead of "meshes"; words: the boxes of other words and numbers; lines: other lines nobody may draw through the words, (point, point);
+    from_words: a label stands as far off as the nearest of its words, not as their middle (names beside a tank, not along a pipe)."""
     problems, seen, on = [], set(), {}
     for g, r in runs.items():
         if "seen" in r:
@@ -172,9 +173,11 @@ def label_problems(found, runs, lo, hi, place, words, lines=()):
         if len(tri):
             on[g] = (tri, z, np.concatenate([tri[:, 0], tri[:, 1]]), np.concatenate([tri[:, 1], tri[:, 2]]))
     for i, t in enumerate(found):
-        at = t["box"][0] if t["points_at"] is None else t["points_at"]
-        far = {g: 0.0 if _covered(at[None], tri, z, -np.inf, np.inf)[0] else float(_off(at[None], p, q)[0]) for g, (tri, z, p, q) in on.items()}
-        if not far or min(far.values()) > (BESIDE if t["points_at"] is None else 0.5):
+        at, near = (t["box"][0] if t["points_at"] is None else t["points_at"])[None], BESIDE if t["points_at"] is None else 0.5
+        if from_words and t["points_at"] is None:
+            at, near = t["box"][0] + np.linspace(-1, 1, 21)[:, None] * t["box"][1] * t["box"][3], BESIDE / 2
+        far = {g: 0.0 if _covered(at, tri, z, -np.inf, np.inf).any() else float(_off(at, p, q).min()) for g, (tri, z, p, q) in on.items()}
+        if not far or min(far.values()) > near:
             problems.append(f"the label {t['text']!r} stands beside nothing")
             continue
         least = min(far.values())

@@ -1,6 +1,6 @@
 """Every drawing-*.svg of a job also as a DXF file, to work on in CAD. A plan, an elevation or a section is drawn at real size in mm in model
 space, where it is in the model (a plan at the model's x and y, the others at their heights), with its title block on a layout that shows it at
-the sheet's scale. Sheets without a scale (isometrics, the schedule) are drawn in the size of their paper. Lines, filled areas and words
+the sheet's scale. Sheets without a scale (isometrics, the schedule, the equipment list) are drawn in the size of their paper. Lines, filled areas and words
 have named layers, and words stay words. What a white part of the sheet covers is cut away, since a DXF has no white paint.
 
 The verifier reads the files back in blender/dxfcheck.py, which shares no code with this."""
@@ -24,7 +24,7 @@ LAYERS = {  # the class of a group, or of an element in it -> its layer
     "IfcPipeSegment": "Pipes", "IfcPipeFitting": "Pipes", "IfcFlowSegment": "Pipes", "IfcFlowFitting": "Pipes", "IfcValve": "Valves",
     "IfcFlowController": "Valves", "IfcDiscreteAccessory": "Supports", "blender-mcp-equipment": "Equipment", "projection": "Outlines",
     "blender-mcp-overhead": "Pipes above the cut", "blender-mcp-overbeam": "Beams above the cut", "blender-mcp-high": "Windows above the cut", "blender-mcp-dims": "Dimensions",
-    "blender-mcp-level": "Levels", "blender-mcp-tags": "Tags", "blender-mcp-pipe-labels": "Pipe names", "blender-mcp-valve-labels": "Valve names", "blender-mcp-height-labels": "Pipe heights",
+    "blender-mcp-level": "Levels", "blender-mcp-tags": "Tags", "blender-mcp-pipe-labels": "Pipe names", "blender-mcp-valve-labels": "Valve names", "blender-mcp-height-labels": "Pipe heights", "blender-mcp-equipment-labels": "Equipment names",
     "blender-mcp-title": "Title block", "blender-mcp-note": "Notes", "blender-mcp-north": "North arrow", "blender-mcp-schedule": "Schedule",
     "blender-mcp-iso": "Pipes", "blender-mcp-iso-dim": "Dimensions", "blender-mcp-iso-witness": "Dimensions", "blender-mcp-iso-list": "Parts list",
     "blender-mcp-iso-balloon": "Part numbers", "blender-mcp-iso-note": "Notes", "blender-mcp-iso-at": "Notes", "blender-mcp-iso-weld": "Welds",

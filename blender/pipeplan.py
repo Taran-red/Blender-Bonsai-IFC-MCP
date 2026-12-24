@@ -17,8 +17,8 @@ LEADER_FROM = 3.0  # paper: farther than this from its pipe, a label gets a line
 MOST = 40  # letters
 CSS = """
 .blender-mcp-overhead path { fill: none; stroke: #000; stroke-width: 0.18; stroke-dasharray: 1.4 0.7; }
-.blender-mcp-pipe-labels path, .blender-mcp-valve-labels path, .blender-mcp-height-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
-.blender-mcp-pipe-labels text, .blender-mcp-valve-labels text, .blender-mcp-height-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
+.blender-mcp-pipe-labels path, .blender-mcp-valve-labels path, .blender-mcp-height-labels path, .blender-mcp-equipment-labels path { fill: none; stroke: #000; stroke-width: 0.13; }
+.blender-mcp-pipe-labels text, .blender-mcp-valve-labels text, .blender-mcp-height-labels text, .blender-mcp-equipment-labels text { font-size: 2px; text-anchor: middle; stroke: #fff; stroke-width: 0.6; paint-order: stroke; }
 """
 NOTE = "Dashed: {} above the plan's cut."
 HEIGHTS_NOTE = "CL: height of a pipe's centre line above the floor it is on."
@@ -287,6 +287,9 @@ def _tries(run):
                 yield 8 + off, at + d * (r + off) + np.array([half * d[0], HIGH * d[1]]), np.array([1.0, 0.0]), off, at + d * INSIDE * r
     for x0, y0, x1, y1 in run.get("boxes", ()):  # a valve: level words on any side of it
         middle, size = np.array([x0 + x1, y0 + y1]) / 2, np.array([x1 - x0, y1 - y0]) / 2
+        if run.get("within") and size[0] > half + 0.5 and size[1] > HIGH + 0.5:  # a tank or a pump can have its name in it
+            for up in (0, -0.5, 0.5, -0.75, 0.75):
+                yield abs(up) - 1, middle + (0, up * (size[1] - HIGH - 0.5)), np.array([1.0, 0.0]), 0.0, middle
         for off in (*np.arange(0, LEADER_FROM, 0.5), *np.arange(LEADER_FROM + 0.5, REACH, 1.5)):
             for d in np.array([(1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (0.0, 1.0)]):
                 for k in (0, 0.5, -0.5, 1, -1):
@@ -307,7 +310,7 @@ def _away(at, box):
 
 def place(runs, solids, lines, taken):
     """Where each label goes: [{"text", "at", "way", "leader": None or (from, to)} or None], paper mm. runs: {"text", "straights",
-    "spots"} (places_for), for a valve with "boxes" (its corners), "on" (a point of its body) and "line" (the guid of the line it is in); solids: outlines filled black, each a list of (point, point); lines: other lines, better not covered;
+    "spots"} (places_for), for a valve with "boxes" (its corners), "on" (a point of its body) and "line" (the guid of the line it is in), for equipment also with "within" (its name may stand in it) and "body" (its shape); solids: outlines filled black, each a list of (point, point); lines: other lines, better not covered;
     taken: outlines of words, never covered."""
     solid, (p, q) = [_ends(s) for s in solids if len(s)], _ends(lines)
     black = shapely.MultiLineString([s for edges in solids for s in edges])
@@ -331,6 +334,8 @@ def place(runs, solids, lines, taken):
                 continue  # a valve's name on a pipe
             if any(words.intersects(t) for t in taken):
                 continue
+            if not led and run.get("body") is not None and words.distance(run["body"]) > 2:
+                continue  # beside the box around it, but not beside the thing
             cost += min(20, 4 * _crossings(at, half, way, p, q))
             leader = None
             if led:
@@ -366,10 +371,10 @@ def heights(runs, placed, solids, lines, taken):
 
 
 def labels(doc, placed, kind="pipe"):
-    """The labels as drawn. kind: "pipe", "valve" or "height"."""
+    """The labels as drawn. kind: "pipe", "valve", "height" or "equipment"."""
     g = _node(doc, "g", cls=f"blender-mcp-{kind}-labels")
     for t in placed:
-        one = _node(doc, "g", cls=f"blender-mcp-{kind}-label", **{"data_valve" if kind == "valve" else "data_line": t.get("guid", "")})
+        one = _node(doc, "g", cls=f"blender-mcp-{kind}-label", **{{"valve": "data_valve", "equipment": "data_item"}.get(kind, "data_line"): t.get("guid", "")})
         if t["leader"]:
             one.appendChild(_node(doc, "path", d=_line(t["leader"])))
             (x, y), r = t["leader"][1], 0.35  # a dot on the pipe it belongs to

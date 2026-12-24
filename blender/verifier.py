@@ -660,12 +660,17 @@ def c_drawings():
         left, top, wide, _ = boxes[file]
         return lambda q: (left + (q[0] - vx) * wide / vw, top + (q[1] - vy) * wide / vw)
 
-    sheets.update(pixel=pixel, gray=gray, views=[], plans=[], schedules=[], isometrics=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
+    sheets.update(pixel=pixel, gray=gray, views=[], plans=[], schedules=[], isometrics=[], lists=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
     for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
         if view["kind"] == "schedule":  # a table: c_schedule compares it with the model
             problems += titled(doc.documentElement, view, sheet_no, scaled=False)
             sheets["schedules"].append(doc.documentElement)
+            rows.append({"view": view["name"], "file": view["file"]})
+            continue
+        if view["kind"] == "equipment":  # a table: c_equipment_names compares it with the model
+            problems += titled(doc.documentElement, view, sheet_no, scaled=False)
+            sheets["lists"].append(doc.documentElement)
             rows.append({"view": view["name"], "file": view["file"]})
             continue
         if view["kind"] == "isometric":  # not to scale: c_isometrics compares it with its line
@@ -954,7 +959,7 @@ def c_schedule():
                 if g in drawn or m["storey_guid"] == plan["storey"] and m["in_wall"]}
         found = sd.tags(plan["root"])
         wrong, _ = sd.tag_problems(found, here, [d["box"] for d in dc.dims(plan["root"])] + dc.room_labels(plan["group"])
-                                      + [t["box"] for k in ("pipe", "valve", "height") for t in pk.labels(plan["root"], k)])
+                                      + [t["box"] for k in ("pipe", "valve", "height", "equipment") for t in pk.labels(plan["root"], k)])
         count += len(found)
         faint = [t["mark"] for t in found if plan["px"] and sd.ring_ink(sheets["gray"], plan["px"], t) < (0.4 if t["high"] else 0.8)]
         if faint:
@@ -1452,7 +1457,7 @@ def c_dxf():
         if not file.is_file():
             problems.append(f"{view['name']} has no DXF")
             continue
-        root, flat = minidom.parse(str(folder / view["file"])).documentElement, view["kind"] in ("schedule", "isometric")
+        root, flat = minidom.parse(str(folder / view["file"])).documentElement, view["kind"] in ("schedule", "isometric", "equipment")
         if not flat and view["name"] not in placed:
             problems.append(f"{view['name']}: its place in the model isn't known, so its DXF can't be checked")
             continue
@@ -1500,7 +1505,7 @@ def c_pipe_views():
 
 
 def view_sight(view, runs):
-    """What an elevation or a section shows of every part, painted once for the checks that ask."""
+    """What a view shows of every part, painted once for the checks that ask."""
     import pipeplancheck as pk
     if "seen" not in view:
         shapes = {e.id(): scene()["mesh"][e.id()] for e in scene()["elements"]}
@@ -1508,7 +1513,7 @@ def view_sight(view, runs):
         turn, at = view["plane"][:3, :3], view["plane"][:3, 3] * 1000
         depth = np.array([0.0, 0.0, at @ turn[:, 2]])
         view["parts"] = {i: (v @ turn - depth, f) for i, (v, f) in shapes.items()}
-        view["seen"] = pk.sight(view["parts"], view["place"], 0.0 if view["kind"] == "section" else np.inf)
+        view["seen"] = pk.sight(view["parts"], view["place"], np.inf if view["kind"] == "elevation" else 0.0)
     return view["parts"], view["seen"]
 
 
@@ -1592,6 +1597,80 @@ def c_pipe_plans():
         rows.append({"view": plan["name"], "dashed": len(outlines), "labels": [t["text"] for t in found], "valves": [t["text"] for t in on_valves]})
         problems += [f"{plan['name']}: {p_}" for p_ in wrong]
     return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def machines():
+    """The tanks, pumps and other equipment that the drawings should name and list: {guid: {"name", "els"}}."""
+    spec = job["outputs"]["drawings"]
+    asked = spec.get("equipment") if isinstance(spec, dict) else None
+    kinds, out = ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy"), {}
+    if asked is False:
+        return out
+    put = [f for f in job["features"] if f["op"] in ("insert_step", "insert_assembly")]
+    if len(put) != len(native.get("placed", [])):
+        raise ValueError(f"the job inserts {len(put)} thing(s), the worker recorded {len(native.get('placed', []))}")
+
+    def pipework(e):
+        piped = any(rel.is_a("IfcRelAssignsToGroup") and rel.RelatingGroup.is_a("IfcSystem") for rel in e.HasAssignments)
+        return e.is_a("IfcFlowSegment") or e.is_a("IfcFlowFitting") or e.is_a("IfcFlowController") and piped
+    for e in ifc.by_type("IfcElement"):
+        if e.Decomposes or not asked and e.GlobalId not in native.get("placed", []):
+            continue
+        els = [p for rel in e.IsDecomposedBy for p in rel.RelatedObjects] if e.is_a("IfcElementAssembly") else [e]
+        els = [p for p in els if p.is_a("IfcElement") and p.Representation and p.id() in scene()["mesh"]]
+        if any(any(p.is_a(k) for k in kinds) and not pipework(p) for p in els):
+            out[e.GlobalId] = {"name": " ".join((e.Name or "").split()), "els": els, "whole": e.is_a("IfcElementAssembly")}
+    return out
+
+
+def c_equipment_names():
+    """Tanks, pumps and other equipment the job placed: each has its name once in every view where it shows, in or beside a part that can be
+    seen, readable and clear of other words, and what is hidden has none; and each is once in the equipment list, with its measured size and place."""
+    import drawcheck as dc
+    import equipnamecheck as nc
+    import pipeplancheck as pk
+    import schedulecheck as sd
+    mine, problems, warnings, rows = machines(), [], [], []
+    runs = pipe_runs()[0] if pipe_lines() else {}
+    recorded = {v["name"]: v.get("no_name", []) for v in native["drawings"]["views"]}
+    for view in sheets["views"]:
+        (parts, seen), sheet, hi = view_sight(view, runs), view["group"].parentNode, np.inf if view["kind"] == "elevation" else 0.0
+        found, dims, cuts, want = pk.labels(sheet, "equipment"), dc.dims(sheet), {}, {}
+        if hi == 0:
+            cuts = {i: nc.cut_outline(v, f, view["place"]) for i, (v, f) in parts.items() if len(v) and v[:, 2].max() > 0 > v[:, 2].min()}
+        floor = placement_mm(ifc.by_guid(view["group"].getAttribute("ifc:guid")))[2, 3] if view["kind"] == "plan" else -np.inf
+        for g, m in mine.items():
+            ids = [e.id() for e in m["els"]]
+            tri = [nc.uncovered(seen[i], [cuts[k] for k in ids if k in cuts], [c for k, c in cuts.items() if k not in ids]) for i in ids if i in seen]
+            tri = np.concatenate(tri) if tri and sum(map(len, tri)) else None
+            wanted = bool(m["name"]) and sheets["scale"] <= 200 and tri is not None and np.ptp(tri.reshape(-1, 2), axis=0).max() >= 3.5
+            wanted = wanted and max(scene()["mesh"][i][0][:, 2].max() for i in ids) > floor + 2
+            if wanted:  # a corner of something behind a wall may go without
+                alone = pk.sight({i: parts[i] for i in ids}, view["place"], hi)
+                wanted = pk.area(tri) > 0.5 * sum(map(pk.area, alone.values()))
+            if wanted and g in recorded.get(view["name"], []):
+                wanted = False
+                warnings.append(f"{view['name']}: no room for the name of {m['name']}")
+            want[g] = {"text": m["name"][:40], "seen": tri, "wanted": wanted}
+        words = [d["box"] for d in dims] + dc.room_labels(view["group"]) + [t["box"] for k in ("pipe", "valve", "height") for t in pk.labels(sheet, k)]
+        words += [(t["at"], t["r"], t["r"], np.array([1.0, 0.0])) for t in sd.tags(sheet)]
+        wrong = pk.label_problems(found, want, None, None, None, words, [piece for d in dims for piece in zip(d["line"], d["line"][1:])], from_words=True)
+        if view["px"]:
+            wrong += [f"the name {t['text']!r} can't be read on the rendered sheet" for t in found if not 0.04 < pk.word_ink(sheets["gray"], view["px"], t["box"]) < 0.7]
+        rows.append({"view": view["name"], "names": [t["text"] for t in found]})
+        problems += [f"{view['name']}: {p_}" for p_ in wrong]
+    real = {}
+    for g, m in mine.items():
+        verts, st = np.concatenate([scene()["mesh"][e.id()][0] for e in m["els"]]), ue.get_container(ifc.by_guid(g), ifc_class="IfcBuildingStorey")
+        lo, top = verts.min(0), verts.max(0)
+        real[g] = {"name": m["name"] or "-", "size": tuple(top - lo), "x": (lo[0] + top[0]) / 2, "y": (lo[1] + top[1]) / 2, "parts": len(m["els"]) if m["whole"] else None,
+                   "base": lo[2] - (placement_mm(st)[2, 3] if st else 0.0), "storey": (st.Name or "Storey") if st else "-"}
+    if (folder / "equipment.csv").is_file():
+        listed, twice = nc.read_csv(folder / "equipment.csv")
+        problems += nc.problems(nc.printed(sheets["lists"]), listed, twice, real)
+    elif real and sheets["views"]:
+        problems.append("there is no equipment.csv")
+    return not problems, {"equipment": len(mine), "rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
 
 
 def c_isometrics():
@@ -2018,6 +2097,8 @@ try:
             check("dxf", c_dxf)
         if sheets.get("views") and any(e.is_a(k) for e in scene()["elements"] for k in ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy")):
             check("equipment", c_equipment)
+        if sheets and (machines() or sheets["lists"]):
+            check("equipment_names", c_equipment_names)
         if sheets.get("plans") and loose_members():
             check("beam_plans", c_beam_plans)
         if sheets.get("plans") and (ifc.by_type("IfcWindow") or ifc.by_type("IfcDoor")):

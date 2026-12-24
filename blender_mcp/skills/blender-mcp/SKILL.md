@@ -213,6 +213,9 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     into the model.
     On plans, windows, beams, rafters, braces and pipes above the cut (1.2 m over the floor) are dashed and each `pipe` run has its name and size beside it, each valve its name; elevations and sections name the runs and valves that can be seen there. Every level stretch has its height ("CL 2600": the centre line, mm above its floor). So
     give runs and valves short names ("P-101", "V-101"). "no label at ..." from the `pipe_plans` or `pipe_views` check means there was no room: use a larger scale.
+    What `insert_step` and `insert_assembly` put in has its `name` on the drawings too, and a line in an equipment list (last sheets and
+    `equipment.csv`: size, x and y of its middle, base above its floor). So name it as the user would ("Pump P-101"). `"equipment": true` names
+    all equipment in the model, `false` none.
     Each `pipe` run also gets a piping isometric (`drawing-p-101-isometric.svg`): lengths, heights, ends, supports, numbered parts and
     a bill of materials. It isn't to scale: say so, and never measure from it. `"isometrics": false` leaves them out; `true` draws every
     line in the model whose pieces are joined through ports. "has no isometric" in the warnings says which line has none and why.

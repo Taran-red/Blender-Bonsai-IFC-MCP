@@ -99,7 +99,8 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
 - A **plant room**: a tank and two pumps from STEP files joined by five pipe runs in DN100 and DN50, with bends, tees and
   flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
   in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line. On the plan, pipes under the
-  ceiling are dashed; plans, elevations and sections have the name and size of every line, the name of every valve and the height of every level stretch of pipe.
+  ceiling are dashed; plans, elevations and sections have the name and size of every line, the name of every valve and the height of every level stretch of pipe,
+  and of the tank and the pumps, which are also in an equipment list with their sizes and places.
 - **Piping isometrics**: a sheet for each line of pipe with its lengths, heights, ends, supports, numbered parts, bill of
   materials and cut lengths, compared by the checker with the measured solids.
 - **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the

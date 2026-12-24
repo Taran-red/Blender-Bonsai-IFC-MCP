@@ -47,6 +47,30 @@ class Blockers:
             out[i:i + 50] = ((u >= 0) & (v >= 0) & (w >= 0) & (at > p[..., 2] + 1) & (at < hi)).any(1)
         return out
 
+    def buried(self, points, own, hi):
+        """Is each point inside something that the plane at height hi cuts there? The cut face then covers it, unless its own parts are cut there too."""
+        points = np.asarray(points, float).reshape(-1, 3) + (0.0137, 0.0071, 0)  # off the edges that two triangles share
+        out = np.zeros(len(points), bool)
+        near = (self.lo[:, 2] < hi) & (self.lo[:, :2] <= points[:, :2].max(0)).all(1) & (self.hi[:, :2] >= points[:, :2].min(0)).all(1) if len(points) and len(self.tri) else np.zeros(0, bool)
+        if not near.any():
+            return out
+        tri, keys = self.tri[near], self.key[near]
+        a, b, c = (tri[:, i] for i in range(3))
+        d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+        ok = np.abs(d) > 1e-6
+        a, b, c, d, keys = a[ok], b[ok], c[ok], d[ok], keys[ok]
+        for i, p in enumerate(points):
+            u = ((b[:, 1] - c[:, 1]) * (p[0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (p[1] - c[:, 1])) / d
+            v = ((c[:, 1] - a[:, 1]) * (p[0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (p[1] - c[:, 1])) / d
+            hit = (u >= 0) & (v >= 0) & (u + v <= 1)
+            hit &= u * a[:, 2] + v * b[:, 2] + (1 - u - v) * c[:, 2] < hi
+            turns = {}  # a closed solid whose faces below the plane don't cancel out is cut here
+            for k, s in zip(keys[hit], np.sign(d[hit])):
+                turns[k] = turns.get(k, 0) + s
+            cut = {k for k, n in turns.items() if n}
+            out[i] = bool(cut) and not cut & set(own)
+        return out
+
 
 def _some(verts, faces, most=60):
     """Points spread over a part's surface."""
@@ -120,12 +144,16 @@ def places(line, blockers, spot, hi):
     return {"straights": straights, "spots": spots}
 
 
-def box_of(key, mesh, blockers, spot, hi):
-    """What a view shows of one part, on paper: (its corners (x0, y0, x1, y1), a point of it), or None when that is less than a fifth of it."""
+def box_of(key, mesh, blockers, spot, hi, cut=False):
+    """What a view shows of one part (or of several: key is then the set of theirs), on paper: (its corners (x0, y0, x1, y1), a point of it), or None when that is less than a fifth of it.
+    cut: a fifth of what the plane at hi leaves of it, and what is inside something cut there doesn't show."""
     points = _some(*mesh, most=150)
     seen = points[:, 2] < hi - 1
-    seen[seen] = ~blockers.hidden(points[seen], {key}, hi)
-    if seen.mean() < 0.2:
+    own, left = key if isinstance(key, set) else {key}, seen.sum() if cut else len(seen)
+    seen[seen] = ~blockers.hidden(points[seen], own, hi)
+    if cut and seen.any() and np.isfinite(hi):
+        seen[seen] = ~blockers.buried(points[seen], own, hi)
+    if not left or seen.sum() < 0.2 * left:
         return None
     show = np.array([spot(p) for p in points[seen]])
     paper = np.array([spot(p) for p in mesh[0]]) if seen.all() else show
