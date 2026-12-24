@@ -463,14 +463,15 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
     """A sheet's dimension lines and level marks, each number read back: true to its line, both ends at a real edge of what
     the view shows, the overall sizes there, every door and window in an outside wall there, every room's clear size, storeys at their heights, nothing
     written over anything else, no line lost beside another, and visible on the rendered sheet. lines: what the view draws (paper); pieces: {wall or column: its cut's ends, mm along u and w};
-    holes_cut: the same for a plan's openings; extents: (lowest, highest) shown; place: (u, w) mm -> paper."""
+    holes_cut: [(name, its wall, the same)] for a plan's openings; extents: (lowest, highest) shown; place: (u, w) mm -> paper."""
     import drawcheck as dc
     found, problems, rooms = dc.dims(root), [], None
     walls = {g: e for g, e in pieces.items() if ifc.by_guid(g).is_a("IfcWall")}
     solidly = walls or pieces
     corners = np.array([place(p) for e in solidly.values() for p in e]) if solidly else np.zeros((0, 2))
-    ways, edges = [], {}
-    for d in found:
+    ways, edges, angled = [], {}, [d for d in found if d["angled"]]
+    square, radii = [d for d in found if not d["angled"]], dc.radii(root)
+    for d in square:
         run = (d["b"] - d["a"]) / max(np.linalg.norm(d["b"] - d["a"]), 1e-9)
         if not any(abs(run @ np.array(o)) > 0.99999 for o in ways):
             ways.append(tuple(run))
@@ -481,7 +482,7 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
             if not walls:  # a grid of columns is dimensioned to its middles
                 edges[way] += [float((np.array([place(p) for p in e]) @ np.array(way)).min() + (np.array([place(p) for p in e]) @ np.array(way)).max()) / 2
                                for e in pieces.values()]
-            longest = max((d["mm"] or 0 for d in found if abs((d["b"] - d["a"]) @ np.array(way)) > 0.99 * np.linalg.norm(d["b"] - d["a"])), default=0)
+            longest = max((d["mm"] or 0 for d in square if abs((d["b"] - d["a"]) @ np.array(way)) > 0.99 * np.linalg.norm(d["b"] - d["a"])), default=0)
             whole = float(np.ptp(corners @ np.array(way))) * scale
             if abs(longest - whole) > 1.5:
                 problems.append(f"no overall dimension of {whole:.0f} (the longest is {longest:.0f})")
@@ -497,8 +498,14 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
             problems.append(f"no dimension for {', '.join(missing[:6])}")
         if walls and len(ways) == 2 and abs(np.array(ways[0]) @ np.array(ways[1])) < 1e-6:
             on = lambda e: np.array([place(p) for p in e]).reshape(-1, 2, 2)  # noqa: E731
-            rooms, wrong = dc.room_problems(found, [on(e) for e in walls.values()], [on(e) for e in holes_cut], ways, scale, dc.room_labels(root))
-            problems += wrong
+            rooms, wrong = dc.room_problems(square, [on(e) for e in walls.values()], [on(e) for _, _, e in holes_cut], ways, scale, dc.room_labels(root))
+            order = list(walls)
+            problems += wrong + dc.angled_problems(angled, found, [on(e) for e in walls.values()], [(n, order.index(g), on(e)) for n, g, e in holes_cut],
+                                                   ways, scale, dc.room_labels(root) + [r["box"] for r in radii])
+            problems += dc.radius_problems(radii, [on(e) for e in walls.values()], dc.curved_walls_measured(found, [on(e) for e in walls.values()], scale),
+                                           scale, dc.room_labels(root) + [d["box"] for d in found])
+        elif angled:
+            problems.append("dimensions beside slanting or curved walls can't be checked without two directions square to each other")
     else:
         up = lambda z: float(place((0, z))[1])  # noqa: E731
         tops = {round(float(solid(w)[0][:, 2].max()), 1) for w in ifc.by_type("IfcWall") if solid(w)[0] is not None}
@@ -517,7 +524,8 @@ def sheet_dimensions(root, kind, storey, pieces, extents, place, solid, gray, px
             problems.append("no level marks")
     problems += dc.dim_problems(found, scale, edges) + dc.hidden_dims(found, lines)
     if gray is not None and found:
-        faint = [d for d in found if np.linalg.norm(d["b"] - d["a"]) > 1.5 and dc.line_ink(gray, px, d["a"], d["b"]) < 0.8]
+        faint = [d for d in found if np.linalg.norm(d["b"] - d["a"]) > 1.5 and dc.path_ink(gray, px, d["line"]) < 0.8]
+        faint += [r for r in radii if dc.line_ink(gray, px, r["tip"], r["tail"]) < 0.8]
         if faint:
             problems.append(f"{len(faint)} dimension line(s) are in the file but not visible on the rendered sheet")
     return len(found), rooms, problems
@@ -858,7 +866,8 @@ def c_drawings():
                     verts, faces = solid(rel.RelatedOpeningElement)
                     part = None if verts is None else dc.cut(verts, faces, plane[:3, 3] * 1000, plane[:3, 2], u, w)
                     if part is not None:
-                        holes_cut.append(part["ends"])
+                        inside = [r.RelatedBuildingElement for r in rel.RelatedOpeningElement.HasFillings]
+                        holes_cut.append(((inside[0] if inside else rel.RelatedOpeningElement).Name or "an opening", guid, part["ends"]))
             count, rooms, wrong = sheet_dimensions(doc.documentElement, view["kind"], view["storey"], pieces, (*heights, across),
                                             lambda q, a=a, b=b: (a + q[0] / scale, b - q[1] / scale), solid, gray if px else None, px, scale, holes_cut, dc.drawn_lines(group))
             row["dimensions"] = count
@@ -1331,7 +1340,7 @@ def c_pipe_plans():
         wrong += ["a dashed outline belongs to no pipe" for g in outlines if g not in runs]
         dims = dc.dims(plan["root"])
         words = [d["box"] for d in dims] + dc.room_labels(plan["group"]) + [(t["at"], t["r"], t["r"], np.array([1.0, 0.0])) for t in sd.tags(plan["root"])]
-        wrong += pk.label_problems(found, runs, floor, top, plan["place"], words, [(d["a"], d["b"]) for d in dims])
+        wrong += pk.label_problems(found, runs, floor, top, plan["place"], words, [piece for d in dims for piece in zip(d["line"], d["line"][1:])])
         warnings += [f"{plan['name']}: the pipe {t!r} points at is hidden by something" for t in
                      pk.pointing_at_nothing(found, runs, floor, top, plan["place"], dc.drawn_lines(plan["group"]))]
         if plan["px"]:

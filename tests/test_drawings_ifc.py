@@ -274,3 +274,30 @@ def test_a_schedule_cut_to_size_and_a_plan_note(tmp_path):
     assert dc.sheet_problems(table, None) == []
     said = [t.firstChild.data for t in plan.getElementsByTagName("text") if t.getAttribute("class") == "blender-mcp-note"]
     assert said == [drawings.PLAN_NOTE]
+
+
+# ---- openings in slanting and curved walls
+
+def angled_room(version="IFC4"):
+    """A room with one corner cut off by a slanting wall with a window, and a curved wall with a door inside it."""
+    from test_elements_ifc import model
+    ifc, make = model(version)
+    corners = [(0, 0), (6000, 0), (9000, 3000), (9000, 7000), (0, 7000)]
+    for i, (a, b) in enumerate(zip(corners, corners[1:] + corners[:1])):
+        make("wall", f"w{i}", container="$g", start_mm=list(a), end_mm=list(b), thickness_mm=250, height_mm=2700, align="left")
+    make("wall", "c", container="$g", start_mm=[250, 3000], through_mm=[2600, 3900], end_mm=[3600, 6750], thickness_mm=150, height_mm=2700)
+    make("opening", host="$w1", offset_mm=1500, width_mm=1200, height_mm=1300, sill_mm=900, fill={"ifc_class": "IfcWindow"})
+    make("opening", host="$c", offset_mm=1800, width_mm=900, height_mm=2100, fill={"ifc_class": "IfcDoor"})
+    return ifc
+
+
+@pytest.mark.parametrize("version", ["IFC4", "IFC2X3"])
+def test_openings_in_slanting_and_curved_walls_are_dimensioned(tmp_path, version):
+    info = draw(angled_room(version), tmp_path, views=("plans",))
+    found = dc.dims(sheets(tmp_path, info)[0])
+    beside = [d["mm"] for d in found if d["angled"]]
+    assert all(note in sheets(tmp_path, info)[0].toxml().replace("&apos;", "'") for note in (drawings.ANGLED_NOTE, drawings.CURVED_NOTE))
+    bent = [d["mm"] for d in found if d["curved"]]
+    assert beside.count(1200) == 1 and len(beside) >= 5 and any(900 <= mm <= 906 for mm in bent)
+    assert len(dc.radii(sheets(tmp_path, info)[0])) == 1
+    assert dc.dim_problems([d for d in found if d["angled"]], info["scale"], {}) == []

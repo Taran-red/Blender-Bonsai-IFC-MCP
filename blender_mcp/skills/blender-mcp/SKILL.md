@@ -89,7 +89,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     same pitch, thickness and overhang. A wing is at most as wide as the main part's span, and on a gable roof stands on
     an eaves side. Make the larger rectangle the main part.
     Examples: `jobs/examples/demo-cottage-r1.json` (straight stair, gable roof), `jobs/examples/demo-corner-house-r1.json`
-    (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings).
+    (L-shaped roof, turning stair, curved wall), `jobs/examples/demo-corner-house-r2.json` (the same with railings), `jobs/examples/demo-gallery-r1.json`
+    (slanting and rounded walls with openings).
   - `pipe`: a run of steel pipe from one end to the other, made of pipes, 90° and 45° long radius bends, tees, reducers, valves and weld neck flanges.
     `name` (the line, P-101), `container`, `size` (DN15-DN300), `from`, `to`, optional `via`, `valves`, `wall_mm`, `material`. An end is one of:
     a nozzle, `{"on": "$pump", "facing": "+x"}`: a flat round end with a bore, found from the equipment's geometry. `facing` and
@@ -202,7 +203,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     side, the walls, and overall sizes; elevations and sections get storey levels, heights and the overall width.
     Every room gets its clear sizes both ways, wall face to wall face, both arms of an L included (rooms are found from the
     walls; no IfcSpace is needed), and a door between two rooms its width and its distance from the nearer corner. Openings
-    in curved or slanting walls get no dimensions. Outside dimensions run to the outer faces of the walls, room sizes between
+    in slanting walls are dimensioned beside the wall itself. A curved wall gets one thin line that follows it, with slim arrows, an arc sign before
+    each number and its radius: those lengths run round the face, so a 1000 mm window reads 1006 there (its straight width is in the schedule). Outside dimensions run to the outer faces of the walls, room sizes between
     the inner faces: when a user finds that they don't add up, the wall thicknesses are the difference (a note on the plan says so).
     With plans comes a door and window schedule: one mark per size and kind (D1, W1), a tag beside each on the plans, a last sheet
     with sizes, sills, storeys and quantities, and `schedule.csv`. `"schedule": false` leaves it out. The marks aren't written

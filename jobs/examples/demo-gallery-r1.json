@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "job_id": "demo-gallery-r1",
+  "document_type": "ifc_new",
+  "units": "mm",
+  "description": "A small gallery with a corner cut off at 45 degrees, a rounded corner and a slanting inner wall: the doors and windows in them dimensioned along the walls.",
+  "parameters": {},
+  "dependencies": {},
+  "features": [
+    {
+      "op": "new_project",
+      "name": "Gallery",
+      "storeys": [
+        {
+          "name": "Ground",
+          "elevation_mm": 0,
+          "as": "ground"
+        }
+      ]
+    },
+    {
+      "op": "slab",
+      "name": "Ground slab",
+      "container": "$ground",
+      "outline_mm": [
+        [
+          0,
+          0
+        ],
+        [
+          7000,
+          0
+        ],
+        [
+          10000,
+          3000
+        ],
+        [
+          10000,
+          8000
+        ],
+        [
+          3000,
+          8000
+        ],
+        [
+          2479,
+          7954
+        ],
+        [
+          1974,
+          7819
+        ],
+        [
+          1500,
+          7598
+        ],
+        [
+          1072,
+          7298
+        ],
+        [
+          702,
+          6928
+        ],
+        [
+          402,
+          6500
+        ],
+        [
+          181,
+          6026
+        ],
+        [
+          46,
+          5521
+        ],
+        [
+          0,
+          5000
+        ]
+      ],
+      "depth_mm": 200
+    },
+    {
+      "op": "wall",
+      "name": "South",
+      "container": "$ground",
+      "start_mm": [
+        0,
+        0
+      ],
+      "end_mm": [
+        7000,
+        0
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "south"
+    },
+    {
+      "op": "wall",
+      "name": "South-east",
+      "container": "$ground",
+      "start_mm": [
+        7000,
+        0
+      ],
+      "end_mm": [
+        10000,
+        3000
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "cut"
+    },
+    {
+      "op": "wall",
+      "name": "East",
+      "container": "$ground",
+      "start_mm": [
+        10000,
+        3000
+      ],
+      "end_mm": [
+        10000,
+        8000
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "east"
+    },
+    {
+      "op": "wall",
+      "name": "North",
+      "container": "$ground",
+      "start_mm": [
+        10000,
+        8000
+      ],
+      "end_mm": [
+        3000,
+        8000
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "north"
+    },
+    {
+      "op": "wall",
+      "name": "Rounded corner",
+      "container": "$ground",
+      "start_mm": [
+        3000,
+        8000
+      ],
+      "end_mm": [
+        0,
+        5000
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 250,
+      "align": "left",
+      "through_mm": [
+        878.7,
+        7121.3
+      ],
+      "as": "round"
+    },
+    {
+      "op": "wall",
+      "name": "West",
+      "container": "$ground",
+      "start_mm": [
+        0,
+        5000
+      ],
+      "end_mm": [
+        0,
+        0
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 250,
+      "align": "left",
+      "as": "west"
+    },
+    {
+      "op": "wall",
+      "name": "Store wall",
+      "container": "$ground",
+      "start_mm": [
+        250,
+        3600
+      ],
+      "end_mm": [
+        4300,
+        250
+      ],
+      "height_mm": 3000,
+      "thickness_mm": 100,
+      "align": "center",
+      "as": "store"
+    },
+    {
+      "op": "opening",
+      "name": "Front door",
+      "host": "$cut",
+      "offset_mm": 1400,
+      "width_mm": 1500,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "left"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Corner window 1",
+      "host": "$round",
+      "offset_mm": 900,
+      "width_mm": 1000,
+      "height_mm": 1500,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Corner window 2",
+      "host": "$round",
+      "offset_mm": 2700,
+      "width_mm": 1000,
+      "height_mm": 1500,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "Store door",
+      "host": "$store",
+      "offset_mm": 2000,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT",
+        "opens_to": "right"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "North window",
+      "host": "$north",
+      "offset_mm": 2500,
+      "width_mm": 2000,
+      "height_mm": 1500,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    },
+    {
+      "op": "opening",
+      "name": "East window",
+      "host": "$east",
+      "offset_mm": 1500,
+      "width_mm": 2000,
+      "height_mm": 1500,
+      "sill_mm": 900,
+      "fill": {
+        "ifc_class": "IfcWindow"
+      }
+    }
+  ],
+  "outputs": {
+    "model": "demo-gallery.ifc",
+    "drawings": {
+      "views": [
+        "plans"
+      ],
+      "paper": "A3"
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcWall": 7,
+      "IfcDoor": 2,
+      "IfcWindow": 4,
+      "IfcSlab": 1
+    },
+    "layout": {}
+  }
+}

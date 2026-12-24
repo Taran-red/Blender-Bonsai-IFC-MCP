@@ -286,19 +286,23 @@ def _own_text(node):
 
 def dims(root):
     """Every dimension on a sheet: the number it prints, its line's two ends, and the box its number takes ({"mm", "a", "b",
-    "box": (middle, half length, half height, unit vector along the text)})."""
+    "box": (middle, half length, half height, unit vector along the text), "line": its line's points, "angled": is it one beside a slanting or curved wall?,
+    "curved": does it follow a curve?, "sign": is there an arc sign with its number?})."""
     out = []
     for g in root.getElementsByTagName("g"):
-        if g.getAttribute("class") != "blender-mcp-dim":
+        names = g.getAttribute("class").split()
+        if "blender-mcp-dim" not in names:
             continue
         line = next(p for p in g.getElementsByTagName("path") if p.getAttribute("class") == "line")
-        a, b = (np.array(p) for p in path_vertices(line.getAttribute("d")))
+        points = np.array(path_vertices(line.getAttribute("d")))
+        a, b = points[0], points[-1]
         t, text = g.getElementsByTagName("text")[0], _own_text(g)
         turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
         ang = math.radians(float(turn.group(1))) if turn else 0.0
         way = np.array([math.cos(ang), math.sin(ang)])
         foot = np.array([float(t.getAttribute("x")), float(t.getAttribute("y"))])
-        out.append({"mm": float(text) if re.fullmatch(r"\d+", text) else None, "a": a, "b": b,
+        out.append({"mm": float(text) if re.fullmatch(r"\d+", text) else None, "a": a, "b": b, "line": points, "angled": "angled" in names,
+                    "curved": "curved" in names, "sign": any(p.getAttribute("class") == "sign" for p in g.getElementsByTagName("path")),
                     "box": (foot + np.array([way[1], -way[0]]) * 0.8, 0.61 * len(text), 0.8, way)})
     return out
 
@@ -320,9 +324,13 @@ def dim_problems(found, scale, edges):
     for d in found:
         run = d["b"] - d["a"]
         size = float(np.linalg.norm(run))
+        if d.get("curved") and d["mm"] is not None:
+            continue  # angled_problems measures those round the wall's own face
         if d["mm"] is None or abs(size * scale - d["mm"]) > 1:
             problems.append(f"a dimension says {d['mm']} but its line is {size * scale:.0f} mm long")
             continue
+        if d.get("angled"):
+            continue  # angled_problems compares those with their wall
         for way, places in edges.items():
             if abs(abs(run @ np.array(way)) - size) < 1e-3 * size:
                 off = [min((abs(p @ np.array(way) - e) for e in places), default=9e9) * scale for p in (d["a"], d["b"])]
@@ -381,6 +389,7 @@ def hidden_dims(found, lines):
     place is beside a line. found: dims(); lines: drawn_lines()."""
     problems = []
     p, q = (np.array([ln[k] for ln in lines], float).reshape(-1, 2) for k in (0, 1))
+    found = [d for d in found if not d.get("curved")]
     for i, d in enumerate(found):
         least = max(3.0, 0.25 * float(np.linalg.norm(d["b"] - d["a"])))
         off, lo, hi = _alongside(d["a"], d["b"], p, q, HIDDEN + 2 * HATCHED)
@@ -451,6 +460,12 @@ def line_ink(gray, px, a, b, samples=40):
         near = gray[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
         seen += near.size > 0 and near.min() < 0.85
     return seen / samples
+
+
+def path_ink(gray, px, line):
+    """The same for a line of many points."""
+    sizes = np.hypot(*(line[1:] - line[:-1]).T)
+    return float(sum(line_ink(gray, px, p, q, 40 if len(line) == 2 else 8) * s for p, q, s in zip(line, line[1:], sizes)) / max(sizes.sum(), 1e-9))
 
 
 PAPER = {"A4": (210, 297), "A3": (297, 420), "A2": (420, 594), "A1": (594, 841), "A0": (841, 1189)}  # ISO 216, mm
@@ -687,3 +702,269 @@ def _near(box, axes, scale, k, ends, low, high):
     """Is a label's box in the strip between two ends along way k, low to high across it (mm)?"""
     at, reach = box[0] @ axes * scale, max(box[1], box[2]) * scale
     return ends[0] - reach < at[k] < ends[1] + reach and low - reach < at[1 - k] < high + reach
+
+
+def _sharp(e):
+    """The corners of an outline given as pieces (n x 2 x 2, mm): where it turns by more than the facets of a curve do."""
+    e = e[np.hypot(*(e[:, 1] - e[:, 0]).T) > 0.05]
+    run = (e[:, 1] - e[:, 0]) / np.hypot(*(e[:, 1] - e[:, 0]).T)[:, None]
+    pts, ways, out = np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([run, run]), []
+    for p, w in zip(pts, ways):
+        near = np.hypot(*(pts - p).T) < 0.1
+        if np.any(np.abs(ways[near] @ w) < math.cos(math.radians(20))) and not any(np.hypot(*(p - o)) < 0.5 for o in out):
+            out.append(p)
+    return out
+
+
+def _off(p, e):
+    """How far a point is from the nearest piece of an outline."""
+    run = e[:, 1] - e[:, 0]
+    k = np.clip(((p - e[:, 0]) * run).sum(1) / np.maximum((run ** 2).sum(1), 1e-12), 0, 1)
+    return float(np.hypot(*(e[:, 0] + run * k[:, None] - p).T).min())
+
+
+def _cuts(p, q, e):
+    """Where the piece p-q crosses an outline's pieces: shares of p-q."""
+    d, run = q - p, e[:, 1] - e[:, 0]
+    den = d[0] * run[:, 1] - d[1] * run[:, 0]
+    ok = np.abs(den) > 1e-9 * np.hypot(*d) * np.maximum(np.hypot(*run.T), 1e-9)
+    gap, den, run = (e[:, 0] - p)[ok], den[ok], run[ok]
+    t, s = (gap[:, 0] * run[:, 1] - gap[:, 1] * run[:, 0]) / den, (gap[:, 0] * d[1] - gap[:, 1] * d[0]) / den
+    return t[(t >= 0) & (t <= 1) & (s >= -1e-6) & (s <= 1 + 1e-6)]
+
+
+def _shape(e):
+    """What a wall's outline (n x 2 x 2, mm) is: ("straight", None), ("round", its centre), or None for anything else. Points
+    in the middle of a side, where a mesh's triangles meet the cut, say nothing."""
+    e = e[np.hypot(*(e[:, 1] - e[:, 0]).T) > 0.05]
+    if len(e) < 4:
+        return None
+    size = np.hypot(*(e[:, 1] - e[:, 0]).T)
+    run = (e[:, 1] - e[:, 0]) / size[:, None]
+    ends, ways = np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([run, run])
+    turns = [i for i, (p, w) in enumerate(zip(ends, ways)) if np.any(np.abs(ways[np.hypot(*(ends - p).T) < 0.1] @ np.array([-w[1], w[0]])) > 0.002)]
+    pts = ends[turns]
+    if len(pts) < 4:
+        return None
+    longest = run[np.argmax(size)]
+    off = pts @ np.array([-longest[1], longest[0]])
+    if np.minimum(off - off.min(), off.max() - off).max() < 1:
+        return "straight", None
+    some = np.unique(np.linspace(0, len(e) - 1, 16).astype(int))
+    best = None
+    for i in some:
+        for j in some[some > i]:  # a circle's sides look at its centre
+            m = np.array([run[i], run[j]])
+            if abs(np.linalg.det(m)) < 0.05:
+                continue
+            c = np.linalg.solve(m, [run[i] @ e[i].mean(0), run[j] @ e[j].mean(0)])
+            far = np.hypot(*(pts - c).T)
+            miss = np.quantile(np.minimum(far - far.min(), far.max() - far), 0.9)
+            if best is None or miss < best[0]:
+                best = (miss, c)
+    if best is None or best[0] > 30:
+        return None
+    c = best[1]
+    for _ in range(3):  # both faces' points at once: |p|^2 = 2 c.p + one number for each face
+        far = np.hypot(*(pts - c).T)
+        outer = far > (far.min() + far.max()) / 2
+        fit = np.linalg.lstsq(np.column_stack([2 * (pts - c), outer, ~outer]).astype(float), ((pts - c) ** 2).sum(1), rcond=None)[0]
+        c = c + fit[:2]
+    far = np.hypot(*(pts - c).T)
+    return ("round", c) if np.minimum(far - far.min(), far.max() - far).max() < 1 else None
+
+
+def _round_links(d, points, shapes, walls, scale):
+    """The points of a curved wall's face that a curved dimension measures between: ([(wall, point, point)], what is wrong)."""
+    line, says = d["line"] * scale, None
+    name = f"the dimension {d['mm'] or 0:.0f}"
+    if len(line) < 5:
+        return [], f"{name} is drawn as a straight line, not round its wall"
+    for n in points:
+        if shapes[n][0] != "round":
+            continue
+        c = shapes[n][1]
+        far, spin = np.hypot(*(line - c).T), np.unwrap(np.arctan2(*(line - c).T[::-1]))
+        r = float(far.mean())
+        if np.abs(far - r).max() > 1:
+            continue
+        reach = np.hypot(*(points[n] - c).T)
+        ways = [(points[n] - c) / reach[:, None] @ np.array([math.cos(a), math.sin(a)]) for a in (spin[0], spin[-1])]
+        aside = [np.abs((points[n] - c) @ np.array([-math.sin(a), math.cos(a)])) for a in (spin[0], spin[-1])]
+        first, last = (np.nonzero((w > 0) & (s < 1.5))[0] for w, s in zip(ways, aside))
+        for i in first:
+            for j in last:
+                face = (reach[i] + reach[j]) / 2
+                if abs(reach[i] - reach[j]) > 1.5 or not 2 * scale < abs(face - r) < 14 * scale:
+                    continue
+                p, q, along = points[n][i], points[n][j], (line[1] - line[0]) / np.hypot(*(line[1] - line[0]))
+                back = (line[-2] - line[-1]) / np.hypot(*(line[-2] - line[-1]))
+                if any(len(_cuts(s + (t - s) * 0.02 + turn, t + turn, w)) for w in walls for s, t, turn in ((p, line[0], along * 2), (q, line[-1], back * 2))):
+                    continue  # a wall stands between the line and what it measures
+                inner = np.concatenate([[line[0] + along * 2], line[1:-1], [line[-1] + back * 2]])
+                if any(len(_cuts(s, t, w)) for w in walls for s, t in zip(inner, inner[1:])):
+                    continue
+                length = face * abs(spin[-1] - spin[0])
+                if d["mm"] is None or abs(length - d["mm"]) > 1.5:
+                    says = f"a dimension says {d['mm'] or 0:.0f} but its wall's face is {length:.0f} mm long there, round the curve"
+                elif not d["sign"]:
+                    says = f"{name} is measured round a curve but drawn without the arc sign"
+                return [(n, p, q)], says
+    return [], None
+
+
+def angled_problems(angled, found, walls, holes, ways, scale, labels):
+    """The dimensions beside slanting and curved walls. Each has to be the straight distance between two real points of one
+    wall's face (its corners, where another wall meets it, an opening's sides), drawn in front of that face with no wall
+    between; round a curved wall, the length round that face, with an arc sign, on a line that follows it. Every opening in such a wall needs its width, and a chain of dimensions to a point that is no opening's, unless
+    there is no space on either side. angled: those dimensions, found: all of the sheet's; walls: outlines as pieces on
+    the paper; holes: [(name, number of its wall, outline)]; ways: the plan's two directions; labels: boxes as in dims."""
+    walls = [np.asarray(w, float).reshape(-1, 2, 2) * scale for w in walls]
+    points, slanting, problems, openings, shapes = {}, set(), [], [], {}  # points: the real points of each wall that isn't along the plan
+    for n, w in enumerate(walls):
+        run = w[:, 1] - w[:, 0]
+        size = np.hypot(*run.T)
+        along = sum(size[np.abs(run @ np.array(v)) > 0.99999 * size].sum() for v in ways)
+        if along > 0.98 * size.sum():
+            continue
+        shapes[n] = _shape(w)
+        if shapes[n] is None:
+            continue  # neither straight nor round: no row fits it
+        slanting.add(n)
+        own = _sharp(w)
+        for m, other in enumerate(walls):
+            if m != n:
+                own += [p + (q - p) * t for p, q in w for t in _cuts(p, q, other)] + [p for p in _sharp(other) if _off(p, w) < 1]
+        points[n] = np.array(own)
+    for name, n, hole in holes:
+        if n not in slanting:
+            continue
+        hole = np.asarray(hole, float).reshape(-1, 2, 2) * scale
+        jambs = [i for i, p in enumerate(points[n]) if _off(p, hole) < 1.5]
+        jambs = [i for k, i in enumerate(jambs) if not any(np.hypot(*(points[n][i] - points[n][j])) < 1 for j in jambs[:k])]
+        if len(jambs) != 4:
+            continue  # it doesn't go through, or it takes the wall's end with it
+        p = points[n][jambs]
+        solid = lambda i, j: _off((p[i] + p[j]) / 2, walls[n]) < 1.5  # noqa: E731  # two corners of one side have wall between them
+        partner = next((j for j in (1, 2, 3) if solid(0, j)), None)
+        if partner is None:
+            continue
+        rest = [j for j in (1, 2, 3) if j != partner]
+        near = min(rest, key=lambda j: np.hypot(*(p[j] - p[0])))
+        pairs = [(0, near), (partner, next(j for j in rest if j != near))]
+        openings.append((name, n, [(p[i], p[j], p[k] - p[i]) for (i, j), k in zip(pairs, (partner, 0))], p))
+    links = []  # (wall, point, point)
+    for d in angled:
+        a, b = d["a"] * scale, d["b"] * scale
+        size, good = float(np.hypot(*(b - a))), []
+        way = (b - a) / max(size, 1e-9)
+        out = np.array([-way[1], way[0]])
+        if d.get("curved"):
+            good, says = _round_links(d, points, shapes, walls, scale)
+            problems += [says] if says else []
+        for n in () if d.get("curved") else [n for n in slanting if shapes[n][0] == "straight"]:
+            ends = [[(q, float((e - q) @ out)) for q in points[n] if abs((q - e) @ way) < 1.5] for e in (a, b)]
+            for p, h in ends[0]:
+                for q, g in ends[1]:
+                    if abs(h - g) > 1.5 or not 2 * scale < abs(h) < 14 * scale + 0.5 * size:
+                        continue
+                    if any(len(_cuts(s + (t - s) * 0.02 + turn, t + turn, w)) for w in walls for s, t, turn in ((p, a, way), (q, b, -way))):
+                        continue  # a wall stands between the line and what it measures
+                    if any(len(_cuts(a + way * 2, b - way * 2, w)) for w in walls):
+                        continue
+                    good.append((n, p, q))
+        links += good
+        if not good and not (d.get("curved") and says):
+            problems.append(f"the dimension {d['mm'] or 0:.0f} beside a slanting or curved wall isn't between two corners or openings of one face")
+        c, w, h, along = d["box"]
+        if any(_boxes_meet(d["box"], t) for t in labels):
+            problems.append(f"the number {d['mm'] or 0:.0f} is drawn over a room label")
+        for o in found:
+            if o is not d:
+                line = np.concatenate([p + (q - p) * np.linspace(0, 1, 400 if len(o["line"]) == 2 else 20)[:, None] for p, q in zip(o["line"], o["line"][1:])]) - c
+                if np.any((np.abs(line @ along) < w) & (np.abs(line @ np.array([-along[1], along[0]])) < 0.8 * h)):
+                    problems.append(f"a dimension line runs through the number {d['mm'] or 0:.0f}")
+    same = lambda p, q: np.hypot(*(p - q)) < 1.5  # noqa: E731
+    for name, n, sides, _ in openings:
+        jambs = [p for _, m, _, own in openings if m == n for p in own]
+        here = [(p, q) for m, p, q in links if m == n]
+        placed = widths = space = False
+        for a, b, back in sides:
+            if any(same(p, a) and same(q, b) or same(p, b) and same(q, a) for p, q in here):
+                widths, reached = True, [a, b]
+                for _ in here:
+                    reached += [t for p, q in here for s, t in ((p, q), (q, p)) if any(same(s, r) for r in reached) and not any(same(t, r) for r in reached)]
+                placed |= any(not any(same(r, j) for j in jambs) for r in reached)
+            way = (b - a) / np.hypot(*(b - a))
+            front = np.array([-way[1], way[0]])
+            front = -front if front @ back > 0 else front
+            clear = not any(len(_cuts(s + front * 2, s + front * 15 * scale, w)) for w in walls for s in (a + way * 5, (a + b) / 2, b - way * 5))
+            centre = ((a + b) / 2 + front * 7 * scale) / scale
+            space |= clear and not any(_boxes_meet((centre, float(np.hypot(*(b - a))) / 2 / scale, 7.0, way), t) for t in labels)
+        if space and not widths:
+            problems.append(f"{name} has no dimension of its width, {np.hypot(*(sides[0][1] - sides[0][0])):.0f}")
+        elif widths and not placed:
+            problems.append(f"nothing says where {name} is in its wall")
+    return problems
+
+
+def radii(root):
+    """The radii a sheet gives: [{"mm", "tip" (its arrow's, on the wall), "tail", "box" (its number's, as in dims)}]."""
+    out = []
+    for g in root.getElementsByTagName("g"):
+        if g.getAttribute("class") != "blender-mcp-radius":
+            continue
+        line = next(p for p in g.getElementsByTagName("path") if p.getAttribute("class") == "line")
+        points = [np.array(p) for p in path_vertices(line.getAttribute("d"))]
+        t, text = g.getElementsByTagName("text")[0], _own_text(g)
+        turn = re.search(r"rotate\(([-\d.]+)", t.getAttribute("transform"))
+        ang = math.radians(float(turn.group(1))) if turn else 0.0
+        way = np.array([math.cos(ang), math.sin(ang)])
+        number = re.fullmatch(r"R (\d+)", text)
+        out.append({"mm": float(number.group(1)) if number else None, "tip": points[0], "tail": points[-1],
+                    "box": (np.array([float(t.getAttribute("x")), float(t.getAttribute("y"))]) + np.array([way[1], -way[0]]) * 0.8, 0.61 * len(text), 0.8, way)})
+    return out
+
+
+def radius_problems(found, walls, measured, scale, labels):
+    """Is each radius that of a curved wall's face where its arrow stands, on a line that points at that wall's centre? And has
+    every wall in `measured` (numbers of those with curved dimensions) one, if there is space beside it? walls: outlines as
+    pieces on the paper; labels: the boxes of everything written on the plan."""
+    walls, problems, has = [np.asarray(w, float).reshape(-1, 2, 2) * scale for w in walls], [], set()
+    round_ones = {n: s[1] for n, s in ((n, _shape(w)) for n, w in enumerate(walls)) if s and s[0] == "round"}
+    for f in found:  # (between its corners a curve made of flat pieces lies some mm inside the true one)
+        tip, tail, name = f["tip"] * scale, f["tail"] * scale, f"the radius {f['mm'] or 0:.0f}"
+        way = (tail - tip) / max(np.hypot(*(tail - tip)), 1e-9)
+        n = next((n for n, c in round_ones.items() if _off(tip, walls[n]) < 15 and f["mm"] is not None and abs(np.hypot(*(tip - c)) - f["mm"]) < 1.5), None)
+        if n is None:
+            problems.append(f"{name} isn't that of a curved wall where its arrow stands")
+            continue
+        has.add(n)
+        to = round_ones[n] - tip
+        if abs(to[0] * way[1] - to[1] * way[0]) > 0.01 * np.hypot(*to):
+            problems.append(f"the line of {name} doesn't point at the wall's centre")
+        if any(len(_cuts(tip + way * 2, tail, w)) for w in walls):
+            problems.append(f"the line of {name} runs through a wall")
+        if any(_boxes_meet(f["box"], t) for t in labels):
+            problems.append(f"{name} is written over something")
+    for n in measured:
+        if n in has or n not in round_ones:
+            continue
+        w, clear = walls[n], 0
+        for p, q in w:
+            out = np.array([(q - p)[1], -(q - p)[0]]) / max(np.hypot(*(q - p)), 1e-9)
+            clear += any(not any(len(_cuts((p + q) / 2 + o * 2, (p + q) / 2 + o * 16 * scale, v)) for v in walls) for o in (out, -out))
+        if clear > 0.25 * len(w):
+            problems.append("nothing says what radius a curved wall has")
+    return problems
+
+
+def curved_walls_measured(found, walls, scale):
+    """The numbers of the curved walls that a curved dimension follows."""
+    walls, out = [np.asarray(w, float).reshape(-1, 2, 2) * scale for w in walls], set()
+    lines = [d["line"] * scale for d in found if d.get("curved")]
+    for n, w in enumerate(walls if lines else ()):
+        shape = _shape(w)
+        if shape and shape[0] == "round" and any(np.ptp(np.hypot(*(ln - shape[1]).T)) < 1 and _off(ln[len(ln) // 2], w) < 14 * scale + 500 for ln in lines):
+            out.add(n)
+    return sorted(out)

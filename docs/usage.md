@@ -188,6 +188,9 @@ near the building? By default it only warns (`warnings` in the result, and the p
   the overall width on elevations and sections. In millimetres; levels in metres. Outside dimensions run to the outer faces
   of the walls and room sizes between the inner ones, so a 4,500 mm wide wing with 250 mm walls has a 4,000 mm room; a note on
   each plan says so.
+  Beside a slanting wall the numbers run along its face. A curved wall gets a thin line that follows it, with slim arrows, an arc sign
+  before each number and the wall's radius on a line that points at its centre. Those lengths are measured round the face beside them,
+  so a 1000 mm window reads a little more there (1006 at a radius of 2750); its straight width is in the schedule.
 - **Schedule** (made whenever plans are drawn, unless `false`): doors and windows of the same size and kind get one mark (D1, W1),
   listed with sizes, sill heights, storeys and quantities on a last sheet and in `schedule.csv`. The mark stands beside each one
   on the plans: a circle for doors, a hexagon for windows, dashed for a window above the plan's cut. Plans at scales smaller

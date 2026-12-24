@@ -2,12 +2,13 @@
 
 Plans get, outside each side of the building, a row over its openings and set-backs, a row over the walls that cross it
 (two sides), and the overall size, and inside, each room's clear sizes and the place of the doors between rooms (rooms.py). Elevations and sections get storey heights, the overall height and the width over the
-walls, and a level mark per storey. Walls cut at an angle or on a curve are left out: a row would show the cut, not the wall. Numbers are millimetres, levels metres. The verifier reads every number back
+walls, and a level mark per storey. Openings in slanting and curved walls get a row beside the wall itself (angled.py). Numbers are millimetres, levels metres. The verifier reads every number back
 (drawcheck.py), so nothing here is taken on trust.
 """
 import math
 import re
 
+import angled
 import rooms
 
 TEXT = 2.2  # mm of paper: size of a dimension's number
@@ -17,6 +18,8 @@ MOST = 60  # no row has more pieces than this
 CSS = """
 .blender-mcp-dims path { stroke: #000; stroke-width: 0.13; fill: none; }
 .blender-mcp-dims path.tick { stroke-width: 0.35; }
+.blender-mcp-dims path.arrow { fill: #000; stroke: none; }
+.blender-mcp-dims path.sign { stroke-width: 0.18; }
 .blender-mcp-dims path.mark { fill: #000; stroke: none; }
 .blender-mcp-dims text { font-size: 2.2px; text-anchor: middle; }
 .blender-mcp-dims text.level { text-anchor: start; }
@@ -145,14 +148,14 @@ def main_angle(segments):
     return sum(size * a for size, a in near) / sum(size for size, _ in near)
 
 
-def levels(breaks, scale):
-    """For each piece of a row, how many steps up its number goes so that no two overlap."""
+def levels(breaks, scale, extra=0.0):
+    """For each piece of a row, how many steps up its number goes so that no two overlap. extra: paper beside each number."""
     placed, out = {}, []
     order = sorted(range(len(breaks) - 1), key=lambda i: breaks[i] - breaks[i + 1])  # wide pieces keep their place
     result = {}
     for i in order:
         a, b = breaks[i] / scale, breaks[i + 1] / scale
-        half = len(f"{breaks[i + 1] - breaks[i]:.0f}") * DIGIT / 2 + 0.4
+        half = len(f"{breaks[i + 1] - breaks[i]:.0f}") * DIGIT / 2 + 0.4 + extra / 2
         mid, level = (a + b) / 2, 0 if b - a > 2 * half else 1
         while any(mid - half < hi and mid + half > lo for lo, hi in placed.get(level, ())):
             level += 1
@@ -193,7 +196,7 @@ def _text(doc, g, x, y, text, angle=0.0, cls=None):
     g.appendChild(t)
 
 
-def row(doc, g, breaks, origin, along, out, at, scale, start=None):
+def row(doc, g, breaks, origin, along, out, at, scale, start=None, cls="blender-mcp-dim"):
     """One row of dimensions. breaks: [(x mm, y mm of the thing measured there)]; origin: the paper point of (0, 0); along and
     out: paper directions of x and away from the building; at: the row's distance out from origin (paper). Extension lines
     start just off the thing measured, or at `start` (paper, out from origin)."""
@@ -209,7 +212,7 @@ def row(doc, g, breaks, origin, along, out, at, scale, start=None):
     inward = up[0] * ux + up[1] * uy < 0
     for (a, _), (b, _), level in zip(breaks, breaks[1:], levels([x for x, _ in breaks], scale)):
         d = doc.createElement("g")
-        d.setAttribute("class", "blender-mcp-dim")
+        d.setAttribute("class", cls)
         _path(doc, d, [p(a, at), p(b, at)], "line")
         lift = 0.7 + STEP * level
         x, y = p((a + b) / 2, at)
@@ -247,6 +250,75 @@ def inside(doc, g, found, origin, ex, ey, scale):
         lift = -(0.7 + TEXT * 0.72) if f.get("under") else 0.7
         _text(doc, d, x + up[0] * lift, y + up[1] * lift, f"{f['b'] - f['a']:.0f}", angle)
         g.appendChild(d)
+
+
+def beside(doc, g, found, origin, ex, ey, scale):
+    """Draw what angled.rows found beside slanting and curved walls. ex, ey: the paper directions of the walls' frame."""
+    turned = lambda v: tuple(ex[i] * float(v[0]) + ey[i] * float(v[1]) for i in (0, 1))  # noqa: E731
+    spot = lambda v: tuple(origin[i] + turned(v)[i] / scale for i in (0, 1))  # noqa: E731
+    for f in found:
+        if "radius" in f:
+            _radius(doc, g, f, spot, turned)
+        elif "face" in f:
+            _curved_row(doc, g, f, spot, turned, scale)
+        else:
+            row(doc, g, [(v, 0) for v in f["breaks"]], spot(f["origin"]), turned(f["along"]), turned(f["out"]), f["at"], scale, cls="blender-mcp-dim angled")
+
+
+def _arrow(doc, g, tip, way, long):
+    """A slim filled arrow with its tip at a paper point, pointing along `way`: three times as long as wide."""
+    (x, y), (a, b) = tip, way
+    foot, half = (x - a * long, y - b * long), long / 6
+    _path(doc, g, [tip, (foot[0] - b * half, foot[1] + a * half), (foot[0] + b * half, foot[1] - a * half), tip], "arrow")
+
+
+def _curved_row(doc, g, f, spot, turned, scale):
+    """A row round a curved wall: one thin line that follows it, an arrow at both ends of every piece, extension lines that
+    point at the centre, and before each number the arc sign, for a length measured round the curve."""
+    face, stops, at = f["face"], f["stops"], f["at"]
+    p = lambda s, o: spot(face.at(s) + face.out(s) * o * scale)  # noqa: E731
+    for s in stops:
+        _path(doc, g, [p(s, 1.5), p(s, at + 1.2)])
+    bend = (face.radius + face.side * at * scale) / face.radius  # how much longer the row is than the face
+    for a, b, level in zip(stops, stops[1:], angled.arc_levels(face, stops, at, scale)):
+        d = doc.createElement("g")
+        d.setAttribute("class", "blender-mcp-dim angled curved")
+        n = max(8, math.ceil(math.degrees((b - a) / face.radius)))
+        _path(doc, d, [p(a + (b - a) * i / n, at) for i in range(n + 1)], "line")
+        size = (b - a) * bend / scale
+        long = min(angled.ARROW, size / 3)
+        for end, back in ((a, 1), (b, -1)):
+            tip, foot = p(end, at), p(end + back * long * scale / bend, at)
+            away = math.dist(tip, foot)
+            _arrow(doc, d, tip, ((tip[0] - foot[0]) / away, (tip[1] - foot[1]) / away), long)
+        middle = (a + b) / 2
+        out = turned(face.out(middle))
+        angle = _upright((-out[1], out[0]))
+        up, way = _above(angle), (math.cos(math.radians(angle)), math.sin(math.radians(angle)))
+        x, y = p(middle, at)
+        lift = angled.arc_lift(face, at, scale, b - a, level, up[0] * out[0] + up[1] * out[1])
+        x, y, wide = x + up[0] * lift, y + up[1] * lift, len(f"{b - a:.0f}") * DIGIT
+        shift = (angled.SIGN + angled.GAP) / 2
+        _text(doc, d, x + way[0] * shift, y + way[1] * shift, f"{b - a:.0f}", angle)
+        left = -(wide + angled.SIGN + angled.GAP) / 2
+        sign = [(left + angled.SIGN * (1 - math.cos(math.pi * i / 10)) / 2, 0.55 + 0.7 * math.sin(math.pi * i / 10)) for i in range(11)]
+        _path(doc, d, [(x + way[0] * u + up[0] * v, y + way[1] * u + up[1] * v) for u, v in sign], "sign")
+        g.appendChild(d)
+
+
+def _radius(doc, g, f, spot, turned):
+    """A curved wall's radius: an arrow on its face, on a line that points at the centre."""
+    face, out = f["radius"], turned(f["radius"].out(f["s"]))
+    tip = spot(face.at(f["s"]))
+    p = lambda o: (tip[0] + out[0] * o, tip[1] + out[1] * o)  # noqa: E731
+    d = doc.createElement("g")
+    d.setAttribute("class", "blender-mcp-radius")
+    _path(doc, d, [tip, p(f["long"])], "line")
+    _arrow(doc, d, tip, (-out[0], -out[1]), angled.ARROW)
+    words, angle = f"R {face.radius:.0f}", _upright(out)
+    up, (x, y) = _above(angle), p(f["long"] - 0.8 - len(f"R {face.radius:.0f}") * DIGIT / 2)
+    _text(doc, d, x + up[0] * angled.LIFT, y + up[1] * angled.LIFT, words, angle)
+    g.appendChild(d)
 
 
 def level(doc, g, x, y, metres, name):
@@ -370,8 +442,8 @@ def _openings(model, walls, plane, turn):
 
 
 def _plan_rows(model, walls, columns, plane):
-    """({side: [breaks, ...]}, turn, (walls' edges, openings)): the rows outside each side of a plan, nearest first, in the
-    walls' own frame, and what the rooms are found from."""
+    """({side: [breaks, ...]}, turn, (walls' edges, openings, [(number of its wall, an opening's outline)])): the rows outside each
+    side of a plan, nearest first, in the walls' own frame, and what the rooms and the rows beside slanting walls are found from."""
     rings = {w: cut_rings(*model.mesh(w), plane) for w in walls}
     rings = {w: r for w, r in rings.items() if r}
     if not rings:
@@ -388,6 +460,7 @@ def _plan_rows(model, walls, columns, plane):
     turn = main_angle(_edges([r for rs in rings.values() for r in rs]))
     per_wall = {w: _edges([_turn(r, -turn) for r in rs]) for w, rs in rings.items()}
     holes = _openings(model, list(rings), plane, turn)
+    beside_it = {w for w in {h["host"] for h in holes} if not angled.along_plan(per_wall[w])}  # those get rows of their own
     all_edges = [e for es in per_wall.values() for e in es]
     x0, y0, x1, y1 = _bounds([p for e in all_edges for p in (e[:2], e[2:])])
     views = {"bottom": lambda x, y: (x, y), "top": lambda x, y: (x, -y), "left": lambda x, y: (y, x), "right": lambda x, y: (y, -x)}
@@ -401,8 +474,8 @@ def _plan_rows(model, walls, columns, plane):
             mine = [(*see(*e[:2]), *see(*e[2:])) for e in per_wall[h["host"]]]
             xs, ys = [v for e in mine for v in (e[0], e[2])], [v for e in mine for v in (e[1], e[3])]
             near = [v for e in mine for x, v in ((e[0], e[1]), (e[2], e[3])) if lo - 60 <= x <= hi + 60]
-            along = h["square"] and max(xs) - min(xs) >= max(ys) - min(ys)
-            if h["square"] and not along:
+            along = h["square"] and h["host"] not in beside_it and max(xs) - min(xs) >= max(ys) - min(ys)
+            if h["square"] and h["host"] not in beside_it and not along:
                 continue  # in a wall seen end on
             ops.append({"lo": lo, "hi": hi, "near": min(near or ys), "bridge": not along})
         breaks = without_slivers(front(seen, ops), [o[k] for o in ops if not o["bridge"] for k in ("lo", "hi")])
@@ -413,7 +486,14 @@ def _plan_rows(model, walls, columns, plane):
                 rows.append([(v, None) for v in faces])
             rows.append([(v, None) for v in ((x0, x1) if side == "bottom" else (y0, y1))])
         out[side] = rows
-    return out, turn, (list(per_wall.values()), [_closed(h, per_wall[h["host"]]) for h in holes])
+    number = {w: i for i, w in enumerate(per_wall)}
+    return out, turn, (list(per_wall.values()), [_closed(h, per_wall[h["host"]]) for h in holes],
+                       [(number[h["host"]], h["edges"] or _box_edges(h["box"])) for h in holes if h["host"] in beside_it])
+
+
+def _box_edges(box):
+    x0, y0, x1, y1 = box
+    return [(x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)]
 
 
 def _closed(hole, host):
@@ -427,7 +507,7 @@ def _closed(hole, host):
     straight = near and abs(min(near) - (wy0, wx0)[k]) < 0.1 and abs(max(near) - (wy1, wx1)[k]) < 0.1
     if straight:
         x0, y0, x1, y1 = (x0, wy0, x1, wy1) if k == 0 else (wx0, y0, wx1, y1)
-    return {"edges": [(x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)], "true": bool(straight)}
+    return {"edges": _box_edges((x0, y0, x1, y1)), "true": bool(straight)}
 
 
 def _on_plan(view, place):
@@ -518,6 +598,11 @@ def add(doc, group_, kind, view, model, drawn, scale):
         up = _above(_upright(ey))
         texts, lines = _on_plan(view, lambda x, y: _turn([((x - ox) * scale, (oy - y) * scale)], -turn)[0])
         columns = [_edges([_turn(r, -turn) for r in cut_rings(*model.mesh(c_), plane)]) for c_ in of("IfcColumn")]
-        found = rooms.dimension(plan[0], plan[1], [c_ for c_ in columns if c_], texts, lines, scale, up[0] * ex[0] + up[1] * ex[1] < 0)
+        columns = [c_ for c_ in columns if c_]
+        walls_box = _bounds([p for es in plan[0] for e in es for p in (e[:2], e[2:])])
+        rows = angled.rows(plan[0], plan[2], columns, texts, lines, scale, (ex, ey), walls_box) if plan[2] else []
+        beside(doc, group_, rows, (ox, oy), ex, ey, scale)
+        numbers, runs = angled.in_the_way(rows, scale, (ex, ey))
+        found = rooms.dimension(plan[0], plan[1], columns, texts + numbers, lines + runs, scale, up[0] * ex[0] + up[1] * ex[1] < 0)
         inside(doc, group_, found, (ox, oy), ex, ey, scale)
     return _bounds(reach) if reach else None

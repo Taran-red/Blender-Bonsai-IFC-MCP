@@ -54,6 +54,8 @@ g[class^="Ifc"] path { fill: #fff; stroke: #000; stroke-width: 0.18; }
 
 # Said on every dimensioned plan: the two don't add up unless one knows that the walls lie between them.
 PLAN_NOTE = "Dimensions in mm. Outside: to the outer faces of the walls. Inside rooms: clear, between the inner faces of the walls."
+ANGLED_NOTE = "Beside slanting walls: along the wall's face."
+CURVED_NOTE = "After an arc sign: round the curve of the face beside it, so an opening reads a little more than its straight width."
 COLUMNS_NOTE = "Dimensions in mm, between the middles of the columns. Overall: to their outer faces."
 
 NUM = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
@@ -72,13 +74,15 @@ def path_points(d):
 
 
 def tangled(d):
-    """Does one of a path's outlines cross itself? The engine draws the inner arc of a curved wall the wrong way round,
+    """Does one of a path's outlines cross itself, or come back to a corner? The engine draws the inner arc of a curved wall the wrong way round,
     which leaves an outline like an hourglass."""
     for part in d.split("M")[1:]:
         ring = path_points("M" + part)
         if not ring:
             continue
         ring = [p for p, q in zip(ring, ring[-1:] + ring[:-1]) if math.dist(p, q) > 1e-6]
+        if len({(round(x, 4), round(y, 4)) for x, y in ring}) < len(ring):
+            return True
         edges = list(zip(ring, ring[1:] + ring[:1]))
         for i, (a, b) in enumerate(edges):
             for c, e in edges[i + 2:len(edges) - (i == 0)]:
@@ -629,6 +633,10 @@ def make(ifc, folder, spec, job_id, model_name):
         if kind == "plan" and lay["dims"].childNodes:
             walls = any(n_.getAttribute("class").startswith("IfcWall") for n_ in new.getElementsByTagName("g"))
             says.append(PLAN_NOTE if walls else COLUMNS_NOTE)
+            if any("angled" in n_.getAttribute("class").split() for n_ in lay["dims"].getElementsByTagName("g")):
+                kinds = [n_.getAttribute("class").split() for n_ in lay["dims"].getElementsByTagName("g")]
+                says += [ANGLED_NOTE] if any("angled" in k and "curved" not in k for k in kinds) else []
+                says += [CURVED_NOTE] if any("curved" in k for k in kinds) else []
         if any(n_.getAttribute("class") == "blender-mcp-overhead" for n_ in g.getElementsByTagName("g")):
             says.append(pipeplan.NOTE)
         if says:

@@ -108,6 +108,12 @@ ARC_RIGHT = _path(_arc(42, 0, 1.3) + _arc(40, 1.3, 0))
 ARC_WRONG = _path(_arc(42, 0, 1.3) + _arc(40, 0, 1.3))  # what the engine draws for a curved wall
 
 
+def test_an_outline_that_comes_back_to_a_corner_is_tangled():
+    """A piece of curved wall beside an opening: the engine draws its inner arc backwards, from the corner it has just left."""
+    assert drawings.tangled("M0,0 L10,-2 L20,0 L18,5 L2,5 L10,3.5 L18,5 L0,0")
+    assert not drawings.tangled("M0,0 L10,-2 L20,0 L18,5 L10,3.5 L2,5 L0,0")
+
+
 def test_only_a_tangled_outline_is_tangled():
     assert drawings.tangled(ARC_WRONG) and not drawings.tangled(ARC_RIGHT)
     assert not drawings.tangled("M0,0 L10,0 L10,10 L0,10 L0,0 M2,2 L4,2 L4,4 L2,4 L2,2")

@@ -34,7 +34,7 @@ measures them: element counts and properties, bounding boxes, exact face types a
 clashes (triangle BVH), IDS requirements, quantities, the exported STEP file (read back by OpenCASCADE), the drawings
 (SVGs parsed and compared with the model's geometry at the stated scale; elevation names and the north arrow worked
 out again from the model's TrueNorth; each swing door's arc looked for at its own hinge; every dimension's number, ends
-and visibility checked, and that it doesn't run hidden along another line; the rooms found again from the cut walls, each arm measured both ways, and the doors between them placed; the paper's size, in the PDF
+and visibility checked, and that it doesn't run hidden along another line; beside a curved wall the length round its face, the arc sign, and a radius whose line points at the centre; the rooms found again from the cut walls, each arm measured both ways, and the doors between them placed; the paper's size, in the PDF
 too, with nothing outside the frame or over the title block), by `blender/drawcheck.py`,
 which shares no code with the drawing generator), swing doors in the model (operation type, host wall, side and
 hinge), the door and window schedule (sheet, CSV and tags against the doors and windows as measured, in

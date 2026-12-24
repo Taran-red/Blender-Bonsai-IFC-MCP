@@ -145,8 +145,8 @@ far: a typed steel column.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
-- Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Openings in curved or
-  slanting walls get no dimensions, and neither do spaces too small on paper for a readable number. The schedule's columns and marks (D1, W1) are fixed, and the marks aren't written into the model.
+- Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Spaces too
+  small on paper for a readable number get no dimension, and neither do openings in walls that are neither straight nor round. The schedule's columns and marks (D1, W1) are fixed, and the marks aren't written into the model.
 - Door swings for double, sliding or folding doors (only single-swing doors are drawn).
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
