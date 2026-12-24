@@ -640,10 +640,10 @@ def c_drawings():
 
     project, pages_mm = ifc.by_type("IfcProject")[0], []
 
-    def titled(root, view, sheet_no, scaled=True):
+    def titled(root, view, sheet_no, scaled=True, on=None):
         said = {"project": getattr(project, "LongName", None) or project.Name, **options.get("title_block", {}),
                 "sheet": f"{sheet_no} of {len(views)}", **({"scale": f"1:{scale}"} if scaled else {})}
-        wrong = dc.sheet_problems(root, None if paper == "fit" else paper) + dc.title_problems(root, {k: x for k, x in said.items() if x})
+        wrong = dc.sheet_problems(root, on or (None if paper == "fit" else paper)) + dc.title_problems(root, {k: x for k, x in said.items() if x})
         names = [t.firstChild.data for t in root.getElementsByTagName("text") if t.getAttribute("class") == "t1" and t.firstChild]
         if names != [view["name"]]:
             wrong.append(f"titled {names}, recorded as {view['name']!r}")
@@ -660,13 +660,21 @@ def c_drawings():
         left, top, wide, _ = boxes[file]
         return lambda q: (left + (q[0] - vx) * wide / vw, top + (q[1] - vy) * wide / vw)
 
-    sheets.update(gray=gray, plans=[], schedules=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
+    sheets.update(gray=gray, plans=[], schedules=[], isometrics=[], scale=scale, expected=options.get("schedule", "plans" in wanted))
     for sheet_no, view in enumerate(views, 1):
         doc = minidom.parse(str(folder / view["file"]))
         if view["kind"] == "schedule":  # a table: c_schedule compares it with the model
             problems += titled(doc.documentElement, view, sheet_no, scaled=False)
             sheets["schedules"].append(doc.documentElement)
             rows.append({"view": view["name"], "file": view["file"]})
+            continue
+        if view["kind"] == "isometric":  # not to scale: c_isometrics compares it with its line
+            named = view.get("paper")
+            problems += titled(doc.documentElement, view, sheet_no, scaled=False, on=named)
+            if paper_asked in ("A4", "A3", "A2", "A1", "A0") and int(named[1]) > int(paper_asked[1]):
+                problems.append(f"{view['name']} is on {named}, smaller than the {paper_asked} the job asked for")
+            sheets["isometrics"].append({"name": view["name"], "line": view["line"], "root": doc.documentElement, "px": pixel(doc.documentElement, view["file"])})
+            rows.append({"view": view["name"], "file": view["file"], "paper": named})
             continue
         tops = [g for g in doc.documentElement.childNodes if g.nodeType == 1 and g.tagName == "g"
                 and g.getAttribute("class") in ("IfcBuildingStorey", "section")]
@@ -1335,6 +1343,48 @@ def c_pipe_plans():
     return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
 
 
+def c_isometrics():
+    """Each line of pipe has its isometric, and the sheet says what the line's solids say: every piece joined to the right ones and running
+    the right way, every length, height, end, support and quantity; nothing covered, and all of it visible on the rendered picture."""
+    import drawcheck as dc
+    import isocheck as ic
+    import pipeplancheck as pk
+    lines, problems, rows = pipe_lines(), [], []
+    drawn, left = {}, (native.get("drawings") or {}).get("isometrics_left_out", {})
+    for s in sheets["isometrics"]:
+        drawn.setdefault(s["line"], []).append(s)
+    asked = (job["outputs"]["drawings"] if isinstance(job["outputs"]["drawings"], dict) else {}).get("isometrics")
+    wanted = {s.GlobalId for _, s in built("pipe")} if asked is None else {g for g in lines if g} if asked else set()
+    others = [e for e in scene()["elements"] if not e.is_a("IfcDiscreteAccessory")]
+    north = dc.model_north(ifc)
+    box = lambda e: (fine(e)[0].min(0), fine(e)[0].max(0))  # noqa: E731
+    rough = {i: (m.min(0) - 10, m.max(0) + 10) for i, (m, _) in scene()["mesh"].items() if len(m)}
+    valves = {v_["name"]: v_["kind"] for f in of_kind("pipe") for v_ in f.get("valves", [])}
+    for guid in wanted | set(drawn):
+        name = " ".join((ifc.by_guid(guid).Name or "Pipe").split())
+        if guid not in drawn:
+            if name not in left:
+                problems.append(f"{name} has no isometric")
+            continue
+        if len(drawn[guid]) > 1 or drawn[guid][0]["name"] != f"{name} isometric":
+            problems.append(f"{name} has {len(drawn[guid])} isometrics, the first called {drawn[guid][0]['name']!r}")
+        sheet, els = drawn[guid][0], lines.get(guid, [])
+        mine = {e.id() for e in els}
+        near = lambda at: [e for e in others if e.id() not in mine and e.id() in rough and (at > rough[e.id()][0]).all() and (at < rough[e.id()][1]).all()]  # noqa: B023,E731
+        held = [e for e in ifc.by_type("IfcDiscreteAccessory") if (e.Name or "").startswith(f"{ifc.by_guid(guid).Name} support ")]
+        line = ic.measure(els, held, {n: k for n, k in valves.items() if n in {e.Name for e in els}}, fine, lambda m: ic.whose(m, near(m["at"]), fine, box))  # noqa: B023
+        w, h = dc.sheet_mm(sheet["root"])
+        inside, block = dc.frame_and_block(sheet["root"])
+        wrong = ic.problems(sheet["root"], line, inside, block, (0.0, 1.0) if north is None else north)
+        if sheet["px"]:
+            wrong += ic.unseen(sheet["root"], lambda pts: pk.ink(sheets["gray"], sheet["px"], pts), lambda b: pk.word_ink(sheets["gray"], sheet["px"], b),  # noqa: B023
+                               lambda b: ic.shade(sheets["gray"], sheet["px"], b))  # noqa: B023
+        rows.append({"line": name, "pieces": len(line["pieces"]), "supports": len(line["supports"]), "ends": [e["to"] for e in line["ends"]], "sheet_mm": [round(w), round(h)]})
+        problems += [f"{name} isometric: {p}" for p in wrong]
+    warnings = [f"{n} has no isometric: {why}" for n, why in left.items()]
+    return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems), **({"warnings": warnings[:12]} if warnings else {})}
+
+
 def c_pipes():
     """Every pipe run as the job describes it: its pieces are open, true to size and meet; each end sits on its nozzle, in its tee or
     where the job left it open; the moves are followed; it runs into nothing; ports, lengths and pipes.csv say the same. Going through
@@ -1716,6 +1766,8 @@ try:
             check("schedule", c_schedule)
         if sheets.get("plans") and pipe_lines():
             check("pipe_plans", c_pipe_plans)
+        if "isometrics" in sheets and (sheets["isometrics"] or of_kind("pipe") or (native.get("drawings") or {}).get("isometrics_left_out")):
+            check("isometrics", c_isometrics)
     check("layout", c_layout)
     progress("verify", "bonsai_and_preview")
     try:

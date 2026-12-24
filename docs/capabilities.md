@@ -38,6 +38,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-plant-room-r5` | The same again with pump A's suction line laid at 45°: a diagonal move, two 45° bends and the gate valve on the slant, each bend's angle, radius and corner measured |
 | `demo-plant-room-r6` | The same again with the pipes held up by posts on the floor, each support measured to touch its pipe and what holds it, and the distances between them compared with what the job asks |
 | `demo-plant-room-r7` | The same again with two columns where the discharge lines ran. The first run failed and suggested a way round for both lines; with those moves pasted in, every check passes |
+| The five lines of `demo-plant-room-r7`, as isometrics | A sheet each on A3: 70 pieces, every length, height, end, support, part number and quantity equal to the measured solids; one line drawn from the next corner because its valve would hide behind its pipe |
 | `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
 
 ## Working on another tool's model
@@ -92,6 +93,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Pipe bends turning the wrong way in files that don't say what unit angles are in | The pipe tests; models now declare radians |
 | A tampered plant room (a bend moved 5 mm, a pipe 12 mm too thick, a flange turned 10°, a joint missing from the model's data, a pump moved 400 mm, a false bend count) | All six found by the pipes check, and the moved pump by the clearance check too |
 | The plant room's plan with faults planted (a line missing, an outline 20 mm off, a wrong size, two names swapped, a name nobody can see) | All five found by the `pipe_plans` check; names moved along their own pipes still pass |
+| Eccentric reducers without a length on the isometrics (1458 and 52 beside a 1650 mm straight) | Looking at the sheets; the check now asks for it |
+| Pumps called "open end" on the isometrics, and a line that got no sheet | The first plant room: the `isometrics` check and its warning |
 | A pipe through a wall with no hole, and one through two other pipes | The pipes check: a warning for the first, a failure for the second |
 | Outside and room dimensions that don't seem to add up (4,500 against 4,000) | A user reading the plan. Both were right, 250 mm walls apart; plans now say what each runs between |
 | The sample skid's tank and pump motor resting on nothing (50 mm from the frame's steel) | The layout check, as a warning: a flaw in the sample itself |

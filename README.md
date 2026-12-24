@@ -99,6 +99,8 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   flanges, 800 mm kept free on three sides of each pump, and a pipe list with cut lengths. The checker finds each nozzle
   in the equipment's own geometry again and measures the joint: 0 mm off, bolt holes in line. On the plan, pipes under the
   ceiling are dashed and every line has its name and size beside it.
+- **Piping isometrics**: a sheet for each line of pipe with its lengths, heights, ends, supports, numbered parts, bill of
+  materials and cut lengths, compared by the checker with the measured solids.
 - **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the
   same number in a tag beside every door and window on the plans.
 
@@ -138,8 +140,10 @@ far: a typed steel column.
   have the standard length and flanges but a simplified shape, and their height is a rough guess unless you give it; they don't show
   which way a check valve opens. Holes for pipes are round, one per pipe, and take plain straight pipe only: no sleeves, fire sealing or lintels. Supports are
   simple posts, hung clamps and wall brackets at a set spacing, on level pipe only: their strength isn't calculated, risers get none, and there are no
-  guides, anchors or shared frames. Plans show every line with its name and size, but no pipe dimensions or heights, and elevations and
+  guides, anchors or shared frames. Plans show every line with its name and size, but no pipe dimensions or heights (the isometrics have them), and elevations and
   sections don't name the lines. Pipes from another tool's file are drawn, but not named.
+- Isometrics are SVG, PNG and PDF, not DXF or DWG, and aren't to scale. A line that doesn't fit one A0 sheet, or that can't be drawn clearly, gets none (a warning says so).
+  No weld numbers, insulation, gaskets or bolts on them, and a check valve's direction isn't shown.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
 - General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
@@ -292,7 +296,7 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 | Part | What you can use |
 |---|---|
 | Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `pipe`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
-| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; elevations named by TrueNorth, a north arrow and door swings on plans) |
+| Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG and PDF; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; an isometric per line of pipe; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `clearance`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls, slab openings and pipe runs the job makes are measured in the model |
 
 The complete format, with every field, unit rule and the run, read, fix loop, is in the main skill:

@@ -175,6 +175,7 @@ near the building? By default it only warns (`warnings` in the result, and the p
   "scale": 50,
   "dimensions": true,
   "schedule": true,
+  "isometrics": true,
   "title_block": {"client": "Example client", "revision": "A", "status": "Preliminary", "drawn_by": "TR"}
 }
 ```
@@ -198,6 +199,12 @@ near the building? By default it only warns (`warnings` in the result, and the p
 - **Pipes** on plans: a pipe above the plan's cut (1.2 m over the floor) and below the next floor is dashed, and every line made
   by the `pipe` operation has its name and size beside it ("P-103 DN100"), or at the end of a thin line with a dot on the pipe
   where there is no room. Not at scales smaller than 1:200. When a name fits nowhere the job fails: draw at a larger scale.
+- **Piping isometrics** (made for the lines the job's `pipe` features make, unless `false`; `true` draws every line of pipe in the
+  model whose pieces are joined through ports): one sheet per line with every length to the middle of bends and tees and to flange
+  faces, heights (`EL`), what each end joins, supports, a north arrow, and numbered parts with a bill of materials and cut lengths.
+  They are **not to scale**: long pipes are drawn short and short ones long so that everything can be read, and the numbers count.
+  Sheets are A3, or the paper you name, and larger when a line needs it. A line too long for one A0 sheet gets none, with a warning.
+  Look at the north arrow: a line whose valve would hide behind its own pipe is drawn from the next corner.
 - **Title block**: the project's name, the drawing's title, scale, sheet number and date are filled in. `project`, `client`,
   `date`, `revision`, `status`, `drawn_by` and `checked_by` are yours to give; a field you leave out isn't shown.
 

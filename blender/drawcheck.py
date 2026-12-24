@@ -511,6 +511,13 @@ def sheet_problems(root, paper):
     return problems
 
 
+def frame_and_block(root):
+    """((lowest, highest) corner of the frame, the same of the title block) of a sheet."""
+    title = next(g for g in root.childNodes if g.nodeName == "g" and g.getAttribute("class") == "blender-mcp-title")
+    frame, block = [np.array(path_vertices(p.getAttribute("d"))) for p in title.getElementsByTagName("path") if p.getAttribute("class") == "frame"]
+    return (frame.min(0), frame.max(0)), (block.min(0), np.maximum(block.max(0), frame.max(0)))
+
+
 def pdf_pages_mm(raw):
     """(width, height) in mm of every page of a PDF, from its page boxes."""
     boxes = re.findall(rb"/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]", raw)

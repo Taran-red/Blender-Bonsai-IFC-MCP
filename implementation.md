@@ -27,8 +27,9 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Piping isometrics**: one sheet per line, with its dimensions, heights, numbered parts and bill of materials | It is what a pipe shop works from, and the model already holds every length, fitting and joint. Today there are only plans, elevations and `pipes.csv` | Each line of the plant room gets a sheet; a check of its own finds every dimension, number and quantity true to the model, and no two of them on top of each other | L |
-| 2 | **Round parts look dark** on elevations and sections: every flat strip's edge is drawn (the plant room's tank, eccentric reducers in IFC2X3 files) | Hard to read, and it hides what is drawn over it | The tank is drawn as its outline and its real edges only | M |
+| 1 | **Equipment looks black** on plans and sections: a tank or pump the cut passes through is filled solid like a wall, and the edge of every flat strip of a round face is drawn over it (the plant room's tank, eccentric reducers in IFC2X3 files) | Hard to read, and it hides what is drawn over it | Cut equipment is an outline, walls and slabs stay filled; round faces show their outline and real corners only, with no real outline lost | M |
+| 2 | **Beams and rafters above the cut** are missing from floor plans | A plan of the steel frame shows columns and no beams, without saying so. Pipes above the cut are already drawn dashed | Each beam, rafter and brace between the cut and the next floor is dashed on its plan, and a check of its own finds one that is missing or out of place | M |
+| 3 | **Line names on elevations and sections**, and valve names on plans | Plans name the lines and isometrics name the valves; the other drawings leave the reader to guess which pipe is which | Every line that shows on an elevation or section has its name once, checked as on plans; so has every valve on a plan | M |
 
 ## Later
 
@@ -43,22 +44,26 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 - Pipe supports: on risers and sloping pipe, guides, anchors and springs, one frame for several pipes, held from columns, extra ones beside
   heavy valves, sizes from the load (today rules of thumb), numbers on drawings, positions in a list.
 - Valves: a maker's STEP part as the valve; butterfly, safety and control valves, actuators; which way a check valve opens; heights from a
-  published table (today a rule of thumb, and `height_mm`); valves with other ends than flanges; their names on plans.
+  published table (today a rule of thumb, and `height_mm`); valves with other ends than flanges.
 - Pipes: sloping runs, insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
 - Stairs and railings: ramps, spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
   are already in the model.
 - Roofs: dormers, roof windows, wings with their own pitch or eaves height.
 - Beams: rolled about their own line, curved, notched over a support (birdsmouth), cut to any other angle, a whole set of rafters fitted to a
-  roof in one step, slopes and lengths written on elevations, beams above the cut drawn dashed on plans (as pipes are; today they are missing), pipes hung from sloping beams, rafters and braces (a support needs a level face, on a beam).
+  roof in one step, slopes and lengths written on elevations, pipes hung from sloping beams, rafters and braces (a support needs a level face, on a beam).
 - The beams check lists the first 12 problems only, without saying that there are more.
 - Steel sections by name beyond HEA, HEB and IPE (UPN, L, RHS, CHS).
 - Dimensions beside slanting and curved walls: openings in walls that are neither straight nor round (one bent wall in a file from another
   tool, an ellipse), where a curve's centre lies, radii of curves without openings when there is no space (not reported), inner walls that meet a
   curve, curved edges of slabs. The arc sign stands before the number, as CAD forums report for ISO 129-1; the standard itself wasn't read.
 - Drawings: US Letter and other sheets, the user's own title block, swings for double, sliding and folding doors, high windows
-  drawn on plans, dimensions and heights along pipes, line names on elevations and sections, names for pipes in files from
+  drawn on plans, dimensions and heights along pipes, names for pipes in files from
   other tools (drawn already), and a way to finish a plan when a name has no room (today the job fails and asks for a larger scale).
-- Isometrics, after the first version: DXF or DWG output, a title block of the user's own, long lines split over several sheets, weld numbers.
+- Isometrics: DXF or DWG output, a title block of the user's own, long lines split over several sheets (one that doesn't fit A0 gets none, with a
+  warning), weld numbers, gaskets and bolts, a check valve's direction, wall and floor crossings, sizes that follow the sheet (small lines leave much
+  of an A3 empty). They are drawn from two of the four corners; a line with a valve hidden by its own pipe from both gets no sheet, with a warning.
+  Lines from other tools' files only when their pieces are joined through ports: tried on none yet. ISO 6412 wasn't read; the conventions come from
+  published guides ([wermac](https://wermac.org/documents/isometric.html), [Projectmaterials](https://blog.projectmaterials.com/epc-projects/engineering/piping-isometrics)).
 - STEP parts with cones or rounded edges come in as triangles (10,000 for the plant room's tank, 18,000 with its top edge rounded). Turning
   their surfaces into splines keeps them exact and was tried: Blender's engine hadn't finished one tank after 50 s, against 2 to 4 s for triangles.
 - Schedule marks (D1, W1) written into the model.
@@ -79,6 +84,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Piping isometrics: a sheet per line with lengths, heights, ends, supports, numbered parts and bill of materials (`isometrics`) | 36 tests passed and the first real plant room still found three faults: pumps are assemblies without a shape of their own, a valve on a 45° pipe is hidden by it from the usual corner, and the browser that prints the PDF sometimes never exits. Then looking at the sheets found a fourth: eccentric reducers had no length, and the check had been told to accept that. An exception written into a check needs a reason a reader of the drawing would accept. The older plant rooms then failed on a sheet that was fine: small slanting print blurs to more grey than the check allowed, so it now measures how light the print is |
 | 2026-12-24 | Speed with finely curved STEP parts: on the plant room with a rounded tank, drawings take 30% less time (37 to 26 s) and the checks 17% less (56 to 46 s), with the same drawings and the same evidence | The entry was wrong: a rounded tank took no longer than a chamfered one, because the chamfered one came in as triangles too, against what its own script said. Measure before believing the list. The time went elsewhere: into finding a place for two dimensions among 11,000 lines, and into measuring the same parts again for each check. The first speed test passed on the old code: lines spread evenly let it stop early, a real part bunches them. Single runs promised twice as much: this PC's speed varies by a third, so run old and new code in turn |
 | 2026-12-24 | Dimensions for openings in slanting and curved walls; round a curve a thin line that follows it, slim arrows, arc signs and the radius | Outlines made by hand passed while real walls got nothing: a mesh puts points in the middle of straight sides and up to 0.3 mm off a circle. Build test outlines the way meshes come. An older example, run again, found the second of these. A planted fault crashed the check instead of failing it: a crash says nothing about what is wrong |
 | 2026-12-24 | Sloping beams: `end_top_mm`, `kind` (rafter, brace) and `cut` (square, plumb) | A slope needs a decision a level beam doesn't: how its ends are cut. Square ends would have made rafters run into each other at the ridge. Two planted faults were hidden because the list of problems stops at 12: plant a few at a time |

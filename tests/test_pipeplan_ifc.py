@@ -41,7 +41,7 @@ def runs(p):
 def plans(p, folder, **spec):
     info = drawings.make(p.ifc, folder, {"views": ["plans"], "scale": 50, **spec}, "t-r1", "t.ifc")
     out = []
-    for v in info["views"]:
+    for v in (v for v in info["views"] if v["kind"] == "plan"):
         root = minidom.parse(str(folder / v["file"])).documentElement
         view = next(g for g in root.childNodes if g.nodeType == 1 and g.getAttribute("class") == "IfcBuildingStorey")
         plane, page = (np.array(json.loads(view.getAttribute(k))) for k in ("ifc:plane", "ifc:matrix3"))

@@ -37,19 +37,43 @@ def _headless(args: list[str], out: Path, timeout: float) -> None:
         raise FileNotFoundError("no Edge or Chrome found to render drawings (set BLENDER_MCP_BROWSER)")
     out.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="blender-mcp-browser-", ignore_cleanup_errors=True) as profile:
-        subprocess.run([str(exe), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+        proc = subprocess.Popen([str(exe), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                         "--disable-extensions", "--hide-scrollbars", f"--user-data-dir={profile}", *args],
-                       capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
-        deadline, last = time.monotonic() + timeout, -1
-        while time.monotonic() < deadline:
-            size = out.stat().st_size if out.is_file() else -1
-            if size > 0 and size == last:
-                break
-            last = size
-            time.sleep(0.4)
-        else:
-            raise TimeoutError(f"{exe.name} wrote no {out.name} within {timeout:.0f}s")
-        time.sleep(0.5)  # let the browser exit before its profile is removed
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
+        deadline = time.monotonic() + timeout
+        try:
+            while not _whole(out):
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"{exe.name} wrote no whole {out.name} within {timeout:.0f}s")
+                time.sleep(0.2)
+            try:
+                proc.wait(5)  # it exits by itself, nearly always
+            except subprocess.TimeoutExpired:
+                pass
+        finally:
+            if proc.poll() is None:
+                _stop(proc)
+            time.sleep(0.5)  # let go of its profile before that is removed
+
+
+def _whole(out: Path) -> bool:
+    """Is the picture or document written to its end?"""
+    try:
+        with out.open("rb") as f:
+            f.seek(max(0, out.stat().st_size - 1024))
+            end = f.read()
+    except OSError:
+        return False
+    return b"%%EOF" in end if out.suffix == ".pdf" else end.endswith(b"IEND\xaeB`\x82")
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    """The browser this module started, with the processes it started itself."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
+    else:
+        proc.kill()
+    proc.wait(10)
 
 
 def svg_size_mm(path: Path) -> tuple[float, float]:

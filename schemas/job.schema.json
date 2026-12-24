@@ -174,6 +174,10 @@
                   "type": "boolean",
                   "description": "A door and window schedule: numbered types (D1, W1) with sizes and quantities on a sheet of their own and in schedule.csv, and a tag beside each door and window on the plans. Default: made whenever plans are drawn."
                 },
+                "isometrics": {
+                  "type": "boolean",
+                  "description": "Piping isometrics: a sheet for each line of pipe (not to scale) with every length, height, end, support and numbered part, and its bill of materials. Default: made for the lines this job's pipe features make. true: for every line of pipe in the model whose pieces are joined through ports."
+                },
                 "title_block": {
                   "type": "object",
                   "additionalProperties": false,

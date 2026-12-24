@@ -18,8 +18,10 @@ from datetime import date
 from xml.dom import minidom
 
 import dimensions
+import isometric
 import paper as papers
 import pipeplan
+import pipework
 import schedule
 
 VIEW_FLAGS = {"plans": "auto_floorplan", "elevations": "auto_elevation", "sections": "auto_section"}
@@ -585,6 +587,21 @@ def empty_sheet(doc, attributes, keep, css, x0, y0, w, h):
     return new
 
 
+def isometrics(ifc, spec, sheet_size, north):
+    """One sheet per line of pipe: [(line, its document, what isometric.sheet() gave)], and why others have none: {name: why}. The lines this
+    job made, or every one in the model when the job asks for isometrics itself. A3 or larger, unless the job names a paper size."""
+    lines, left = isometric.collect(ifc, None if spec.get("isometrics") else set(pipework.RUNS))
+    first = spec["paper"] if spec.get("paper") in papers.SIZES else "A3"
+    out = []
+    for line in lines:
+        doc = minidom.getDOMImplementation().createDocument("http://www.w3.org/2000/svg", "svg", None)
+        try:
+            out.append((line, doc, isometric.sheet(doc, line, first, north, TITLE_H, BLOCK_W)))
+        except isometric.TooLong as exc:
+            left[line["name"]] = str(exc)
+    return out, left
+
+
 def make(ifc, folder, spec, job_id, model_name):
     """Write drawing-<view>.svg files into folder; returns what native.json records about them."""
     spec = spec if isinstance(spec, dict) else {}
@@ -606,7 +623,8 @@ def make(ifc, folder, spec, job_id, model_name):
     if listed:
         schedule.write_csv(folder / "schedule.csv", listed[0])
         tables = schedule.pages(listed[0], sheet_size[2] - 2 * (border + papers.PAD) - TITLE_H if sheet_size else math.inf)
-    total, out, used = len(found) + len(tables), [], set()
+    runs, too_long = isometrics(ifc, spec, sheet_size, north) if spec.get("isometrics", bool(pipework.RUNS)) else ([], {})
+    total, out, used = len(found) + len(tables) + len(runs), [], set()
     for sheet, ((g, (kind, name, storey), redrawn), lay) in enumerate(zip(found, laid), 1):
         file = f"drawing-{slug(name)}.svg"
         n = 2
@@ -674,7 +692,28 @@ def make(ifc, folder, spec, job_id, model_name):
         file = f"drawing-{slug(name)}.svg"
         (folder / file).write_text(doc.toxml(), encoding="utf-8")
         out.append({"file": file, "kind": "schedule", "name": name, "storey": None, "elements": 0, "paper_mm": [round(w, 1), round(h, 1)]})
+    for n, (line, doc, drawn) in enumerate(runs, 1):
+        name, (w, h) = f"{line['name']} isometric", drawn["size"]
+        new = empty_sheet(doc, attributes, [], isometric.CSS, 0.0, 0.0, w, h)
+        for g in drawn["groups"]:
+            new.appendChild(g)
+        note = doc.createElement("text")
+        for k, v in (("class", "blender-mcp-note"), ("x", f"{papers.BORDER + 2:.3f}"), ("y", f"{h - papers.BORDER - TITLE_H - 1.5:.3f}")):
+            note.setAttribute(k, v)
+        note.appendChild(doc.createTextNode(drawn["note"]))
+        new.appendChild(note)
+        fields = [(k, label, "Not to scale" if k == "scale" else v) for k, label, v in title_fields(ifc, spec, scale, len(found) + len(tables) + n, total)]
+        new.appendChild(title_block(doc, papers.BORDER, papers.BORDER, w - papers.BORDER, h - papers.BORDER, name, fields, f"{model_name}   job {job_id}", None))
+        file, k = f"drawing-{slug(name)}.svg", 2
+        while file in used:
+            file, k = f"drawing-{slug(name)}-{k}.svg", k + 1
+        used.add(file)
+        (folder / file).write_text(doc.toxml(), encoding="utf-8")
+        out.append({"file": file, "kind": "isometric", "name": name, "storey": None, "line": line["guid"], "elements": len(line["pieces"]),
+                    "paper": drawn["paper"], "paper_mm": [round(w, 1), round(h, 1)]})
     result = {"scale": scale, "paper": sheet_size[0] if sheet_size else "fit", "views": out}
+    if too_long:
+        result["isometrics_left_out"] = too_long
     if north is not None:
         result["true_north_deg"] = round(north, 4)
     return result
