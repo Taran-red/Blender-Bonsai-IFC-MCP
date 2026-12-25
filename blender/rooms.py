@@ -158,6 +158,12 @@ def _clash(d, mine, texts):
     return cost + sum(30 * _meets(_line(d), o["box"]) + 30 * _meets(_line(o), d["box"]) + 100 * _over(d["box"], o["box"]) for o in mine)
 
 
+def _crowded(way, a, b, at, mine, scale, room=3):
+    """What it costs to run within `room` mm of paper beside another dimension's line; None where the two would read as one."""
+    near = min((abs(d["at"] - at) for d in mine if d["way"] == way and a < d["b"] and d["a"] < b), default=9 * scale)
+    return None if near < 1.5 * scale else 10 * (near < room * scale)
+
+
 def _doorways(shapes, faces, holes, rooms, xs, ys, texts, lines, scale, left):
     """{room: [dimensions]} of the openings between two rooms, in rows beside their walls."""
     home = {cell: n for n, own in enumerate(rooms) for cell in own}
@@ -213,6 +219,10 @@ def _doorways(shapes, faces, holes, rooms, xs, ys, texts, lines, scale, left):
                     beside = (stops[0] + tip, at - clear, stops[-1] - tip, at + clear)
                     if any(_meets(e, beside if k == 0 else (beside[1], beside[0], beside[3], beside[2])) for e in faces):
                         continue
+                    crowd = _crowded(way, stops[0], stops[-1], at, out.get(room, ()), scale, 6)  # the room's own size goes between two rows
+                    if crowd is None:
+                        continue
+                    cost += crowd
                     if lines:
                         cost += min(3, int(lines.boxes_met(whole).sum())) + 8 * lines.hide(whole, k, 1.5 * scale)
                     for a, b in zip(stops, stops[1:]):
@@ -287,10 +297,12 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
                     beside = (a + tip, at - off, b - tip, at + off) if k == 0 else (at - off, a + tip, at + off, b - tip)
                     if any(_meets(e, beside) for e in faces):
                         continue
-                    base = 4 * min(abs(f - 0.28), abs(f - 0.72) + 0.05) + 2 * doorway
+                    crowd = _crowded(way, a, b, at, mine, scale)
+                    if crowd is None:
+                        continue
+                    base = 4 * min(abs(f - 0.28), abs(f - 0.72) + 0.05) + 2 * doorway + crowd
                     if drawn:
                         base += min(3, int((drawn.meet(line) | drawn.boxes_met(line)).sum())) + 8 * drawn.hide(line, k, 1.5 * scale)
-                    base += 10 * any(d["way"] == way and abs(d["at"] - at) < 3 * scale and d["a"] < b and a < d["b"] for d in mine)
                     for share in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8):
                         mid = a + length * share
                         d = {"way": way, "a": a, "b": b, "at": at, "mid": mid, "box": _number(way, mid, at, length, scale, left)}

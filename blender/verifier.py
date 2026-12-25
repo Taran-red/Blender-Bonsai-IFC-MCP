@@ -114,6 +114,83 @@ def c_base_preserved():
         "allowed": allowed, "unexpected_missing": unexpected[:10]}
 
 
+moved_ids = set()  # what a move_wall changed, as measured
+
+
+def c_moves():
+    """Moved walls: every corner of the opened model where it should be now (movecheck.py), changes.csv measured again, nothing
+    running into a changed element that didn't before. What stood against a moved wall and stayed is a warning."""
+    import movecheck as mc
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    old, new, removed = mc.measure(base), mc.measure(ifc), set(native.get("removed", []))
+    old = {g: m for g, m in old.items() if g not in removed and not (g not in new and m["host"] in removed)}
+    steps, leave, last = [], set(), max(i for i, f in enumerate(job["features"]) if f["op"] == "move_wall")
+    for i, f in enumerate(job["features"]):
+        if f["op"] == "move_wall":
+            steps.append({"walls": [res.element(w).GlobalId for w in f["walls"]], "by": [float(res.value(c)) for c in f["by_mm"]], "storeys": f.get("storeys")})
+        elif i > last and f["op"] in ("place", "api"):
+            leave |= {e.GlobalId for e in named_in(f) if hasattr(e, "GlobalId")}
+    found = mc.compare(old, new, steps, leave)
+    problems = found["problems"] + mc.list_problems(mc.read_csv(folder / "changes.csv"), old, new, leave)
+    changed = set(found["changed"])
+    moved_ids.update(ifc.by_guid(g).id() for g in changed if ifc.by_guid(g).is_a("IfcElement"))
+    was, now = meetings(base, changed, old), meetings(ifc, changed, old)
+    name = lambda g: old[g]["name"]  # noqa: E731
+    problems += [f"{name(a)} now runs into {name(b)}" for a, b in sorted(now["into"] - was["into"])]
+    went = {w for s in steps for w in s["walls"]} | set(found["along"])
+    left = sorted({(o, g) for a, b in was["near"] - now["near"] for g, o in ((a, b), (b, a)) if g in went and o not in changed})
+    warnings = [f"{name(o)} stood against {name(g)}, which moved; it stayed where it was" for o, g in left]
+    for g in changed:
+        problems += stale_quantities(ifc.by_guid(g), new[g])
+    warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
+    return not problems, {"moved_along": [name(g) for g in found["along"]], "changed": len(changed), "changes": native.get("changes", [])[:40],
+                          "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
+
+
+def named_in(value):
+    """The elements a job's feature refers to."""
+    if isinstance(value, (str, dict)):
+        try:
+            return [res.element(value)]
+        except ValueError:
+            pass
+    inside = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return [e for x in inside for e in named_in(x)]
+
+
+def meetings(model, changed, old):
+    """Pairs of elements with a changed one in them: {"into": running through each other, "near": touching}."""
+    import multiprocessing
+    els = [e for e in model.by_type("IfcElement") if e.GlobalId in old and old[e.GlobalId]["kind"] != "opening"]
+    tree = ifcopenshell.geom.tree(backend="opencascade.trianglebvh")
+    it = ifcopenshell.geom.iterator(ifcopenshell.geom.settings(), model, multiprocessing.cpu_count(), include=els)
+    if it.initialize():
+        while True:
+            tree.add_element(it.get())
+            if not it.next():
+                break
+    mine = [e for e in els if e.GlobalId in changed]
+    pair = lambda h: tuple(sorted(model.by_id(x.id()).GlobalId for x in (h.a, h.b)))  # noqa: E731
+    into = {pair(h) for h in tree.clash_intersection_many(mine, els, tolerance=0.001, check_all=True)} if mine else set()
+    near = {pair(h) for h in tree.clash_clearance_many(mine, els, clearance=0.005, check_all=True)} if mine else set()
+    held = lambda p: old[p[0]]["host"] == p[1] or old[p[1]]["host"] == p[0]  # noqa: E731  a door in its own wall
+    return {"into": {p for p in into if p[0] != p[1] and not held(p)}, "near": {p for p in near | into if p[0] != p[1]}}
+
+
+def stale_quantities(el, m):
+    """Stored sizes of a changed element that are still from before."""
+    from movecheck import top_area
+    q = {k: s for k, s in quantities_si(ifc, el).items() if k.startswith("Qto_")}
+    size, out = np.ptp(m["v"], axis=0) / 1000, []
+    for name, sizes in q.items():
+        want = {"Qto_WallBaseQuantities": {"Length": max(size[:2])}, "Qto_BeamBaseQuantities": {"Length": max(size[:2])}, "Qto_SlabBaseQuantities": {"GrossArea": top_area(m)},
+                "Qto_SpaceBaseQuantities": {"GrossFloorArea": top_area(m), "NetFloorArea": top_area(m)}}.get(name, {})
+        if name in ("Qto_WallBaseQuantities", "Qto_BeamBaseQuantities") and min(size[:2]) > 1:  # not along the model's axes
+            continue
+        out += [f"{el.Name}: its stored {k} is {sizes[k][0]:.3f}, measured {w:.3f}" for k, w in want.items() if k in sizes and abs(sizes[k][0] - w) > 0.005 * w]
+    return out
+
+
 def c_counts():
     got = {cls: len(ifc.by_type(cls)) for cls in v["expect_counts"]}
     bad = {c: {"got": got[c], "want": n} for c, n in v["expect_counts"].items() if got[c] != n}
@@ -1023,7 +1100,7 @@ def own_ids():
                 own.add(res.element(f["element"]).id())
             except ValueError:
                 pass  # placed something that a later feature removed
-    return own
+    return own | moved_ids
 
 
 def of_kind(op):
@@ -2074,6 +2151,8 @@ try:
     check("aliases_present", c_aliases)
     if job["document_type"] == "ifc_edit":
         check("base_preserved", c_base_preserved)
+    if any(f["op"] == "move_wall" for f in job["features"]):
+        check("moves", c_moves)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:

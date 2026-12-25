@@ -234,6 +234,24 @@ def op_remove(f_):
         del aliases[k]
 
 
+_before = {}
+
+
+def op_move_wall(f_):
+    import moves
+    if not _before:
+        _before.update(moves.snapshot(ifc))
+    changed = moves.move_wall(ifc, res, aliases["body"], f_)
+    native.setdefault("moved", []).extend(e.GlobalId for e in changed)
+
+
+def finish_moves():
+    """After the last move_wall: the list of changes, and new quantities where the model had some."""
+    import moves
+    native["changes"] = moves.write_changes(ifc, _before, folder / "changes.csv")
+    native["old_quantities"] = moves.requantify(ifc, sorted(set(native["moved"])))
+
+
 def fill_owner_history():
     """IFC2X3 requires OwnerHistory on every IfcRoot, but some IfcOpenShell 0.9 API calls (feature.add_filling)
     leave it empty. Give the job's own new entities the project's owner history; base-model issues stay as they are."""
@@ -355,7 +373,7 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
-       "slab_opening": element_op(elements.slab_opening), "stair": element_op(elements.stair),
+       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "column": element_op(elements.column), "beam": element_op(elements.beam),
        "pipe": element_op(pipework.pipe),
@@ -368,6 +386,8 @@ try:
         progress(native["stage"], feature.get("call") or feature.get("name") or feature.get("dependency") or "")
         OPS[feature["op"]](feature)
         res = Resolver(ifc, job["parameters"], aliases)
+        if feature["op"] == "move_wall" and all(f["op"] != "move_wall" for f in job["features"][i + 1:]):
+            finish_moves()
     if any(f["op"] == "pipe" for f in job["features"]):
         native["stage"] = "pipes"
         ways = pipework.finish(ifc, pipework.kept_free(ifc, res, (job.get("validation") or {}).get("clearance", [])))

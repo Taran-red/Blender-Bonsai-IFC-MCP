@@ -182,3 +182,26 @@ def test_drawings_output_errors_name_the_field():
     assert len(problems) == 1 and "'roofs' is not one of" in problems[0]
     job["outputs"]["drawings"] = True
     assert check(job) == []
+
+
+def moving(*features, by=(1000, 0)):
+    job = json.loads((ROOT / "jobs" / "samples" / "office-wider-r1.json").read_text(encoding="utf-8"))
+    job["features"][1]["by_mm"] = list(by)
+    job["features"][1:1] = features
+    return job
+
+
+def test_a_wall_move_is_valid():
+    assert check(moving()) == []
+
+
+def test_a_wall_move_comes_before_other_changes():
+    slab = {"op": "column", "name": "C", "container": {"query": "IfcBuildingStorey, Name=\"Level 1\""}, "at_mm": [2000, 2000], "height_mm": 3000, "profile": {"shape": "rectangle", "width_mm": 300, "depth_mm": 300}}
+    assert any("move_wall comes right after open_model, before column" in p for p in check(moving(slab))), check(moving(slab))
+
+
+def test_a_wall_move_needs_a_finished_building_and_a_distance():
+    assert any("by_mm is zero" in p for p in check(moving(by=(0, 0))))
+    job = minimal()
+    job["features"].append({"op": "move_wall", "walls": ["$w"], "by_mm": [500, 0]})
+    assert any("move_wall changes a finished building" in p for p in check(job))

@@ -810,6 +810,41 @@
           "additionalProperties": false
         },
         {
+          "type": "object",
+          "description": "Move walls of the opened model sideways; what depends on them follows (walls that end at them, slabs, roof, rooms, doors and windows, walls in line on other storeys). Only right after open_model.",
+          "properties": {
+            "op": {
+              "const": "move_wall"
+            },
+            "walls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ref"
+              },
+              "minItems": 1,
+              "maxItems": 50,
+              "description": "The wall, or several in one line that move together."
+            },
+            "by_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "How far, along the model's X and Y; square to the wall."
+            },
+            "storeys": {
+              "enum": [
+                "all",
+                "this"
+              ],
+              "description": "Whether walls in line above and below come along. Left out: they do for outside walls only."
+            }
+          },
+          "required": [
+            "op",
+            "walls",
+            "by_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "An upright column (IfcColumn) with a shared IfcColumnType per section.",
           "properties": {
             "op": {

@@ -114,7 +114,10 @@ assemblies (exact geometry in IFC4, faceted otherwise); placement by parameters 
 quantities; clash checks; drawings (named by the model's TrueNorth, with a north arrow and door swings on plans, dimensions
 and a title block, also as DXF for CAD); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
-**Newest, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
+**Newest, tested on four buildings:** changing a finished building by moving a wall ("make the living room 1 m wider"): the walls that end at it,
+floors, roof, rooms, doors and windows follow, with a list of every size before and after, and a check that nothing else changed.
+
+**New, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
 at the nozzles, flanged valves (gate, globe, ball, check), round holes through the walls and floors they cross, and PN16 or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
 
 **Newer, tested on fewer models:** columns, beams, rafters and braces, level or sloping (steel sections by name, or your own rectangle, round, I, box or pipe); door and window schedules with tags on the plans; stairs (straight, or with landings and quarter or half turns), railings on them and along floor edges, slab openings, curved walls,
@@ -133,6 +136,9 @@ far: a typed steel column.
   its own line or notched over a support. No spiral or winding stairs, dormers
   or roof windows. Railings come in one style (square posts, a top rail, upright balusters), go on stairs made in the same
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
+- Moving walls: straight upright walls, moved square to themselves, over their whole length (no jogs). A curved or slanting wall that meets the
+  moved one, a sloping or slanting beam that ends on it, a shed roof across its slope, and a roof that would need more or fewer sides are refused. Foundations,
+  pipes, equipment and furniture stay where they are; what stood against the wall is named. Sizes stored by other programs under their own names aren't updated, and the result says so.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
   name is HEA, HEB and IPE; other series need their sizes.
 - Pipe design: no pressure, flow, stress or insulation, and no slope, gaskets or bolts. A run
@@ -299,7 +305,7 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 
 | Part | What you can use |
 |---|---|
-| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `pipe`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `railing`, `roof`, `pipe`, `move_wall`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
 | Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG, PDF and DXF for CAD; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; an isometric per line of pipe; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `clearance`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, roofs, curved walls, slab openings and pipe runs the job makes are measured in the model |
 

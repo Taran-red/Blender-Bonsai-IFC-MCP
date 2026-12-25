@@ -100,6 +100,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | A tampered plan (a high window missing, one moved, one invisible, one whose gap is filled in, one that belongs to nothing) | All five found by the `high_windows` check; thicker dashes passed |
 | Tampered heights of pipes (one missing on a plan and one on another view, one 10 mm wrong, one invisible, one beside nothing) | All five found by the `pipe_heights` check; a thinner white edge round the numbers passed |
 | Tampered names and list of equipment (two names swapped, one gone, one invisible, a wrong place on the sheet, a line gone from `equipment.csv`, a wrong height in it) | All six found by the `equipment_names` check; a name moved a little beside its pump passes |
+| Moved walls with faults planted (an inner wall 30 mm aside, the wall above left behind, a floor 200 mm short, a room at its old size, a window moved, a line gone from `changes.csv`, a wrong size in it; one side of a roof 60 mm up, a roof 300 mm back, a gable 80 mm low, an upper floor 40 mm aside) | All eleven found by the `moves` check; the same floor drawn with other points passes |
+| Two dimension lines 0.25 mm apart in a narrow hall, after an inner wall moved | The drawings check; the door is now dimensioned from the room behind it |
 | A tank and two pumps drawn as black blocks on plans and sections | Looking at the drawings; the `equipment` check now measures it on the rendered sheet |
 | Eccentric reducers without a length on the isometrics (1458 and 52 beside a 1650 mm straight) | Looking at the sheets; the check now asks for it |
 | Pumps called "open end" on the isometrics, and a line that got no sheet | The first plant room: the `isometrics` check and its warning |

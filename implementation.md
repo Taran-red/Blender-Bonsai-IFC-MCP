@@ -27,7 +27,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Change an existing building** ("make the living room 1 m wider") | Real projects are mostly changes, and today a job can only add, move or remove single things in a model | One operation moves a wall and everything that depends on it follows: the walls that meet it, slabs, roof, doors, windows and rooms. The job gives a before and after list of every change, and an independent check shows that what should have moved did, by the right distance, and that nothing else changed | L |
+| 1 | **Move part of a wall, and what stands against it** | A room is often widened over part of a wall only, and cupboards, pipes and columns along the wall should come along when asked | `move_wall` takes a stretch of a wall (the job makes the two short walls of the jog), and `take` names what moves with it; the same check covers both | L |
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -38,6 +38,9 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 
 ## Later
 
+- Moving walls (`blender/moves.py`): curved or slanting walls and beams that meet the moved one, shed roofs across their slope, roofs that would get more or
+  fewer sides, dormers and wings that the wall cuts through; footings under the wall; U-shaped courtyards (which side is outside); shapes stored as
+  meshes or shared between elements; changing a room to a given size in words ("4.5 m wide") instead of a distance; adding or taking away a storey.
 - Reducers: halfway along a line or at an open end; eccentric ones on upright nozzles (flat side towards a wall); the curved shape real
   ones have (they are straight cones, with the right ends and length); a wall thickness for the nozzle's end (`wall_mm` is the pipe's).
 - Ways round obstacles (`blender/piperoute.py`): diagonals, slanted nozzles beyond straight out, room for the wider flanges, valves and
@@ -108,6 +111,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-24 | Moving a wall of a finished building (`move_wall`): walls that end at it, floors, roof, rooms, doors and windows follow; `changes.csv` lists everything before and after (check `moves`) | The check works out every corner from the old model alone, so it could be written before the first real run. 25 tests passed and the first real cottage failed on a correct model: the test house had all its walls running through at the corners, and real ones stand between. Build test houses both ways. A post beside the wall then showed that nobody had decided what beams and columns do: say it for each kind of element, and test it. A moved wall also made a hall's door dimension land 0.25 mm beside another line, an old fault no example had shown. Running each job from its own copy of the project, three at a time, took 39 s instead of 100 |
 | 2026-12-24 | Names of tanks, pumps and other inserted equipment on plans, elevations and sections, with a list (`equipment_names`) | A name measured against the box round a thing can hang in the air beside a thing that isn't a box: measure to the shape. The harmless change found that, not the six planted faults. A check that measures from the middle of a word fails long words that stand right beside their thing |
 | 2026-12-24 | High windows on plans: dashed in a light gap across their wall (`high_windows`) | Dashes on a black wall can't be seen, so the wall itself has to open. The check slices the finished wall at the cut and at the window's height instead of trusting the opening. Another check would then have called a wall that is mostly high windows unfilled: ask of each new mark which older checks look at the same spot |
 | 2026-12-24 | Heights of level pipe on plans, elevations and sections (`pipe_heights`) | A number on a drawing needs its zero: the note says from which floor. One height per level stretch, not per piece, keeps the sheet readable; the generator joins pieces through their ports, the check by measuring where their open ends meet. Tests that compare a whole note word for word break with every new note |

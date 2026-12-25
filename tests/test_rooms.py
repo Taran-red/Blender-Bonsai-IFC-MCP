@@ -301,3 +301,17 @@ def test_a_finely_drawn_plan_is_dimensioned_quickly():
     took = time.process_time() - start
     assert spans(found) == spans(rooms.dimension(HOUSE, DOORS, scale=50))
     assert took < 1.5  # 0.2 s here; it was 9
+
+
+def test_dimension_lines_in_a_narrow_hall_stay_apart():
+    """A 1.2 m hall at 1:100 is 12 mm of paper, with doors on both sides: two rows and the hall's own length don't fit."""
+    walls = [rect(0, 0, 12000, 250), rect(0, 7750, 12000, 8000), rect(0, 0, 250, 8000), rect(11750, 0, 12000, 8000), rect(5250, 250, 5350, 7750),
+             rect(5350, 2650, 11750, 2750), rect(5350, 3950, 11750, 4050), rect(7250, 250, 7350, 2650), rect(8350, 4050, 8450, 7750)]
+    holes = [door(5650, 3950, 6550, 4050), door(9050, 3950, 9950, 4050), door(5650, 2650, 6450, 2750), door(7950, 2650, 8850, 2750), door(5250, 2900, 5350, 3800)]
+    swings = [(x, y, x + w * (1 - np.cos(a)), y + out * w * np.sin(a)) for x, y, w, out in ((5650, 4050, 900, 1), (9050, 4050, 900, 1), (5650, 2650, 800, -1), (7950, 2650, 900, -1)) for a in np.linspace(0.1, 1.5, 9)]
+    found = rooms.dimension(walls, holes, lines=swings, scale=100)
+    close = [(round(p["b"] - p["a"]), round(q["b"] - q["a"]), round(abs(p["at"] - q["at"]))) for i, p in enumerate(found) for q in found[:i]
+             if p["way"] == q["way"] and abs(p["at"] - q["at"]) < 200 and min(p["b"], q["b"]) - max(p["a"], q["a"]) > 100]
+    assert close == []
+    lengths = [round(d["b"] - d["a"]) for d in found if d["way"] == "x"]
+    assert 6400 in lengths and lengths.count(900) == 3  # the hall's own length, and each door of 900

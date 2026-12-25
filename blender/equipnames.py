@@ -16,7 +16,7 @@ import schedule
 
 PLACED = set()  # GlobalIds of the STEP parts and assemblies this job put in
 CSV_HEAD = ["Name", "Kind", "Size_x_mm", "Size_y_mm", "Size_z_mm", "X_mm", "Y_mm", "Base_mm", "Storey", "GlobalId"]
-COLUMNS = (("name", "Name", 44), ("kind", "Kind", 36), ("size", "Size x, y, z", 32), ("x", "x", 14), ("y", "y", 14), ("base", "Base above floor", 20), ("storey", "Storey", 16))
+COLUMNS = (("name", "Name", 44), ("kind", "Kind", 36), ("size", "Size x, y, z", 32), ("x", "x", 14), ("y", "y", 14), ("base", "Base above floor", 20), ("storey", "Storey", 34))
 NOTE = "Sizes and places in mm, along the model's x, y and z; x and y are the middle of each one."
 SMALLEST = 3.0  # mm of paper: something that shows less than this has no name
 

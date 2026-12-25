@@ -63,6 +63,11 @@ files in [samples/](../samples)).
 - A `beam` with `end_top_mm` slopes to that height at its end. `"kind": "rafter"` or `"brace"` makes it an `IfcMember` of that kind.
   `cut` is how its ends are cut: `square` to it, or `plumb` (upright), so that two rafters meet at a ridge; rafters are cut plumb
   unless you say otherwise. See `jobs/examples/demo-frame-r2.json`.
+- `move_wall`: change a finished building, e.g. "make the living room 1 m wider". The walls that end at the moved wall, the floors, the roof,
+  the rooms and its doors and windows follow; so do the walls in line on other storeys when it is an outside wall. `changes.csv` lists everything that
+  changed with its place, size and area before and after. A column inside the wall goes along and a level beam that ends on it gets longer. Pipes, equipment
+  and columns beside the wall stay, and the result names what stood against it.
+  See `jobs/samples/office-wider-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.

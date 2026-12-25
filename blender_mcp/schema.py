@@ -426,6 +426,14 @@ def _rules(job) -> list[str]:
             for p in skill_index.check_job_call(f["call"], f.get("args", {})):
                 problems.append(f"{where}: {p} (IfcOpenShell {skill_index.manifest()['ifcopenshell']}; "
                                 f"read get_skill: {', '.join(skill_index.for_call(f['call']))})")
+        if f["op"] == "move_wall":
+            before = sorted({o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "move_wall"})
+            if job["document_type"] != "ifc_edit":
+                problems.append(f"{where}: move_wall changes a finished building: put it in a job of its own that opens that model (document_type ifc_edit)")
+            elif before:
+                problems.append(f"{where}: move_wall comes right after open_model, before {', '.join(before)}: the check compares with the model as it was opened")
+            if [_number(c, job["parameters"]) for c in f["by_mm"]] == [0, 0]:
+                problems.append(f"{where}: by_mm is zero, so nothing would move")
         if f["op"] == "opening" and isinstance(f.get("fill"), dict):
             fill = f["fill"]
             if "operation_type" in fill and fill.get("ifc_class") != "IfcDoor":

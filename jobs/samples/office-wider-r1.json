@@ -1,0 +1,49 @@
+{
+ "schema_version": 1,
+ "job_id": "office-wider-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Makes a finished building from another program (IFC2X3, metres) 1 m wider: the east wall moves, and the floor slabs, the room, the walls that end there and the wall above follow.",
+ "parameters": {
+  "wider": 1000
+ },
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "move_wall",
+   "walls": [
+    {
+     "guid": "3PLkCGJAnEhPHSyxAAAW8T"
+    }
+   ],
+   "by_mm": [
+    {
+     "param": "wider"
+    },
+    0
+   ]
+  }
+ ],
+ "outputs": {
+  "model": "small-office-wider.ifc",
+  "preview": true,
+  "drawings": {
+   "scale": 100
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcBuildingStorey": 2,
+   "IfcWall": 9
+  }
+ }
+}
