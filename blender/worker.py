@@ -250,6 +250,17 @@ def op_move_wall(f_):
     native.setdefault("new_walls", []).extend(e.GlobalId for e in changed if e.is_a("IfcWall") and e.GlobalId not in _before and e.GlobalId not in own)
 
 
+def op_add_storey(f_):
+    import moves
+    import storeys
+    before, made = moves.snapshot(ifc), {}
+    storey = storeys.add_storey(ifc, res, aliases["body"], f_, made)
+    if "as" in f_:
+        aliases[f_["as"]] = storey
+    native["new_storey"] = {**{k: made[k] for k in ("pairs", "left_out", "raised")}, "storey": storey.GlobalId}
+    native["changes"] = moves.write_changes(ifc, before, folder / "changes.csv", brief=True)
+
+
 def finish_moves():
     """After the last move_wall: the list of changes, and new quantities where the model had some."""
     import moves
@@ -378,7 +389,7 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
-       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "stair": element_op(elements.stair),
+       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "column": element_op(elements.column), "beam": element_op(elements.beam),
        "pipe": element_op(pipework.pipe),

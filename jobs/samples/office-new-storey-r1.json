@@ -1,0 +1,142 @@
+{
+ "schema_version": 1,
+ "job_id": "office-new-storey-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Puts a third storey on a finished building from another program (IFC2X3, metres): the walls, floor and columns of Level 2 once more, 3.2 m higher, then a hole in the new floor and a stair up to it.",
+ "parameters": {
+  "storey_height": 3200,
+  "stair_width": 1000,
+  "x": 1000,
+  "y": 1000
+ },
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "add_storey",
+   "name": "Level 3",
+   "as": "level3"
+  },
+  {
+   "op": "slab_opening",
+   "name": "Stairwell",
+   "host": {
+    "query": "IfcSlab, location=\"Level 3\""
+   },
+   "outline_mm": [
+    [
+     {
+      "sum": [
+       {
+        "param": "x"
+       },
+       700
+      ]
+     },
+     {
+      "param": "y"
+     }
+    ],
+    [
+     {
+      "sum": [
+       {
+        "param": "x"
+       },
+       4760
+      ]
+     },
+     {
+      "param": "y"
+     }
+    ],
+    [
+     {
+      "sum": [
+       {
+        "param": "x"
+       },
+       4760
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "y"
+       },
+       {
+        "param": "stair_width"
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "sum": [
+       {
+        "param": "x"
+       },
+       700
+      ]
+     },
+     {
+      "sum": [
+       {
+        "param": "y"
+       },
+       {
+        "param": "stair_width"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "op": "stair",
+   "name": "Stair to Level 3",
+   "container": {
+    "query": "IfcBuildingStorey, Name=\"Level 2\""
+   },
+   "start_mm": [
+    {
+     "param": "x"
+    },
+    {
+     "param": "y"
+    }
+   ],
+   "direction_deg": 0,
+   "align": "left",
+   "width_mm": {
+    "param": "stair_width"
+   },
+   "height_mm": {
+    "param": "storey_height"
+   }
+  }
+ ],
+ "outputs": {
+  "model": "office-new-storey.ifc",
+  "preview": true,
+  "drawings": {
+   "scale": 100
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcBuildingStorey": 3,
+   "IfcWall": 13,
+   "IfcStair": 1
+  }
+ }
+}

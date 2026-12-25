@@ -67,6 +67,12 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     wall above, with side walls up to it; 0 degrees is flat. Needs `storeys: "this"`. Without `roof` such a bay is covered by the floor slab only: offer
     one (15 degrees, 180 mm, 200 mm overhang is a fair start) and say what you chose. If it would cover a window above, the refusal gives the pitch that fits.
     It can't be added in a later job, so decide before the bay is made. Report `roofs` from the `moves` check.
+  - `add_storey` ("put a floor on top"): `name` only; right after `open_model`, one per job, not together with `move_wall`. It copies the top storey (walls, floors,
+    columns, beams, rooms, windows, inner doors) and lifts the roof. The distance comes from the building and is `above_the_one_below_mm` in the `new_storey` check;
+    report it with `copied`, `not_copied` and `warnings`. Copies are called after the new storey: `{"query": "IfcSlab, location=\"Second\""}` finds its floor.
+    It copies the stairwell but no stair, so say so, or add `stair` on the storey below with `height_mm` equal to that distance. When the storeys differ in height,
+    shift its start so that it still ends at the stairwell's edge. No stairwell yet (a single storey): `slab_opening` in the new floor first. Always tell the
+    user that nothing checks whether the walls and foundations below can carry another storey: an engineer has to.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
   - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,

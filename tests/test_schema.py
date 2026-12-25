@@ -258,3 +258,20 @@ def test_a_bay_can_get_a_roof():
     whole = moving()
     f(whole)["roof"] = roof
     assert any("roof is for a bay" in p for p in check(whole)), check(whole)
+
+
+def another(**more):
+    job = moving()
+    job["features"] = [f for f in job["features"] if f["op"] != "move_wall"] + [{"op": "add_storey", "name": "Second", **more}]
+    return job
+
+
+def test_a_finished_building_can_get_another_storey():
+    assert check(another()) == [] and check(another(like={"guid": "0" * 22}, **{"as": "second"})) == []
+    twice, late, mixed, fresh = another(), another(), another(), minimal()
+    twice["features"].append({"op": "add_storey", "name": "Third"})
+    late["features"].insert(-1, {"op": "slab", "name": "s", "container": {"guid": "0" * 22}, "outline_mm": [[0, 0], [1, 0], [1, 1]], "depth_mm": 100})
+    mixed["features"].append({"op": "move_wall", "walls": [{"guid": "1" * 22}], "by_mm": [500, 0]})
+    fresh["features"].append({"op": "add_storey", "name": "Second"})
+    for job, words in ((twice, "one storey per job"), (late, "right after open_model"), (mixed, "job of its own"), (fresh, "finished building")):
+        assert any(words in p for p in check(job)), check(job)

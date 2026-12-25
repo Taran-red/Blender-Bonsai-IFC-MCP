@@ -426,6 +426,16 @@ def _rules(job) -> list[str]:
             for p in skill_index.check_job_call(f["call"], f.get("args", {})):
                 problems.append(f"{where}: {p} (IfcOpenShell {skill_index.manifest()['ifcopenshell']}; "
                                 f"read get_skill: {', '.join(skill_index.for_call(f['call']))})")
+        if f["op"] == "add_storey":
+            others = {o["op"] for o in features}
+            if job["document_type"] != "ifc_edit":
+                problems.append(f"{where}: add_storey goes on a finished building: put it in a job that opens that model (document_type ifc_edit)")
+            elif {o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "add_storey", "move_wall"}:
+                problems.append(f"{where}: add_storey comes right after open_model: the check compares with the model as it was opened")
+            if "move_wall" in others:
+                problems.append(f"{where}: add_storey and move_wall each need a job of its own; do one on the result of the other")
+            if any(o["op"] == "add_storey" for o in features[:i]):
+                problems.append(f"{where}: one storey per job; add the next one in a job on the result")
         if f["op"] == "move_wall":
             before = sorted({o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "move_wall"})
             if job["document_type"] != "ifc_edit":

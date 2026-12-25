@@ -119,6 +119,8 @@ floors, roof, rooms, doors and windows follow, with a list of every size before 
 moves too, as a bay or a recess ("make only this room 1 m deeper", "set the front door back"), and named equipment or furniture can go along. A bay under another
 storey can get its own lean-to or flat roof against the wall above, in the same step. Ask for a
 distance or for the size you want ("make the living room 4.5 m wide"): the job works out the move, and the check measures the finished room.
+**Another storey** ("put a floor on top") is one step too: the top storey's walls, floor, columns and rooms are copied up with their windows and inner
+doors, and the roof goes up with them.
 
 **New, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
 at the nozzles, flanged valves (gate, globe, ball, check), round holes through the walls and floors they cross, and PN16 or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
@@ -143,6 +145,8 @@ far: a typed steel column.
   under a pitched roof unless one storey below it moves alone; a bay gets a roof of its own only in the step that makes it, and only under a wall it can stand against. A curved or slanting wall that meets the
   moved one, a sloping or slanting beam that ends on it, a shed roof across its slope, and a roof that would need more or fewer sides are refused. Foundations,
   pipes, equipment and furniture stay where they are unless the job names them; what stood against the wall is listed. Sizes stored by other programs under their own names aren't updated, and the result says so.
+- Another storey: on top only, a copy of the top storey, one per job. The stair up to it is a step of its own. Walls that run up into the roof in one piece, a flat
+  roof between parapets and a top storey without a floor slab are refused. Whether the walls and foundations below carry another storey is not checked.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
   name is HEA, HEB and IPE; other series need their sizes.
 - Pipe design: no pressure, flow, stress or insulation, and no slope, gaskets or bolts. A run

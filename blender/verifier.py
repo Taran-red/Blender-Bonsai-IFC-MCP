@@ -168,6 +168,38 @@ def c_moves():
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
 
 
+def c_new_storey():
+    """The storey add_storey made, measured against the model as it was opened (storeycheck.py): height, copies, roof, list of changes,
+    and nothing running into anything it didn't run into before."""
+    import movecheck as mc
+    import storeycheck as sc
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    made, removed = native["new_storey"], set(native.get("removed", []))
+    old, new = sc.read(base), sc.read(ifc)
+    old["shapes"] = {g: m for g, m in old["shapes"].items() if g not in removed and not (g not in new["shapes"] and m["host"] in removed)}
+    after = job["features"][next(i for i, f in enumerate(job["features"]) if f["op"] == "add_storey") + 1:]
+    free = {g for f in after if f["op"] in ("place", "api", "remove") for e in named_in(f) if hasattr(e, "GlobalId") and e.is_a("IfcElement") for g in with_parts(e)}
+    free |= {g for g in new["shapes"] if after and g not in old["shapes"] and g not in made["pairs"].values()}
+    free |= removed & set(made["pairs"].values())
+    found = sc.compare(old, new, {"storey": made["storey"], "copies": made["pairs"], "left": [x["guid"] for x in made["left_out"]], "free": free})
+    twins = {o: n for o, n in found.get("twins", {}).items() if new["shapes"][n]["kind"] != "opening"}
+    problems = found["problems"] + (sc.unlike(ifc, twins) if not any(f["op"] in ("pset", "api") for f in after) else [])
+    problems += mc.list_problems(mc.read_csv(folder / "changes.csv"), old["shapes"], new["shapes"], free, [n for n in twins.values() if n not in free])
+    changed = {*twins.values(), *found["raised"]}
+    moved_ids.update(ifc.by_guid(g).id() for g in changed if ifc.by_guid(g).is_a("IfcElement"))
+    every = {**new["shapes"], **old["shapes"]}
+    hits = sc.new_collisions(meetings(base, set(old["shapes"]), every)["into"], meetings(ifc, changed, every)["into"], old, new, made["pairs"])
+    stays, warnings = {x["guid"] for x in made["left_out"]}, list(found["warnings"])
+    for a, b in hits:
+        line = f"{every[a]['name']} now runs into {every[b]['name']}"
+        (warnings if {every[a]["whole"], every[b]["whole"]} & stays or {a, b} & free else problems).append(line)
+    name = new["levels"].get(made["storey"], {"name": "?", "z": 0})
+    return not problems, {"storey": name["name"], "level_mm": round(name["z"]), "above_the_one_below_mm": round(found["by"]), "copied": found["copied"],
+                          "raised": len([g for g in found["raised"] if every[g]["kind"] != "opening"]),
+                          "not_copied": [f"{x['name']} ({x['class']}): {x['why']}" for x in made["left_out"]][:20], "changes": native.get("changes", []),
+                          "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
+
+
 def with_parts(e):
     """GlobalIds of an element and of everything it is made of."""
     out, todo = [], [e]
@@ -2184,6 +2216,8 @@ try:
         check("base_preserved", c_base_preserved)
     if any(f["op"] == "move_wall" for f in job["features"]):
         check("moves", c_moves)
+    if any(f["op"] == "add_storey" for f in job["features"]):
+        check("new_storey", c_new_storey)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:

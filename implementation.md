@@ -27,8 +27,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Another storey on a finished building** | "Put a floor on top" is the next thing people ask of a finished house | One step copies the walls and slab of the top storey up, lifts the roof, and leaves a stairwell to choose; everything below unchanged, checked like a wall move | L |
-| 2 | **A bay under a pitched roof** | The most common extension, a single-storey house, is still refused | The main roof runs on down over the bay, or the bay gets a small gable of its own that runs into it; checked like a roof with wings | L |
+| 1 | **A bay under a pitched roof** | The most common extension, a single-storey house, is still refused | The main roof runs on down over the bay, or the bay gets a small gable of its own that runs into it; checked like a roof with wings | L |
+| 2 | **Taking a wall out** | "Knock these two rooms into one" is asked as often as moving a wall | One step removes an inside wall with its doors, closes nothing that was open, joins the two rooms into one with the right area, and warns when something above stood on it; checked like a wall move | M |
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -41,9 +41,13 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 
 - Moving walls (`blender/moves.py`): curved or slanting walls and beams that meet the moved one, shed roofs across their slope, roofs that would get more or
   fewer sides, dormers and wings that the wall cuts through; footings under the wall; U-shaped courtyards (which side is outside); shapes stored as
-  meshes or shared between elements; adding or taking away a storey.
+  meshes or shared between elements; taking away a storey.
 - Room sizes (`blender/roomsize.py`): a floor area instead of a width; two walls that each give half; rooms with more than one width need the wall across
   them named; choosing which wall moves is left to the agent and the user.
+- Another storey (`blender/storeys.py`): on top only, not in between; a copy of the top storey, not another floor plan; one per job, not with a wall move; the stair is a
+  step of its own and its height has to be given; walls that run up into the roof in one piece, flat roofs between parapets and storeys without a floor slab of
+  their own are refused; pipes, equipment, railings and stairs aren't copied; a chimney or riser from below isn't made longer (a warning names what the new floor runs
+  into); room numbers get the storey's name behind them, not the next number; space boundaries aren't copied.
 - The roof over a bay (`blender/bayroof.py`): lean-to or flat only, not hipped at the ends; only in the step that makes the bay, not over one that is there already; it needs a wall
   above along the whole bay, in one line; no gutter, flashing or layers; the floor slab stays under it as a ceiling.
 - Moving part of a wall (`blender/wallparts.py`): two parts in one job; walls that aren't plain rectangles (gables, sloping tops, cut corners); a part under a
@@ -119,6 +123,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | Another storey on a finished building (`add_storey`) | The height can't be a number the job asks for: it follows from how the walls below meet the floor, and two programs do that differently. The old stairwell fits the new stair only when both storeys are equally high; the headroom check found that, not me. A door onto a terrace in an inner corner has floor and a wall in front of it and still leads outside: only what the walls close in is inside |
 | 2026-12-25 | A lean-to or flat roof over a bay (`roof`) | The office refused a move that had nothing wrong with it: its upper walls stand straight on the lower ones, and "touches" was taken for "meets at an angle". Our own examples all have a floor in between, so none of them could show it. And the layout check found the new roof in the wrong storey before anyone looked |
 | 2026-12-25 | Asking for a room size instead of a distance (`size`): from the room's own faces, or between two walls | A planted fault in the wrong unit, 0.015 mm instead of 15, was reported as a collision: the search for collisions counts shapes that only share a face with rounding between them, whatever tolerance it is given. Depth is now measured on its own. And a real model's room ended 100 mm before its wall, so "5 m wide" can be true of the room and not of the space: say both |
 | 2026-12-25 | Moving part of a wall, as a bay or a recess (`part`), and taking along what stands against it (`take`) | All 28 tests passed and the first real office failed twice. Its walls name their author, as IFC2X3 files must, and copying a wall copied the author and the program too. And its walls run up through the floor above, so each new piece of wall "ran into" that floor as the whole wall always had: a check for new collisions has to know which old wall a new piece comes from. Try the sample from another program before calling anything done |

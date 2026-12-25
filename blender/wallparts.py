@@ -14,6 +14,7 @@ import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
 from elements import extruded
+from storeys import own_history
 from moves import ENDS, FLAT, UPRIGHT, WALLS, Move, Solid, _kind, meshes, solids
 
 LEAST = 300.0  # mm: clear width between the two end walls
@@ -326,12 +327,7 @@ class PartMove(Move):
         el = api.root.copy_class(ifc, product=old)
         for rel in list(el.HasOpenings):  # copies of holes without a door or window: the old ones are handed over
             api.feature.remove_feature(ifc, feature=rel.RelatedOpeningElement)
-        for rel in el.IsDefinedBy:  # a copied property set brings a copy of who made it, down to the program: use the one there is
-            made = rel.RelatingPropertyDefinition if rel.is_a("IfcRelDefinesByProperties") else None
-            if made is not None and made.OwnerHistory and made.OwnerHistory != old.OwnerHistory:
-                copy, made.OwnerHistory = made.OwnerHistory, old.OwnerHistory
-                if not ifc.get_total_inverses(copy):
-                    ue.remove_deep2(ifc, copy)
+        own_history(ifc, el, old)
         el.Name, el.Tag = name, None
         m = np.eye(4)
         m[:3, 0], m[:3, 1], m[:3, 3] = way, [-way[1], way[0], 0], at / 1000

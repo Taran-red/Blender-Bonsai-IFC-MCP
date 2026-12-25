@@ -811,6 +811,32 @@
         },
         {
           "type": "object",
+          "description": "Put another storey on top of the opened building: the top storey's walls, floors, columns, beams and rooms are copied up with their windows and inner doors, and the roof goes up. Stairs, furniture, equipment and doors that lead outside are not copied. Only right after open_model.",
+          "properties": {
+            "op": {
+              "const": "add_storey"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The new storey's name. Copies get it in place of the old storey's name, or after their own."
+            },
+            "like": {
+              "$ref": "#/$defs/ref",
+              "description": "The storey to copy: the top one with walls, which is also the default."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
           "description": "Move walls of the opened model sideways; what depends on them follows (walls that end at them, slabs, roof, rooms, doors and windows, walls in line on other storeys). Only right after open_model.",
           "properties": {
             "op": {

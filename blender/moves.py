@@ -6,6 +6,7 @@ where its faces then meet. Roof planes slide sideways at the same pitch, with th
 again; gable walls are cut to them. What can't follow is refused by name, never left half done: the job then fails and
 nothing is published. movecheck.py checks the result from measured meshes and shares nothing with this file.
 """
+import collections
 import csv
 import math
 
@@ -768,8 +769,9 @@ def _n(value):
     return f"{round(float(value)) + 0:d}"
 
 
-def write_changes(ifc, before, path):
-    """changes.csv: a line for everything that moved or changed its size. Returns the same for rooms, slabs and walls in words."""
+def write_changes(ifc, before, path, brief=False):
+    """changes.csv: a line for everything that moved or changed its size. Returns the same for rooms, slabs and walls in words;
+    brief: only how many of each class moved or are new."""
     after, rows, said = snapshot(ifc), [], []
     for guid, (v, area) in before.items():
         if guid not in after:
@@ -798,6 +800,9 @@ def write_changes(ifc, before, path):
     rows.sort(key=lambda r: (r[3], r[1], r[2], r[0]))
     with open(path, "w", newline="", encoding="utf-8") as fh:
         csv.writer(fh).writerows([COLUMNS, *rows])
+    if brief:
+        count = collections.Counter((r[4], r[1].removeprefix("Ifc").replace("StandardCase", "")) for r in rows)
+        return [f"{n} {kind}: {change}" for (change, kind), n in sorted(count.items())]
     return [s for _, s in sorted(said)]
 
 
