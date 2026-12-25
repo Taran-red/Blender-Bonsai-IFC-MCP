@@ -164,7 +164,7 @@ far: a typed steel column.
   No weld numbers, insulation, gaskets or bolts on them, and a check valve's direction isn't shown.
 - Conditions inside a job (if/else). Loops are supported up to **5,000 features after expansion**. Largest run so
   far: an 800-column grid (4,808 features), about 9 s of build and checks.
-- General Blender work (rendering for presentation, materials for visualisation, animation, sculpting). This is an
+- General Blender work (your own materials and textures, interior renders, animation, sculpting; `render_model` gives plain pictures from outside). This is an
   IFC/BIM tool.
 - Watching the model being built live in an open Blender window.
 - Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Spaces too
@@ -330,6 +330,7 @@ The complete format, with every field, unit rule and the run, read, fix loop, is
 | `check_job` | Validates a job without running it (and says how many features its loops expand to); a wrong field name gets the likely right one |
 | `run_job` | Runs a job: build, verify in a fresh process, publish. Returns the pictures too: a sheet of four views, the job's own elements, and any drawings |
 | `job_status` | State and evidence of an earlier job |
+| `render_model` | A presentation picture of a verified model with sun, sky and shadows. Renders in the background at low priority, without a graphics card; call it again for the picture |
 | `query_ifc` | Reads an IFC file: elements by selector, with their properties |
 
 ### Skills

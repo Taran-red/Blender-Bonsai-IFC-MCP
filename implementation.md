@@ -29,6 +29,12 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 |---|---|---|---|---|
 | 1 | **A bay under a pitched roof** | The most common extension, a single-storey house, is still refused | The main roof runs on down over the bay, or the bay gets a small gable of its own that runs into it; checked like a roof with wings | L |
 | 2 | **Taking a wall out** | "Knock these two rooms into one" is asked as often as moving a wall | One step removes an inside wall with its doors, closes nothing that was open, joins the two rooms into one with the right area, and warns when something above stood on it; checked like a wall move | M |
+| 3 | **Ramps in one step** | The one shape from the first limits list that still needs `api` calls | A `ramp` step from height, width and slope, with landings when it gets long, checked for slope, width and what its ends meet; shown on plans | M |
+| 4 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
+| 5 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
+| 6 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
+
+Items 3 to 6 were brought back by the owner on 2026-12-25.
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -106,6 +112,9 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
   filed as one isn't filled; round faces of other parts made of flat strips (a column from a STEP file) still show every strip; no hatching by
   material. The check looks for stray lines on the 40 largest parts made of flat faces and warns when there are more.
 - Schedule marks (D1, W1) written into the model.
+- Presentation renders (`blender/present.py`): the model's own colours and materials (now one plain colour per class, and a window is one dark
+  pane, frame included), textures, trees and people, a terrain, rooms from inside, before and after from the same spot, a time of day. The
+  ground lies under the lowest part, so a basement stands above it. One house was tried; large models and plant rooms weren't.
 - Conditions (if/else) inside a job.
 
 ## Not planned
@@ -113,9 +122,8 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 Left out on purpose. Don't start these unless the owner asks.
 
 - Structural or pipe design: loads, strength, pressure, flow, stress. An engineer's work; this tool checks geometry.
-- Presentation renders, sun studies, and a live view in an open Blender window.
-- Exact STEP export from the original source parts.
-- Timing with very large models, automatic tests on GitHub, a one-command installer, other operating systems.
+- Sun studies, and a live view in an open Blender window.
+- Automatic tests on GitHub, a one-command installer.
 
 ## Done
 
@@ -123,6 +131,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | Presentation renders of a verified model, in the background (`render_model`) | No graphics card was needed: on a quarter of a laptop's processor a cottage took 14 s as a draft and 39 s at 1600 x 900. The tests start no Blender, so they cost little; two real pictures were enough, and the first showed what no test would: a camera too high for any sky, and pale colours |
 | 2026-12-25 | Another storey on a finished building (`add_storey`) | The height can't be a number the job asks for: it follows from how the walls below meet the floor, and two programs do that differently. The old stairwell fits the new stair only when both storeys are equally high; the headroom check found that, not me. A door onto a terrace in an inner corner has floor and a wall in front of it and still leads outside: only what the walls close in is inside |
 | 2026-12-25 | A lean-to or flat roof over a bay (`roof`) | The office refused a move that had nothing wrong with it: its upper walls stand straight on the lower ones, and "touches" was taken for "meets at an angle". Our own examples all have a floor in between, so none of them could show it. And the layout check found the new roof in the wrong storey before anyone looked |
 | 2026-12-25 | Asking for a room size instead of a distance (`size`): from the room's own faces, or between two walls | A planted fault in the wrong unit, 0.015 mm instead of 15, was reported as a collision: the search for collisions counts shapes that only share a face with rounding between them, whatever tolerance it is given. Depth is now measured on its own. And a real model's room ended 100 mm before its wall, so "5 m wide" can be true of the room and not of the space: say both |

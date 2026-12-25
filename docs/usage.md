@@ -284,4 +284,6 @@ The same operations without an AI client, for scripts and CI:
 - Ask for the checks you care about ("prove the window is in the east wall at 900 mm sill").
 - For work on existing files, ask the agent to `query_ifc` first so it uses the model's real names.
 - Ask for drawings or the preview when you want to see the result; the agent should describe what it saw.
+- For a picture to show a client, ask for a render of a finished job (`render_model`). It is made in the background on a quarter of the
+  processor, so it works without a graphics card and you can go on with other work. The files are in `runs/<job_id>/renders/`.
 - When a clash involves an existing element, ask for the BCF file instead of letting the agent move things.
