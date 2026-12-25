@@ -2,6 +2,8 @@
 
 Needs IfcOpenShell 0.9 (Bonsai's version) like test_moves_ifc.py; skipped otherwise.
 """
+import math
+
 import pytest
 
 ifcopenshell = pytest.importorskip("ifcopenshell")
@@ -13,6 +15,7 @@ import ifcopenshell.api as api  # noqa: E402
 import ifcopenshell.util.element as ue  # noqa: E402
 import ifcopenshell.util.placement as up  # noqa: E402
 
+from test_elements_ifc import model  # noqa: E402
 from test_moves_ifc import LEN, T, WID, house, move, named  # noqa: E402
 import movecheck as mc  # noqa: E402
 
@@ -166,3 +169,18 @@ def test_columns_and_beams_at_the_moved_wall():
 def test_a_column_or_beam_in_the_wrong_place_is_named(name, by):
     found = moved([1000, 0], "geast", roof=None, make_first=with_frame, spoil=push(name, by))
     assert any(name in p for p in found), found
+
+
+@pytest.mark.parametrize("turn", [0, 30, 90, 117])
+def test_the_length_of_a_wall_is_measured_along_it(turn):
+    ifc, make = model()
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    for name, long in (("short", 1000), ("long", 4000)):
+        make("wall", name, container="$g", start_mm=[0, 0], end_mm=[long * c, long * s], height_mm=2800, thickness_mm=300)
+        assert mc.long_side(mc.measure(ifc)[named(ifc, name).GlobalId]) == pytest.approx(long, abs=0.5)
+
+
+def test_a_curved_wall_has_no_long_side():
+    ifc, make = model()
+    make("wall", "bow", container="$g", start_mm=[0, 0], through_mm=[2000, 1500], end_mm=[4000, 0], height_mm=2800, thickness_mm=300)
+    assert mc.long_side(mc.measure(ifc)[named(ifc, "bow").GlobalId]) is None

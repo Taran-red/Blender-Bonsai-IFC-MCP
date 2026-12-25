@@ -244,8 +244,9 @@ def op_move_wall(f_):
     made = {}
     changed = moves.move_wall(ifc, res, aliases["body"], f_, made)
     if made:
-        native["bay_roof"] = {"slab": made["slab"].GlobalId, "cheeks": [e.GlobalId for e in made["cheeks"]]}
-    own = [e.GlobalId for e in made.get("cheeks", ())]
+        native["bay_roof"] = {"slabs": [e.GlobalId for e in made["slabs"]], "gable": made["gable"].GlobalId} if "gable" in made else \
+            {"slab": made["slab"].GlobalId, "cheeks": [e.GlobalId for e in made["cheeks"]]}
+    own = [e.GlobalId for e in (*made.get("cheeks", ()), *([made["gable"]] if "gable" in made else ()))]
     native.setdefault("moved", []).extend(e.GlobalId for e in changed if hasattr(e, "GlobalId"))
     native.setdefault("new_walls", []).extend(e.GlobalId for e in changed if e.is_a("IfcWall") and e.GlobalId not in _before and e.GlobalId not in own)
 
@@ -259,6 +260,18 @@ def op_add_storey(f_):
         aliases[f_["as"]] = storey
     native["new_storey"] = {**{k: made[k] for k in ("pairs", "left_out", "raised")}, "storey": storey.GlobalId}
     native["changes"] = moves.write_changes(ifc, before, folder / "changes.csv", brief=True)
+
+
+def op_remove_wall(f_):
+    import moves
+    import takeout
+    before = moves.snapshot(ifc)
+    made = takeout.remove_wall(ifc, res, f_)
+    native["taken_out"] = [x["guid"] for x in made["gone"]]
+    native["changes"] = moves.write_changes(ifc, before, folder / "changes.csv", gone=made["gone"])
+    native["old_quantities"] = moves.requantify(ifc, [r["guid"] for r in made["rooms"]])
+    for k in [k for k, v in aliases.items() if hasattr(v, "is_a") and v.id() == 0]:
+        del aliases[k]
 
 
 def finish_moves():
@@ -389,7 +402,7 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
-       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "stair": element_op(elements.stair),
+       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "remove_wall": op_remove_wall, "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "column": element_op(elements.column), "beam": element_op(elements.beam),
        "pipe": element_op(pipework.pipe),

@@ -837,6 +837,37 @@
         },
         {
           "type": "object",
+          "description": "Take inside walls out of the opened building, with their doors, openings and finishes; the rooms beside them become one. Walls above, beams and everything else stay where they are. Only right after open_model.",
+          "properties": {
+            "op": {
+              "const": "remove_wall"
+            },
+            "walls": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "$ref": "#/$defs/ref"
+              }
+            },
+            "keep": {
+              "$ref": "#/$defs/ref",
+              "description": "The room (IfcSpace) that stays and grows; the others go. Without it the biggest stays."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the joined room is called."
+            }
+          },
+          "required": [
+            "op",
+            "walls"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
           "description": "Move walls of the opened model sideways; what depends on them follows (walls that end at them, slabs, roof, rooms, doors and windows, walls in line on other storeys). Only right after open_model.",
           "properties": {
             "op": {
@@ -938,8 +969,12 @@
             },
             "roof": {
               "type": "object",
-              "description": "With part, for a bay under another storey: a roof over it, against the wall above, with side walls up to it. Use storeys: this.",
+              "description": "With part, a roof over the bay. Under another storey: a lean-to against the wall above, with side walls up to it (pitch_deg, thickness_mm; use storeys: this). Under the low side of a pitched roof: {\"shape\": \"gable\"} alone, a gable like the main roof that runs into it.",
               "properties": {
+                "shape": {
+                  "const": "gable",
+                  "description": "A gable of its own under a pitched roof; pitch, thickness, overhang and eaves are the main roof's."
+                },
                 "pitch_deg": {
                   "$ref": "#/$defs/num",
                   "description": "Slope, 0 to 60: 0 is flat, 10 to 20 usually stays under the windows above."
@@ -953,9 +988,18 @@
                   "description": "In front and at the sides, measured level (default 0)."
                 }
               },
-              "required": [
-                "pitch_deg",
-                "thickness_mm"
+              "anyOf": [
+                {
+                  "required": [
+                    "pitch_deg",
+                    "thickness_mm"
+                  ]
+                },
+                {
+                  "required": [
+                    "shape"
+                  ]
+                }
               ],
               "additionalProperties": false
             },

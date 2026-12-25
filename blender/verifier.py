@@ -107,6 +107,7 @@ def c_base_preserved():
     gone = before - after
     # Removing a product also removes its own relationships/psets; only products count against allow_removed.
     gone_products = {g for g in gone if base.by_guid(g).is_a("IfcProduct")}
+    gone_products -= set(native.get("taken_out", []))  # by remove_wall: c_taken_out says whether they had to go
     unexpected = sorted(gone_products - set(native.get("removed", [])))
     allowed = v.get("allow_removed", 0)
     return not unexpected and len(gone_products) <= allowed, {
@@ -139,7 +140,10 @@ def c_moves():
             if "part" in f:
                 steps[-1]["part"] = {"room": res.element(f["part"]["room"]).GlobalId} if "room" in f["part"] else \
                     {k: float(res.value(f["part"][k + "_mm"])) for k in ("from", "to")}
-            if "roof" in f:
+            if f.get("roof", {}).get("shape") == "gable":
+                steps[-1]["roof"] = {"shape": "gable", **native.get("bay_roof", {"slabs": [], "gable": None})}
+                roof = {g for g in (*steps[-1]["roof"]["slabs"], steps[-1]["roof"]["gable"]) if g in new}
+            elif "roof" in f:
                 steps[-1]["roof"] = {**{k.split("_")[0]: float(res.value(f["roof"].get(k, 0))) for k in ("pitch_deg", "thickness_mm", "overhang_mm")},
                                      **native.get("bay_roof", {"slab": None, "cheeks": []})}
                 roof = {g for g in (steps[-1]["roof"]["slab"], *steps[-1]["roof"]["cheeks"]) if g in new}
@@ -200,6 +204,33 @@ def c_new_storey():
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
 
 
+def c_taken_out():
+    """Walls taken out with remove_wall, against the model as it was opened (takeoutcheck.py): what went with them, the room that is left, and
+    that nothing else changed. What stood on or against a wall is a warning."""
+    import movecheck as mc
+    import takeoutcheck as tc
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    at = next(i for i, f in enumerate(job["features"]) if f["op"] == "remove_wall")
+    f, after = job["features"][at], job["features"][at + 1:]
+    in_base = Resolver(base, job["parameters"], {})
+    walls = [in_base.element(w).GlobalId for w in f["walls"]]
+    old, new = tc.read(base), tc.read(ifc)
+    free = {g for x in after if x["op"] in ("place", "api") for e in named_in(x) if hasattr(e, "GlobalId") and e.is_a("IfcElement") for g in with_parts(e)}
+    free |= set(native.get("removed", [])) | ({g for g in {*new["shapes"], *new["in"]} if g not in old["shapes"] and g not in old["in"]} if after else set())
+    found = tc.compare(old, new, walls, mc.read_csv(folder / "changes.csv"), free)
+    problems, warnings = found["problems"], found["warnings"]
+    for g in found["kept"]:
+        room = ifc.by_guid(g)
+        problems += stale_quantities(room, new["shapes"][g])
+        if "name" in f and f["name"] not in (room.Name, room.LongName):
+            problems.append(f"the joined room is called {room.LongName or room.Name}, not {f['name']}")
+    if "keep" in f and in_base.element(f["keep"]).GlobalId not in found["kept"]:
+        problems.append("the room to keep is gone")
+    warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
+    return not problems, {"rooms": found["rooms"], "taken_out": found["gone"], "changes": native.get("changes", [])[:40],
+                          "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
+
+
 def with_parts(e):
     """GlobalIds of an element and of everything it is made of."""
     out, todo = [], [e]
@@ -242,13 +273,14 @@ def meetings(model, changed, old):
 
 def stale_quantities(el, m):
     """Stored sizes of a changed element that are still from before."""
-    from movecheck import top_area
+    from movecheck import long_side, top_area
     q = {k: s for k, s in quantities_si(ifc, el).items() if k.startswith("Qto_")}
-    size, out = np.ptp(m["v"], axis=0) / 1000, []
+    out, straight = [], ("Qto_WallBaseQuantities", "Qto_BeamBaseQuantities")
+    long = (long_side(m) or 0) / 1000 if any(name in q for name in straight) else 0
     for name, sizes in q.items():
-        want = {"Qto_WallBaseQuantities": {"Length": max(size[:2])}, "Qto_BeamBaseQuantities": {"Length": max(size[:2])}, "Qto_SlabBaseQuantities": {"GrossArea": top_area(m)},
+        want = {"Qto_WallBaseQuantities": {"Length": long}, "Qto_BeamBaseQuantities": {"Length": long}, "Qto_SlabBaseQuantities": {"GrossArea": top_area(m)},
                 "Qto_SpaceBaseQuantities": {"GrossFloorArea": top_area(m), "NetFloorArea": top_area(m)}}.get(name, {})
-        if name in ("Qto_WallBaseQuantities", "Qto_BeamBaseQuantities") and min(size[:2]) > 1:  # not along the model's axes
+        if name in straight and not long:  # curved
             continue
         out += [f"{el.Name}: its stored {k} is {sizes[k][0]:.3f}, measured {w:.3f}" for k, w in want.items() if k in sizes and abs(sizes[k][0] - w) > 0.005 * w]
     return out
@@ -2218,6 +2250,8 @@ try:
         check("moves", c_moves)
     if any(f["op"] == "add_storey" for f in job["features"]):
         check("new_storey", c_new_storey)
+    if any(f["op"] == "remove_wall" for f in job["features"]):
+        check("taken_out", c_taken_out)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:

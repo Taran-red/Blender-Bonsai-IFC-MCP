@@ -260,6 +260,19 @@ def test_a_bay_can_get_a_roof():
     assert any("roof is for a bay" in p for p in check(whole)), check(whole)
 
 
+def test_a_bay_under_a_pitched_roof_can_get_a_gable():
+    f = lambda job: next(f for f in job["features"] if f["op"] == "move_wall")  # noqa: E731
+    job = moving()
+    f(job).update(part={"from_mm": 1000, "to_mm": 3000}, roof={"shape": "gable"})
+    assert check(job) == []
+    f(job)["roof"]["pitch_deg"] = 30
+    assert any("takes its pitch, thickness and overhang from the roof" in p for p in check(job)), check(job)
+    f(job)["roof"] = {"shape": "hip"}
+    assert check(job)
+    f(job)["roof"] = {"overhang_mm": 100}
+    assert check(job)
+
+
 def another(**more):
     job = moving()
     job["features"] = [f for f in job["features"] if f["op"] != "move_wall"] + [{"op": "add_storey", "name": "Second", **more}]
@@ -274,4 +287,21 @@ def test_a_finished_building_can_get_another_storey():
     mixed["features"].append({"op": "move_wall", "walls": [{"guid": "1" * 22}], "by_mm": [500, 0]})
     fresh["features"].append({"op": "add_storey", "name": "Second"})
     for job, words in ((twice, "one storey per job"), (late, "right after open_model"), (mixed, "job of its own"), (fresh, "finished building")):
+        assert any(words in p for p in check(job)), check(job)
+
+
+def opened(**more):
+    job = moving()
+    job["features"] = [f for f in job["features"] if f["op"] != "move_wall"] + [{"op": "remove_wall", "walls": [{"guid": "1" * 22}], **more}]
+    return job
+
+
+def test_a_wall_can_be_taken_out_of_a_finished_building():
+    assert check(opened()) == [] and check(opened(keep={"guid": "0" * 22}, name="Living and dining")) == []
+    twice, late, mixed, fresh = opened(), opened(), opened(), minimal()
+    twice["features"].append({"op": "remove_wall", "walls": [{"guid": "2" * 22}]})
+    late["features"].insert(-1, {"op": "slab", "name": "s", "container": {"guid": "0" * 22}, "outline_mm": [[0, 0], [1, 0], [1, 1]], "depth_mm": 100})
+    mixed["features"].append({"op": "move_wall", "walls": [{"guid": "1" * 22}], "by_mm": [500, 0]})
+    fresh["features"].append({"op": "remove_wall", "walls": [{"guid": "1" * 22}]})
+    for job, words in ((twice, "under `walls`"), (late, "right after open_model"), (mixed, "job of its own"), (fresh, "finished building")):
         assert any(words in p for p in check(job)), check(job)

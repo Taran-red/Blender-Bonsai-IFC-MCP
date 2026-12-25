@@ -217,7 +217,7 @@ def compare(old, new, steps, leave=(), fresh=()):
     changed on purpose. fresh: the walls that moving a part made, without the roof's. Returns {"problems", "along", "changed", "fresh", "sizes", "roofs"}."""
     problems, now = [], {g: dict(m) for g, m in old.items()}
     import sizecheck
-    along, shifts, shapes, known, roofs = {}, [], {}, {}, []
+    along, shifts, shapes, known, roofs, cut = {}, [], {}, {}, [], None  # cut: the roof slab a bay's gable runs into, measured there
     said, off = sizecheck.wrong(new, steps)
     problems += off
     for step in steps:
@@ -231,7 +231,14 @@ def compare(old, new, steps, leave=(), fresh=()):
             box = {g: (p.min(0), p.max(0)) for g, m in now.items() for p in [_along(m["v"], step["by"])]}
             goes, sides = _goes(now, new, step, box)
             want = partcheck.expect(now, step, goes, sides)
-            if "roof" in step:
+            if step.get("roof", {}).get("shape") == "gable":
+                import baygablecheck
+                w = max(goes, key=lambda g: box[g][1][2])
+                bay = want["shapes"][w], box[w][1][1] - box[w][0][1]
+                roofs, wrong = baygablecheck.wrong(old, new, step, *bay)
+                problems += wrong
+                cut = baygablecheck.main_slab(old, step["by"], bay[0])
+            elif "roof" in step:
                 import bayroofcheck
                 w = max(goes, key=lambda g: box[g][1][2])
                 roofs, wrong = bayroofcheck.wrong(new, step, want["shapes"][w], box[w][1][1] - box[w][0][1])
@@ -275,7 +282,7 @@ def compare(old, new, steps, leave=(), fresh=()):
         if off > NEAR:
             what = "changed, though nothing asked for it" if still else "stayed behind" if not moved_ else "isn't where it should be now"
             problems.append(f"{m['name']} {what} ({off:.0f} mm off)")
-    problems += _roof(old, new, shifts, leave)
+    problems += _roof(old, new, shifts, {*leave, cut})
     changed += [g for g, m in old.items() if m["tilted"] and g in new and not _same(m["v"], new[g]["v"])]
     return {"problems": problems, "along": along, "changed": changed, "fresh": known, "sizes": said, "roofs": roofs}
 
@@ -286,6 +293,15 @@ def top_area(m):
     c = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]) / 2e6
     size = np.linalg.norm(c, axis=1)
     return float(size[c[:, 2] > 0.02 * size].sum())
+
+
+def long_side(m):
+    """How long a straight wall or beam is on plan, whichever way it runs, mm. None when it isn't a rectangle there (a curved wall)."""
+    tri = m["v"][m["t"]][:, :, :2]
+    plan = shapely.union_all(shapely.polygons(tri[_area(tri) > 1]), grid_size=0.01)
+    ring = shapely.get_coordinates(shapely.minimum_rotated_rectangle(plan).exterior)
+    a, b = (np.linalg.norm(ring[k + 1] - ring[k]) for k in (0, 1))
+    return max(a, b) if plan.area > 0.95 * a * b else None
 
 
 # ---- roofs

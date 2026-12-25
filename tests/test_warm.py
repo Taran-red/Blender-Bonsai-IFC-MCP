@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -100,3 +101,26 @@ def test_dead_standby_falls_back_to_cold(fake_pool, tmp_path):
     with (tmp_path / "d.log").open("wb") as stream:
         proc, was_warm = warm.launch(cmd, tmp_path / "d.log", stream)
     assert not was_warm and proc.wait(timeout=30) == 0
+
+
+def test_a_boot_log_still_in_use_does_not_stop_the_next_standby(fake_pool, tmp_path, monkeypatch):
+    """Windows keeps the log locked for a moment after its process has ended."""
+    class Ended:
+        boot = tmp_path / "boot-locked.log"
+
+        def alive(self):
+            return False
+    ended, unlink = Ended(), Path.unlink
+    ended.boot.write_text("startup")
+
+    def locked(self, missing_ok=False):
+        if self == ended.boot:
+            raise PermissionError(32, "in use")
+        return unlink(self, missing_ok=missing_ok)
+    monkeypatch.setattr(warm, "_handed", [ended])
+    monkeypatch.setattr(Path, "unlink", locked)
+    warm._sweep()
+    assert warm._handed == [ended]  # tried again next time
+    monkeypatch.setattr(Path, "unlink", unlink)
+    warm._sweep()
+    assert warm._handed == [] and not ended.boot.exists()

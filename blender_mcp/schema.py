@@ -436,6 +436,16 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: add_storey and move_wall each need a job of its own; do one on the result of the other")
             if any(o["op"] == "add_storey" for o in features[:i]):
                 problems.append(f"{where}: one storey per job; add the next one in a job on the result")
+        if f["op"] == "remove_wall":
+            others = {o["op"] for o in features}
+            if job["document_type"] != "ifc_edit":
+                problems.append(f"{where}: remove_wall changes a finished building: put it in a job that opens that model (document_type ifc_edit)")
+            elif {o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "remove_wall", "move_wall", "add_storey"}:
+                problems.append(f"{where}: remove_wall comes right after open_model: the check compares with the model as it was opened")
+            if others & {"move_wall", "add_storey"}:
+                problems.append(f"{where}: remove_wall and {', '.join(sorted(others & {'move_wall', 'add_storey'}))} each need a job of its own; do one on the result of the other")
+            if any(o["op"] == "remove_wall" for o in features[:i]):
+                problems.append(f"{where}: one remove_wall per job: name all the walls under `walls`")
         if f["op"] == "move_wall":
             before = sorted({o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "move_wall"})
             if job["document_type"] != "ifc_edit":
@@ -455,7 +465,9 @@ def _rules(job) -> list[str]:
                 if ends[0] is not None and ends[0] == ends[1]:
                     problems.append(f"{where}: part: from_mm and to_mm are the same place")
             if "roof" in f:
-                pitch = _number(f["roof"]["pitch_deg"], job["parameters"])
+                pitch = _number(f["roof"]["pitch_deg"], job["parameters"]) if "pitch_deg" in f["roof"] else None
+                if "shape" in f["roof"] and len(f["roof"]) > 1:
+                    problems.append(f"{where}: a gable over a bay takes its pitch, thickness and overhang from the roof it runs into: give roof.shape only")
                 if "part" not in f:
                     problems.append(f"{where}: roof is for a bay (part); the building's own roof follows a whole wall by itself")
                 if pitch is not None and not 0 <= pitch <= 60:

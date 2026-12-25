@@ -53,6 +53,7 @@ class PartMove(Move):
             raise ValueError(f"the part of {self.name(w)} is {b - a:.0f} mm long; with its two end walls it needs at least {2 * (hi[1] - lo[1]) + LEAST:.0f} mm")
         self.cuts = {x.id(): self._cut(x, a, b) for x in self.walls}
         self.like = {}  # what the new pieces of each wall were made from
+        self.runs = {}  # which way along the wall each runs, and how far out its own line is
 
     # ---- where the part begins and ends
 
@@ -235,8 +236,9 @@ class PartMove(Move):
             roof = self._roofs()
         except ValueError:
             roof = True
-        if roof:
-            raise ValueError("the roof over the wall would need another shape for a bay or a recess: move the whole wall, or one storey under it only (`storeys`: \"this\")")
+        if roof and not self.gable:
+            raise ValueError("the roof over the wall would need another shape for a bay or a recess: move the whole wall, or one storey under it only (`storeys`: \"this\"), "
+                             "or give a bay under the roof's low side a gable of its own (`roof`: {\"shape\": \"gable\"})")
         bays, shift, resize = [], [], []
         for e in self.els:
             if e.id() not in self.moving and e.id() not in self.skip and _kind(e, (*FLAT, "IfcSpace")) and not self._sloping(e):
@@ -280,6 +282,7 @@ class PartMove(Move):
         s = turn if plain else 1.0  # which way the wall itself runs along u
         o = place[:3, 3] if plain else c.lo[0] * f.u + (c.lo[1] + c.hi[1]) / 2 * f.n + np.array([0, 0, c.lo[2]])
         across = sorted((-s * (n - o @ f.n) for n in (c.lo[1], c.hi[1])))  # the wall's thickness along its own Y
+        self.runs[w.id()] = s, float(o @ f.n)
         like = self.like[w.id()] = (w, across, (c.lo[2] - o[2], c.hi[2] - o[2]), self._own_line(w))
         fresh, on = [], o @ f.n * f.n + np.array([0, 0, o[2]])
         for where, u0, u1, end in (("before", c.lo[0], c.a, c.end_a), ("after", c.b, c.hi[0], c.end_b)):

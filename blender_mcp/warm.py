@@ -39,8 +39,11 @@ def _sweep(age=3600):
     """Boot logs of finished standbys (they hold startup output only), and any left by an earlier process."""
     for s in list(_handed):
         if not s.alive():
+            try:
+                s.boot.unlink(missing_ok=True)
+            except OSError:  # Windows can hold it a moment longer: next time
+                continue
             _handed.remove(s)
-            s.boot.unlink(missing_ok=True)
     now = time.time()
     for f in _boot_dir().glob("*.log"):
         try:
@@ -98,7 +101,10 @@ class Standby:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait(timeout=10)
-        self.boot.unlink(missing_ok=True)
+        try:
+            self.boot.unlink(missing_ok=True)
+        except OSError:  # still held: _sweep removes it later
+            pass
 
 
 class Pool:
