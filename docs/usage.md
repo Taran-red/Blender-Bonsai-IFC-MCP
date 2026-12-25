@@ -86,6 +86,10 @@ files in [samples/](../samples)).
   rooms are copied up with their windows and inner doors, and the roof goes up. How high follows from the building: the new walls stand over the old ones as
   those stand over the storey below. Stairs, furniture, equipment and doors that lead outside aren't copied, and `not_copied` in the result lists them. A
   stairwell in the floor is copied; add the stair with `stair`. See `jobs/samples/office-new-storey-r1.json`.
+- `remove_wall` takes inside walls out of a finished building, with their doors, openings and the finishes on them: `"walls": [{"guid": "..."}]`. The rooms on
+  both sides become one; `keep` says which room object stays (otherwise the biggest) and `name` what it is called. Furniture listed in a room that goes is
+  listed in the one that stays. An outside wall is refused. For a wide opening instead of the whole wall use `opening` without `fill`.
+  See `jobs/samples/office-open-plan-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.

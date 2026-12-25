@@ -76,6 +76,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     It copies the stairwell but no stair, so say so, or add `stair` on the storey below with `height_mm` equal to that distance. When the storeys differ in height,
     shift its start so that it still ends at the stairwell's edge. No stairwell yet (a single storey): `slab_opening` in the new floor first. Always tell the
     user that nothing checks whether the walls and foundations below can carry another storey: an engineer has to.
+  - `remove_wall` ("knock these two rooms into one"): `walls`, optional `keep` (room) and `name` (of the joined room); right after `open_model`, one per job
+    with all its walls, not together with `move_wall` or `add_storey`; not counted in `allow_removed`. Doors in the wall go too. First look at what else the
+    wall closes off: a long wall may also shut a bathroom or hall, and taking it out opens those. Then offer `opening` without `fill` between the two rooms
+    instead. Report `rooms`, `taken_out` and every warning of the `taken_out` check, and always tell the user that nothing checks whether the wall carried
+    anything: an engineer has to, before any work starts.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
   - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,

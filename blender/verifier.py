@@ -107,6 +107,7 @@ def c_base_preserved():
     gone = before - after
     # Removing a product also removes its own relationships/psets; only products count against allow_removed.
     gone_products = {g for g in gone if base.by_guid(g).is_a("IfcProduct")}
+    gone_products -= set(native.get("taken_out", []))  # by remove_wall: c_taken_out says whether they had to go
     unexpected = sorted(gone_products - set(native.get("removed", [])))
     allowed = v.get("allow_removed", 0)
     return not unexpected and len(gone_products) <= allowed, {
@@ -201,6 +202,33 @@ def c_new_storey():
                           "raised": len([g for g in found["raised"] if every[g]["kind"] != "opening"]),
                           "not_copied": [f"{x['name']} ({x['class']}): {x['why']}" for x in made["left_out"]][:20], "changes": native.get("changes", []),
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
+
+
+def c_taken_out():
+    """Walls taken out with remove_wall, against the model as it was opened (takeoutcheck.py): what went with them, the room that is left, and
+    that nothing else changed. What stood on or against a wall is a warning."""
+    import movecheck as mc
+    import takeoutcheck as tc
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    at = next(i for i, f in enumerate(job["features"]) if f["op"] == "remove_wall")
+    f, after = job["features"][at], job["features"][at + 1:]
+    in_base = Resolver(base, job["parameters"], {})
+    walls = [in_base.element(w).GlobalId for w in f["walls"]]
+    old, new = tc.read(base), tc.read(ifc)
+    free = {g for x in after if x["op"] in ("place", "api") for e in named_in(x) if hasattr(e, "GlobalId") and e.is_a("IfcElement") for g in with_parts(e)}
+    free |= set(native.get("removed", [])) | ({g for g in {*new["shapes"], *new["in"]} if g not in old["shapes"] and g not in old["in"]} if after else set())
+    found = tc.compare(old, new, walls, mc.read_csv(folder / "changes.csv"), free)
+    problems, warnings = found["problems"], found["warnings"]
+    for g in found["kept"]:
+        room = ifc.by_guid(g)
+        problems += stale_quantities(room, new["shapes"][g])
+        if "name" in f and f["name"] not in (room.Name, room.LongName):
+            problems.append(f"the joined room is called {room.LongName or room.Name}, not {f['name']}")
+    if "keep" in f and in_base.element(f["keep"]).GlobalId not in found["kept"]:
+        problems.append("the room to keep is gone")
+    warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
+    return not problems, {"rooms": found["rooms"], "taken_out": found["gone"], "changes": native.get("changes", [])[:40],
+                          "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
 
 
 def with_parts(e):
@@ -2222,6 +2250,8 @@ try:
         check("moves", c_moves)
     if any(f["op"] == "add_storey" for f in job["features"]):
         check("new_storey", c_new_storey)
+    if any(f["op"] == "remove_wall" for f in job["features"]):
+        check("taken_out", c_taken_out)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:

@@ -27,7 +27,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Taking a wall out** | "Knock these two rooms into one" is asked as often as moving a wall | One step removes an inside wall with its doors, closes nothing that was open, joins the two rooms into one with the right area, and warns when something above stood on it; checked like a wall move | M |
+| 1 | **Putting a wall in** | "Make a study out of half the living room" is the other half of taking a wall out | One step puts an inside wall across a room, from wall to wall, with an optional door, and splits the room object into two with the right areas; checked like taking a wall out | M |
 | 2 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
@@ -42,6 +42,10 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 - Moving walls (`blender/moves.py`): curved or slanting walls and beams that meet the moved one, shed roofs across their slope, roofs that would get more or
   fewer sides, dormers and wings that the wall cuts through; footings under the wall; U-shaped courtyards (which side is outside); shapes stored as
   meshes or shared between elements; taking away a storey.
+- Taking a wall out (`blender/takeout.py`): whole, straight inside walls, one step per job; not a stretch of a wall between two rooms (a wide `opening` does that, but
+  leaves two room objects); rooms with different floor or ceiling heights, or a room that would run round something in its middle, are refused; a gap in the floor or
+  its finish and loose wall ends are reported, not mended; property sets, zones and space boundaries of the room that goes are lost; load-bearing is only what the
+  model says and what stood on the wall, never calculated.
 - Room sizes (`blender/roomsize.py`): a floor area instead of a width; two walls that each give half; rooms with more than one width need the wall across
   them named; choosing which wall moves is left to the agent and the user.
 - Another storey (`blender/storeys.py`): on top only, not in between; a copy of the top storey, not another floor plan; one per job, not with a wall move; the stair is a
@@ -126,6 +130,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | Taking a wall out (`remove_wall`) | Removing a wall with the plain `remove` passed every check and still left two rooms with nothing between them: a check only finds what it looks for. The library's own delete also drops furniture out of the model when its room goes. And in the flat the wall by the living room was also the wall of the bathroom |
 | 2026-12-25 | A bay under a pitched roof (`roof: {"shape": "gable"}`) | I expected a bay at the corner of a hipped roof to be impossible and wrote the refusal; with one pitch the valley falls exactly on the hip, so the roof is right, and the check had to learn to look at the neighbouring slab. A house that stands at an angle showed that stored wall lengths were measured along the model's axes: longer slanting walls had been skipped all along, short ones were called wrong |
 | 2026-12-25 | Another storey on a finished building (`add_storey`) | The height can't be a number the job asks for: it follows from how the walls below meet the floor, and two programs do that differently. The old stairwell fits the new stair only when both storeys are equally high; the headroom check found that, not me. A door onto a terrace in an inner corner has floor and a wall in front of it and still leads outside: only what the walls close in is inside |
 | 2026-12-25 | A lean-to or flat roof over a bay (`roof`) | The office refused a move that had nothing wrong with it: its upper walls stand straight on the lower ones, and "touches" was taken for "meets at an angle". Our own examples all have a floor in between, so none of them could show it. And the layout check found the new roof in the wrong storey before anyone looked |

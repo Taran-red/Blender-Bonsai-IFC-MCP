@@ -837,6 +837,37 @@
         },
         {
           "type": "object",
+          "description": "Take inside walls out of the opened building, with their doors, openings and finishes; the rooms beside them become one. Walls above, beams and everything else stay where they are. Only right after open_model.",
+          "properties": {
+            "op": {
+              "const": "remove_wall"
+            },
+            "walls": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "$ref": "#/$defs/ref"
+              }
+            },
+            "keep": {
+              "$ref": "#/$defs/ref",
+              "description": "The room (IfcSpace) that stays and grows; the others go. Without it the biggest stays."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the joined room is called."
+            }
+          },
+          "required": [
+            "op",
+            "walls"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
           "description": "Move walls of the opened model sideways; what depends on them follows (walls that end at them, slabs, roof, rooms, doors and windows, walls in line on other storeys). Only right after open_model.",
           "properties": {
             "op": {

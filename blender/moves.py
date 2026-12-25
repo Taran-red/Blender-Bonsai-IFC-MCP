@@ -775,9 +775,9 @@ def _n(value):
     return f"{round(float(value)) + 0:d}"
 
 
-def write_changes(ifc, before, path, brief=False):
+def write_changes(ifc, before, path, brief=False, gone=()):
     """changes.csv: a line for everything that moved or changed its size. Returns the same for rooms, slabs and walls in words;
-    brief: only how many of each class moved or are new."""
+    brief: only how many of each class moved or are new. gone: what a step took out, [{"guid", "name", "class", "storey"}]."""
     after, rows, said = snapshot(ifc), [], []
     for guid, (v, area) in before.items():
         if guid not in after:
@@ -804,6 +804,12 @@ def write_changes(ifc, before, path, brief=False):
         rows.append([guid, el.is_a(), el.Name or "", storey.Name or "" if storey is not None else "", "new", *[""] * 3, *map(_n, w.min(0)), *[""] * 3, *map(_n, size),
                      "", "" if area2 is None else f"{area2:.2f}"])
         said.append((3, f"{el.Name or guid}: new {'wall' if el.is_a('IfcWall') else 'roof'}, {' x '.join(map(_n, size))} mm"))
+    for x in gone:
+        if x["guid"] in before:
+            v, area = before[x["guid"]]
+            rows.append([x["guid"], x["class"], x["name"], x["storey"], "removed", *map(_n, v.min(0)), *[""] * 3, *map(_n, np.ptp(v, axis=0)), *[""] * 3,
+                         "" if area is None else f"{area:.2f}", ""])
+            said.append((1, f"{x['name']}: {'joined to the room beside it' if x['class'] == 'IfcSpace' else 'taken out'}"))
     rows.sort(key=lambda r: (r[3], r[1], r[2], r[0]))
     with open(path, "w", newline="", encoding="utf-8") as fh:
         csv.writer(fh).writerows([COLUMNS, *rows])
