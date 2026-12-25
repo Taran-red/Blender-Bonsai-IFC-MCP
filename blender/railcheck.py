@@ -10,7 +10,7 @@ INSIDE = 50.0  # a stair's railing runs this far inside the stair's side
 
 def _zone(verts, faces, zone, height, gap, most):
     """Measure along one straight stretch. zone: `a` (its start), `way` (both complex), `long`, `up` (floor or nose height at
-    its start), `slope`, `treads` ([(from, to, up)]: what everything stands on), `what`. most: how far the rail may be over
+    its start), `slope`, `treads` ([(from, to, up)]: what everything stands on; up None: the slope itself), `what`. most: how far the rail may be over
     `height` (a landing's rail climbs to meet the next flight)."""
     q = (verts[:, 0] + 1j * verts[:, 1] - zone["a"]) / zone["way"]
     v = np.stack([q.real, q.imag, verts[:, 2] - zone["up"] - zone["slope"] * q.real], 1)  # up: over the floor or the noses
@@ -41,7 +41,7 @@ def _zone(verts, faces, zone, height, gap, most):
         for u in np.arange(lo + 5.3, min(hi, long), 12.5):
             z = vertical_hits(v, faces, u, 0.31)
             if len(z) and z[0] < height - 60:  # below the rail: a post or a baluster
-                off = z[0] + zone["slope"] * u - up
+                off = z[0] if up is None else z[0] + zone["slope"] * u - up  # None: it stands on the slope itself
                 if abs(off) > 1.5:
                     problems.append(f"a post or baluster doesn't stand on {what}: it ends {off:.0f} mm from the tread or floor under it")
                     return problems, tops, widest, run

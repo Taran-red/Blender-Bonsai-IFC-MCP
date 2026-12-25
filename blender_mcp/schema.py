@@ -22,7 +22,7 @@ SYNONYMS = {"wall": "host", "slab": "host", "storey": "container", "story": "con
             "rotation": "rotation_z_deg", "polygon_mm": "outline_mm", "points_mm": "outline_mm", "alias": "as", "id": "as",
             "sill_height_mm": "sill_mm", "elevation_mm": "base_mm", "class": "ifc_class", "function": "call",
             "arguments": "args", "route": "via", "waypoints": "via", "path_mm": "via", "dn": "size", "diameter": "size", "nominal_size": "size",
-            "start": "from", "end": "to", "nozzle": "on", "direction": "direction_deg", "slope_deg": "pitch_deg", "angle_deg": "pitch_deg"}
+            "start": "from", "end": "to", "nozzle": "on", "direction": "direction_deg", "slope": "slope_1_in", "slope_deg": "pitch_deg", "angle_deg": "pitch_deg"}
 
 
 @lru_cache(maxsize=1)
@@ -180,7 +180,7 @@ def _shapes(name="shapes"):
 
 def _unbuildable(f, parameters, stair=None, pipes=None):
     """Why this wall, column, beam, stair, railing, roof or pipe can't be built, or None (also when a number isn't known until the run).
-    stair: the feature a railing goes on. pipes: the earlier pipe features by alias."""
+    stair: the feature a railing goes on (a stair or a ramp). pipes: the earlier pipe features by alias."""
     shapes = _shapes()
     def n(field, default=None, of=f): return _number(of.get(field, default), parameters)
     def many(field, *keys): return [{**p, **{k: n(k + "_mm", 0, p) for k in keys if k + "_mm" in p}} for p in f.get(field, [])]
@@ -202,6 +202,21 @@ def _unbuildable(f, parameters, stair=None, pipes=None):
             tops = [n("top_mm"), n("end_top_mm")] if "end_top_mm" in f else [0, 0]
             if ends and None not in ends[0] + ends[1] + tops:
                 _shapes("framing").slope(*ends, tops[1] - tops[0], f.get("cut", "plumb" if f.get("kind") == "rafter" else "square") == "plumb")
+        elif f["op"] == "ramp" or stair and stair["op"] == "ramp":
+            of, ramps = stair or f, _shapes("ramps")
+            landings = None if "landings" not in of else [{"turn": p["turn"], **{k: n(k + "_mm", 0, p) for k in ("up", "length", "gap") if k + "_mm" in p}} for p in of["landings"]]
+            size = [n("height_mm", None, of), n("width_mm", None, of), n("slope_1_in", 12, of)]
+            thick, top = n("thickness_mm", None, of) if "thickness_mm" in of else None, n("top_landing_mm", 0, of)
+            if None in [*size, top, *(v for p in landings or [] for v in p.values())] or ("thickness_mm" in of) != (thick is not None):
+                return None
+            try:
+                made = ramps.layout(*size, landings, thick, top)
+            except ValueError as exc:
+                return str(exc) if f is of else None  # else it is said of the ramp itself
+            if f is not of:
+                where, rail = ramps.beside(made, size[1], f["side"], f.get("leave_top_landing_open", False)), [n("height_mm", 1000), n("gap_mm", 100)]
+                if None not in rail:
+                    _shapes("railings").build(where, *rail)
         elif f["op"] in ("stair", "railing"):
             of = stair or f
             landings = [{"turn": p["turn"], "after": n("after", None, p), **{k: n(k + "_mm", 0, p) for k in ("length", "gap") if k + "_mm" in p}}
@@ -316,15 +331,15 @@ def _pipe_fields(f, pipes, places):
 def _railing_fields(f, stairs):
     """A railing goes on a stair or along a path: what is wrong with this one's mix of fields."""
     if ("on" in f) == ("path_mm" in f):
-        return ["give either `on` and `side` (beside a stair) or `container` and `path_mm` (along a floor's edge)"]
+        return ["give either `on` and `side` (beside a stair or a ramp) or `container` and `path_mm` (along a floor's edge)"]
     if "on" in f:
         if str(f["on"])[1:] not in stairs:
-            return [f"`on` must be the alias of a stair feature earlier in this job, not {f['on']!r}; along anything else use path_mm"]
+            return [f"`on` must be the alias of a stair or ramp feature earlier in this job, not {f['on']!r}; along anything else use path_mm"]
         extra = [k for k in ("container", "closed", "base_mm") if k in f]
-        out = [] if "side" in f else ["say which side of the stair, looking up it: side left or right (one railing each)"]
-        return out + ([f"{', '.join(extra)} is for a railing along a path; one on a stair follows the stair"] if extra else [])
+        out = [] if "side" in f else ["say which side of the stair or ramp, looking up it: side left or right (one railing each)"]
+        return out + ([f"{', '.join(extra)} is for a railing along a path; one on a stair or a ramp follows it"] if extra else [])
     out = [] if "container" in f else ["a railing along a path needs its container, the storey it stands on"]
-    return out + (["side is for a railing on a stair; this one follows path_mm"] if "side" in f else [])
+    return out + (["side is for a railing on a stair or a ramp; this one follows path_mm"] if "side" in f else [])
 
 
 def _schema_problems(job) -> list[str]:
@@ -517,15 +532,25 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: landing {k} turns a quarter, so it is square (the stair's width); leave out length_mm")
             if "gap_mm" in p and not p["turn"].startswith("half"):
                 problems.append(f"{where}: landing {k}: gap_mm is the space between the flights of a half turn; leave it out")
+        if f["op"] == "railing" and "leave_top_landing_open" in f and stairs.get(str(f.get("on"))[1:], {}).get("op") != "ramp":
+            problems.append(f"{where}: leave_top_landing_open is for a railing on a ramp")
+        if f["op"] == "ramp":
+            if ("start_mm" in f) == ("end_mm" in f):
+                problems.append(f"{where}: give either start_mm or end_mm: the ramp's foot, or the middle of its last edge at the top")
+            if "end_mm" in f and "align" in f:
+                problems.append(f"{where}: align goes with start_mm; end_mm is the middle of the ramp's last edge")
+            for k, p in enumerate(f.get("landings", []), 1):
+                if "gap_mm" in p and not p["turn"].startswith("half"):
+                    problems.append(f"{where}: landing {k}: gap_mm is the space between the runs of a half turn; leave it out")
         if f["op"] == "railing":
             problems += [f"{where}: {p}" for p in _railing_fields(f, stairs)]
         if f["op"] == "pipe":
             problems += [f"{where}: {p}" for p in _pipe_fields(f, pipes, places)]
         if f["op"] in ("place", "remove") and str(f["element"])[1:] in pipes:
             problems.append(f"{where}: {f['element']} is a pipe of this job: it follows its ends, so change those (or leave the pipe out) instead")
-        if f["op"] == "stair" and "as" in f:
+        if f["op"] in ("stair", "ramp") and "as" in f:
             stairs[f["as"]] = f
-        if f["op"] in ("wall", "column", "beam", "stair", "railing", "roof", "pipe") and not any(p.startswith(where) for p in problems):
+        if f["op"] in ("wall", "column", "beam", "stair", "ramp", "railing", "roof", "pipe") and not any(p.startswith(where) for p in problems):
             why = _unbuildable(f, job["parameters"], stairs.get(str(f.get("on"))[1:]), pipes)
             if why:
                 problems.append(f"{where}: {why}")

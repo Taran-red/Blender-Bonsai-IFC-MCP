@@ -257,6 +257,15 @@ def cut(verts, faces, origin, normal, u, w):
     return {"lo": ends.min(0), "hi": ends.max(0), "area": abs(area), "ends": ends}
 
 
+def through(plane, lo, hi, inset=150):
+    """Does this upright cut (a view's ifc:plane, metres) run through the building whose walls span lo to hi (mm), not past it or
+    along its face?"""
+    n = np.abs(np.asarray(plane, float)[:3, 2])
+    axis = int(np.argmax(n[:2]))
+    at, inset = float(np.asarray(plane, float)[axis, 3]) * 1000, min(inset, (hi[axis] - lo[axis]) / 4)
+    return bool(lo[axis] + inset < at < hi[axis] - inset)
+
+
 def drawn_area(paths):
     """The filled area of SVG paths: outlines inside an odd number of others are holes."""
     rings = []

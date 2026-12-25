@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "job_id": "office-ramp-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Adds a wheelchair ramp to the front door of a finished building from another program: 1 in 12 along the south wall, up 450 mm from the ground to a level landing in front of the door, with railings.",
+  "parameters": {},
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/small-office.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "ramp",
+      "name": "Entrance Ramp",
+      "container": {
+        "query": "IfcBuildingStorey, Name=\"Level 1\""
+      },
+      "end_mm": [
+        1700,
+        -750
+      ],
+      "direction_deg": 180,
+      "width_mm": 1500,
+      "height_mm": 450,
+      "base_mm": -450,
+      "top_landing_mm": 1600,
+      "as": "ramp"
+    },
+    {
+      "op": "railing",
+      "name": "Outer Railing",
+      "on": "$ramp",
+      "side": "left",
+      "height_mm": 900
+    },
+    {
+      "op": "railing",
+      "name": "Wall Railing",
+      "on": "$ramp",
+      "side": "right",
+      "height_mm": 900,
+      "leave_top_landing_open": true
+    },
+    {
+      "op": "railing",
+      "name": "End Railing",
+      "container": {
+        "query": "IfcBuildingStorey, Name=\"Level 1\""
+      },
+      "path_mm": [
+        [
+          1725,
+          -1375
+        ],
+        [
+          1725,
+          -50
+        ]
+      ],
+      "height_mm": 900
+    }
+  ],
+  "outputs": {
+    "model": "small-office-ramp.ifc",
+    "preview": true,
+    "quantities": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcRamp": 1,
+      "IfcRampFlight": 1,
+      "IfcRailing": 3,
+      "IfcDoor": 1
+    }
+  }
+}

@@ -20,7 +20,7 @@ CURVE = 16  # pieces to a quadratic curve
 LAYERS = {  # the class of a group, or of an element in it -> its layer
     "IfcWall": "Walls", "IfcWallStandardCase": "Walls", "IfcCurtainWall": "Walls", "IfcSlab": "Slabs", "IfcSlabStandardCase": "Slabs", "IfcRoof": "Roofs",
     "IfcDoor": "Doors", "IfcWindow": "Windows", "IfcColumn": "Columns", "IfcBeam": "Beams", "IfcMember": "Beams", "IfcPlate": "Plates",
-    "IfcStair": "Stairs", "IfcStairFlight": "Stairs", "blender-mcp-stair": "Stairs", "IfcRailing": "Railings", "IfcSpace": "Rooms",
+    "IfcStair": "Stairs", "IfcStairFlight": "Stairs", "blender-mcp-stair": "Stairs", "IfcRamp": "Stairs", "IfcRampFlight": "Stairs", "blender-mcp-ramps": "Stairs", "IfcRailing": "Railings", "IfcSpace": "Rooms",
     "IfcPipeSegment": "Pipes", "IfcPipeFitting": "Pipes", "IfcFlowSegment": "Pipes", "IfcFlowFitting": "Pipes", "IfcValve": "Valves",
     "IfcFlowController": "Valves", "IfcDiscreteAccessory": "Supports", "blender-mcp-equipment": "Equipment", "projection": "Outlines",
     "blender-mcp-overhead": "Pipes above the cut", "blender-mcp-overbeam": "Beams above the cut", "blender-mcp-high": "Windows above the cut", "blender-mcp-dims": "Dimensions",

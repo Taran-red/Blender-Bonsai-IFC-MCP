@@ -27,13 +27,12 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Ramps in one step** | The one shape from the first limits list that still needs `api` calls | A `ramp` step from height, width and slope, with landings when it gets long, checked for slope, width and what its ends meet; shown on plans | M |
-| 2 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
-| 3 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
-| 4 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
-| 5 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
+| 1 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
+| 2 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
+| 3 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
+| 4 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
 
-Items 1 to 4 were brought back by the owner on 2026-12-25.
+Items 1 to 3 were brought back by the owner on 2026-12-25.
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -91,7 +90,11 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 - Valves: a maker's STEP part as the valve; butterfly, safety and control valves, actuators; which way a check valve opens; heights from a
   published table (today a rule of thumb, and `height_mm`); valves with other ends than flanges.
 - Pipes: insulation thickness, gaskets and bolts in the list, more flange standards (PN10, PN40, class 300).
-- Stairs and railings: ramps, spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
+- Ramps (`blender/ramps.py`): curved ones, flared sides, kerbs and side slopes, two slopes or widths in one ramp, ramps against an existing one; whether a door swings over
+  the landing; a railing across a landing's end is a `path_mm` railing of its own; ground isn't modelled, so its foot is wherever the job says; limits are one
+  country's common rules, warned about, never a code check; stairs have no arrow on plans yet; the part of a ramp above a plan's cut isn't
+  dashed like beams are, and dimension lines on the ramp's side go round its far end, a long way from the walls.
+- Stairs and railings: spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
   are already in the model.
 - Roofs: dormers, roof windows, wings with their own pitch or eaves height.
 - Beams: rolled about their own line, curved, notched over a support (birdsmouth), cut to any other angle, a whole set of rafters fitted to a
@@ -150,6 +153,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | Ramps in one step (`ramp`), with landings, turns, railings and an arrow with the slope on plans | A run 7 m long in front of a house moved the engine's section out of the house, and every check passed the drawing: only a picture of it showed the front wall from outside. Whatever makes a model bigger needs a look at all its sheets, not only at its own. Where the arrow check and the arrows drew the same line (a run just at the cut), each needed its own margin |
 | 2026-12-25 | Another size for framed windows and doors | A handle in one pane pulled the middle bar out of the middle: panes have to share the growth first, handles go along in their pane. The check measured only how thick the bars were and would have passed that, so it compares the panes now. The test run found more: the computer ran out of memory, one Blender failed to load Bonsai, and Blender then removed the packages under every other job. Five jobs failed for it, none for its own reason |
 | 2026-12-25 | Changing a door or window (`change_opening`) | `place` on a window moved it into solid wall, 500 mm beside its hole, and every check passed. Now each job is checked for doors and windows that don't stand in their hole |
 | 2026-12-25 | Presentation renders of a verified model, in the background (`render_model`) | No graphics card was needed: on a quarter of a laptop's processor a cottage took 14 s as a draft and 39 s at 1600 x 900. The tests start no Blender, so they cost little; two real pictures were enough, and the first showed what no test would: a camera too high for any sky, and pale colours |

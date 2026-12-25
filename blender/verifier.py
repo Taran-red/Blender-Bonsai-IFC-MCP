@@ -4,7 +4,7 @@ Always checked: schema validity, every named element present, (ifc_edit) every b
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, clearance, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
-columns, beams, stairs, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
+columns, beams, stairs, ramps, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
 and railcheck.py). step_parts (every inserted STEP part against its solid). pipes (every run: its pieces, joints, ends, route and pipes.csv, measured with pipecheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
@@ -959,6 +959,10 @@ def c_drawings():
         row = {"view": view["name"], "file": view["file"]}
         if view["kind"] == "plan" and plane[2, 3] * 1000 <= placement_mm(ifc.by_guid(view["storey"]))[2, 3] + 1:
             problems.append(f"{view['name']}: cut {plane[2, 3]:.2f} m up, not above its own floor: it shows another one")
+        if view["kind"] == "section":
+            walls = [solid(e)[0] for e in ifc.by_type("IfcWall") if e.Representation and solid(e)[0] is not None and len(solid(e)[0])]
+            if walls and not dc.through(plane, np.min([v.min(0) for v in walls], 0), np.max([v.max(0) for v in walls], 0)):
+                problems.append(f"{view['name']}: it is cut beside the building, not through it")
         a, b, pieces = None, None, {}
         if view["kind"] == "plan":
             plan_height[view["storey"]] = plane[2, 3] * 1000
@@ -1392,6 +1396,101 @@ def c_stairs():
     return not problems, {"stairs": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
 
 
+def ramp_asked(f):
+    """What a ramp feature asks for, as rampcheck takes it, and world mm -> the axes of its first run."""
+    import rampcheck as rp
+    asked = {"height": value(f, "height_mm"), "width": value(f, "width_mm"), "slope": value(f, "slope_1_in", 12), "landings": numbers(f, "landings") if "landings" in f else None,
+             "thickness": value(f, "thickness_mm") if "thickness_mm" in f else None, "top": value(f, "top_landing_mm")}
+    if "end_mm" in f:
+        end = rp.path(**asked)[2]
+        turn, off = frame(f, "end_mm", "direction_deg"), np.array([end.real, end.imag, 0])
+    else:
+        turn, off = frame(f, "start_mm", "direction_deg"), np.array([0, -{"left": asked["width"] / 2, "right": -asked["width"] / 2}.get(f.get("align"), 0.0), 0])
+    return asked, lambda verts: turn(verts) + off
+
+
+def c_ramps():
+    """Each ramp as the job describes it: the slope, width and thickness of every run, every landing's height and size, and clear
+    headroom over all of it. A ramp that is hard with a wheelchair, or whose top meets no floor or only part of its door, is a warning."""
+    import elementcheck as ec
+    import rampcheck as rp
+    rows, problems, warnings = [], [], []
+    rails = {}
+    for f, el in built("railing"):
+        if "on" in f:
+            rails.setdefault(res.element(f["on"]).GlobalId, set()).add(f["side"])
+    for f, el in built("ramp"):
+        name, (asked, local) = f["name"], ramp_asked(f)
+        verts, tri, own = solids(el, local)
+        m = rp.walk(verts, tri, **asked)
+        parts = ue.get_parts(el)
+        if sum(p.is_a("IfcRampFlight") for p in parts) != m["runs"] or sum(p.is_a("IfcSlab") and p.PredefinedType == "LANDING" for p in parts) != m["landings"]:
+            m["problems"].append(f"the model doesn't hold {m['runs']} run(s) and {m['landings']} landing(s)")
+        problems += [f"{name}: {p}" for p in m.pop("problems")]
+        for p in (p for p in parts if p.is_a("IfcRampFlight") and job["outputs"].get("quantities") is True):
+            stored = quantities_si(ifc, p).get("Qto_RampFlightBaseQuantities", {})
+            for k, x in rp.sizes(*scene()["mesh"][p.id()]).items():
+                if k not in stored or abs(stored[k][0] - x) > 0.002 * x:
+                    problems.append(f"{p.Name}: its {k} is {stored[k][0]:.3f} in the model, {x:.3f} measured" if k in stored else f"{p.Name}: the model doesn't say its {k}")
+        points, others, doors, ifc_walls = rp.points(**asked), {}, {}, {}
+        lo, hi = (np.array([g(p[k] for p in points) for k in "xy"]) for g in (min, max))
+        for e in scene()["elements"]:
+            if e.id() in own or e.is_a("IfcRailing") or e.is_a("IfcSpace"):
+                continue
+            w = local(scene()["mesh"][e.id()][0])
+            if np.all(w.max(0)[:2] > lo - 900) and np.all(w.min(0)[:2] < hi + 900):
+                called = f"{e.Name or e.is_a()} ({e.GlobalId})" if (e.Name or e.is_a()) in {**others, **doors} else e.Name or e.is_a()
+                (doors if e.is_a("IfcDoor") else others)[called] = (w, scene()["mesh"][e.id()][1])
+                ifc_walls[called] = e.is_a("IfcWall")
+        room, least = ec.headroom_at(points, {**{k: x for k, x in others.items() if x[0][:, 2].max() > 1}, f"{name} itself": (verts, tri)}), value(f, "min_headroom_mm", 2000)
+        low = ec.too_low(room, least)
+        room.pop("by_tread")
+        if low:
+            problems.append(f"{name}: less than {least:.0f} mm of headroom over {rp.part(low[0], m['runs'])}" + (f" to {rp.part(low[1], m['runs'])}" if low[1] != low[0] else "")
+                            + (f"; {rp.part(room.pop('tread'), m['runs'])} runs into {room['over']!r}: move the ramp" if room["min_mm"] == 0 else
+                               f"; the least is {room['min_mm']:.0f} mm, under {room['over']!r}"))
+        room.pop("tread", None)
+        to = rp.arrival(others, doors, **asked)
+        if to["floor"] is None and to["door"] is None:
+            warnings.append(f"{name}: no floor or door level with its top within 600 mm of it ({asked['height']:.0f} mm up)")
+        elif to["floor"] is None:
+            warnings.append(f"{name}: no floor behind {to['door']} is level with its top ({asked['height']:.0f} mm up)")
+        closed = None if to["door"] else rp.blocked({k: x for k, x in others.items() if ifc_walls.get(k)}, **asked)
+        if closed:
+            warnings.append(f"{name}: it ends at {closed}, which has no door there")
+        if to["door"] and to["in_front_mm"] < to["of_mm"] - 5:
+            warnings.append(f"{name}: only {to['in_front_mm']} of the {to['of_mm']} mm of {to['door']} are in front of its top")
+        warnings += [f"{name}: {w}" for w in rp.hard_going(**asked, rails=len(rails.get(el.GlobalId, ())))]
+        rows.append({"ramp": name, **m, "headroom": room, "leads_to": to})
+    return not problems, {"ramps": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def c_ramp_plans():
+    """Ramps on the plans: every run on its own storey's plan has an arrow straight up its slope that says how steep it is, visibly."""
+    import pipeplancheck as pk
+    import rampcheck as rp
+    runs = [e for e in [*ifc.by_type("IfcRampFlight"), *(r for r in ifc.by_type("IfcRamp") if r.Representation)] if e.id() in scene()["mesh"]]
+    problems, rows = [], []
+    for plan in sheets["plans"]:
+        mine = {e.GlobalId: (e.Name or e.is_a(), scene()["mesh"][e.id()]) for e in runs if getattr(storey_of(e), "GlobalId", None) == plan["storey"] and sloping(scene()["mesh"][e.id()])}
+        found = rp.arrows(plan["root"])
+        wrong = rp.arrow_problems(found, mine, plan["place"], plan["cut"])
+        if plan["px"]:
+            wrong += [f"{mine[g][0]}: its arrow is in the file but not visible on the rendered sheet" for g, a in found.items() if g in mine
+                      and pk.ink(sheets["gray"], plan["px"], [a["line"][0] + (a["line"][1] - a["line"][0]) * t for t in (*np.linspace(0.02, 0.2, 9), *np.linspace(0.8, 0.98, 9))]) < 0.6]
+        rows.append({"view": plan["name"], "arrows": len(found)})
+        problems += [f"{plan['name']}: {p_}" for p_ in wrong]
+    return not problems, {"rows": rows, "problems": problems[:12], "found": len(problems)}
+
+
+def sloping(mesh):
+    """Does the top of this climb like a ramp's (between 1 in 125 and 1 in 3)?"""
+    t = mesh[0][mesh[1]]
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    tilt = np.hypot(n[:, 0], n[:, 1]) / np.maximum(n[:, 2], 1e-9)
+    return bool(np.any((n[:, 2] > 1) & (tilt > 0.0081) & (tilt < 0.299)))
+
+
 def c_columns():
     """Each column as the job describes it: where it stands, its height, its section and which way it is turned."""
     return members("column", lambda f: (frame(f, "at_mm", "rotation_z_deg"), value(f, "height_mm"), None))
@@ -1454,11 +1553,15 @@ def c_railings():
     standing on a step or a floor."""
     import railcheck as rl
     rows, problems = [], []
-    stairs = {el.GlobalId: f for f, el in built("stair")}
+    stairs, ramps = ({el.GlobalId: f for f, el in built(k)} for k in ("stair", "ramp"))
     for f, el in built("railing"):
         verts, tri = scene()["mesh"][el.id()]
         rail, gap = value(f, "height_mm", 1000), value(f, "gap_mm", 100)
-        if "on" in f:
+        if "on" in f and res.element(f["on"]).GlobalId in ramps:
+            import rampcheck as rp
+            asked, local = ramp_asked(ramps[res.element(f["on"]).GlobalId])
+            m = rp.railing(local(verts), tri, f["side"], rail, gap, f.get("leave_top_landing_open", False), **asked)
+        elif "on" in f:
             s = stairs[res.element(f["on"]).GlobalId]
             height, width = value(s, "height_mm"), value(s, "width_mm")
             risers = int(value(s, "risers")) if "risers" in s else int(np.ceil(height / 180 - 1e-9))
@@ -1589,7 +1692,7 @@ def c_equipment():
     import equipmentcheck as ec
     import highcheck as hc
     kinds, filled = ("IfcDistributionElement", "IfcFurnishingElement", "IfcTransportElement", "IfcBuildingElementProxy"), ("IfcWall", "IfcSlab", "IfcColumn", "IfcBeam")
-    in_stair = {e.id() for st in ifc.by_type("IfcStair") for e in ue.get_decomposition(st)}
+    in_stair = {e.id() for st in [*ifc.by_type("IfcStair"), *ifc.by_type("IfcRamp")] for e in ue.get_decomposition(st)}
     els = {e.id(): e for e in scene()["elements"]}
     machines = [i for i, e in els.items() if any(e.is_a(k) for k in kinds)]
     names = {i: f"{e.Name or e.is_a()} ({e.GlobalId})" for i, e in els.items()}
@@ -2362,7 +2465,7 @@ try:
         check("step_export", c_step_export)
     if swing_jobs() or native.get("door_swings"):
         check("door_swings", c_door_swings)
-    for op, name, fn in (("column", "columns", c_columns), ("beam", "beams", c_beams), ("stair", "stairs", c_stairs), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
+    for op, name, fn in (("column", "columns", c_columns), ("beam", "beams", c_beams), ("stair", "stairs", c_stairs), ("ramp", "ramps", c_ramps), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
                          ("curved_wall", "curved_walls", c_curved_walls), ("pipe", "pipes", c_pipes)):
         if native.get("built", {}).get(op) or of_kind(op):
             check(name, fn)
@@ -2377,6 +2480,8 @@ try:
             check("equipment_names", c_equipment_names)
         if sheets.get("plans") and loose_members():
             check("beam_plans", c_beam_plans)
+        if sheets.get("plans") and (ifc.by_type("IfcRampFlight") or ifc.by_type("IfcRamp")):
+            check("ramp_plans", c_ramp_plans)
         if sheets.get("plans") and (ifc.by_type("IfcWindow") or ifc.by_type("IfcDoor")):
             check("high_windows", c_high_windows)
         if sheets.get("plans") and pipe_lines():

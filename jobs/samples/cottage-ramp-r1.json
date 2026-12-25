@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "job_id": "cottage-ramp-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Adds a wheelchair ramp that folds back on itself to the front door of a finished cottage: 1 in 12, up 600 mm in two runs, with railings on both sides.",
+  "parameters": {},
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/cottage.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "ramp",
+      "name": "Ramp",
+      "container": {
+        "query": "IfcBuildingStorey, Name=\"Ground\""
+      },
+      "end_mm": [
+        1700,
+        0
+      ],
+      "direction_deg": 270,
+      "width_mm": 1250,
+      "height_mm": 600,
+      "base_mm": -600,
+      "landings": [
+        {
+          "turn": "half_right",
+          "gap_mm": 100
+        }
+      ],
+      "top_landing_mm": 1525,
+      "as": "ramp"
+    },
+    {
+      "op": "railing",
+      "name": "Left Railing",
+      "on": "$ramp",
+      "side": "left",
+      "height_mm": 900
+    },
+    {
+      "op": "railing",
+      "name": "Right Railing",
+      "on": "$ramp",
+      "side": "right",
+      "height_mm": 900
+    }
+  ],
+  "outputs": {
+    "model": "cottage-ramp.ifc",
+    "preview": true,
+    "quantities": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcRamp": 1,
+      "IfcRampFlight": 2,
+      "IfcRailing": 2
+    }
+  }
+}

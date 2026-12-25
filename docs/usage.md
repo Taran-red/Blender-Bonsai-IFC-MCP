@@ -104,8 +104,14 @@ files in [samples/](../samples)).
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
-- `railing`: posts, a top rail and upright balusters. `{"on": "$stair", "side": "left"}` follows one side of a stair made
-  earlier in the job, round its landings too; `{"container": "$upper", "path_mm": [[x, y], ...]}` stands on a floor, e.g.
+- `ramp`: straight sloping runs with level landings between them. `end_mm` is the middle of its last edge at the top, e.g. the middle
+  of a door on the wall's outer face, and the foot follows from it (or give the foot, `start_mm`). `height_mm`, `width_mm` and
+  `slope_1_in` (12) set how long it gets; `base_mm` is its foot above the storey, negative where the ground is lower. `landings` turn
+  it a quarter or half way; left out, straight ones come in wherever a run would rise more than 760 mm. `top_landing_mm` puts a level
+  landing at the top. It is solid down to its foot, or a slab with `thickness_mm`. Plans show an arrow up each run with its slope ("UP 1:12").
+  See `jobs/samples/office-ramp-r1.json` and, folded back on itself, `jobs/samples/cottage-ramp-r1.json`.
+- `railing`: posts, a top rail and upright balusters. `{"on": "$stair", "side": "left"}` follows one side of a stair or ramp made
+  earlier in the job, round its landings too (`leave_top_landing_open` stops it below a ramp's top landing, for a door on that side); `{"container": "$upper", "path_mm": [[x, y], ...]}` stands on a floor, e.g.
   round a stairwell (`closed` joins the ends). `height_mm` is 1000 and `gap_mm` 100 unless given. See
   `jobs/examples/demo-corner-house-r2.json`.
 - `pipe`: a run of steel pipe from one end to the other, with long radius bends, tees and flanges. An end is a nozzle of a piece
@@ -178,10 +184,15 @@ checked too: schema validity (edits are judged only on errors they add), every a
 kept (edits), every inserted STEP part true to its source in shape, size and position, Bonsai loads every element, previews render and aren't blank. Outputs get their own checks:
 quantities, STEP export (read back and compared), drawings (read back and measured).
 
-Columns, beams, stairs, railings, roofs, curved walls and slab openings are measured in the finished model:
+Columns, beams, stairs, ramps, railings, roofs, curved walls and slab openings are measured in the finished model:
 - **Columns and beams**: the line they stand or lie on, slope, length, end cuts, which way they are turned, size across, and the area of the
   cross-section (for named sections, against the published tables). `rests_on` in the evidence names what holds each beam end,
   and `free_ends` lists those that rest on nothing. This is geometry, not a structural design.
+- **Ramps**: the slope, width and thickness of every run, the height and size of every landing, headroom, and what the top leads to: the
+  floor level with it and the door there. Warnings, not failures: a slope over 1 in 12, a run that rises more than 760 mm, a width under 915 mm
+  between the railings, short landings, a rise over 150 mm without railings on both sides, no floor or door at the top, a wall without a door in front of it, or only part of the door in
+  front of it. These come from the [US guide to accessible ramps](https://www.access-board.gov/ada/guides/chapter-4-ramps-and-curb-ramps/); other countries differ, some are stricter.
+  A plan whose arrow is missing, points down or gives the wrong slope fails.
 - **Stairs**: number and height of the steps, length, width, landings, and at least 2,000 mm of headroom over every tread (change it
   with `min_headroom_mm`). A steep or shallow step, or no floor at the top, is a warning. These are common rules of
   thumb, not a building code check.
@@ -230,7 +241,7 @@ near the building? By default it only warns (`warnings` in the result, and the p
   are text you can edit. Dimensions are lines and text, not linked to what they measure.
 - **Dimensions** (on unless `false`): openings, set-backs, walls and overall sizes around each plan, every room's
   clear sizes inside it (both arms of an L-shaped room), and the width and place of doors between rooms; storey levels, heights and
-  the overall width on elevations and sections. In millimetres; levels in metres. Outside dimensions run to the outer faces
+  the overall width on elevations and sections. Sections are cut through the building's walls, also when something long, like a ramp, stands outside. In millimetres; levels in metres. Outside dimensions run to the outer faces
   of the walls and room sizes between the inner ones, so a 4,500 mm wide wing with 250 mm walls has a 4,000 mm room; a note on
   each plan says so.
   Beside a slanting wall the numbers run along its face. A curved wall gets a thin line that follows it, with slim arrows, an arc sign

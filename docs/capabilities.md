@@ -62,6 +62,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | `office-larger-window-r1` | A window moved 500 mm, made 2000 x 1500 mm with its sill at 600, and the door 1200 mm wide with its west side kept; plan, elevation and schedule show the new sizes. Five faults planted in it, such as the window 20 mm beside its hole, were all named |
 | `office-framed-window-r1` | The same office with a framed window and a panelled door as other programs draw them: the 60 mm frame and bar, the round handle and its height stay, the glass and the leaf grow, and the second window, which shares the shape, stays as it is |
 | `office-room-size-r1` | Room 102 asked to be 5 m wide instead of a distance: the wall moves 900 mm and the finished room measures 5000. It also says that this room object stops 100 mm short of its wall |
+| `office-ramp-r1` | A wheelchair ramp to the office's front door: 1 in 12 along the wall, up 450 mm to a 1,600 mm landing, with three railings that leave the door free. Its top is level with the floor and the whole door is in front of the landing |
+| `cottage-ramp-r1` | A ramp folded back on itself to the cottage's front door: up 600 mm in two runs, railings 14.20 and 9.05 m long. Six faults planted in it, such as a run that ends 20 mm low and an arrow with the wrong slope, were all named |
 | `turned-house-r1` | A house turned 30°: a hip roof with two wings, a curved outer wall with a window, dimensions that follow the walls, every title block field filled. One warning, as intended: the curved wall stands out past the roof |
 | `office-drawings-r1` | 8 drawings at 1:100; every cut element 0 mm off; room areas 32.64 and 26.24 m² as modelled |
 
@@ -111,6 +113,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | Tampered heights of pipes (one missing on a plan and one on another view, one 10 mm wrong, one invisible, one beside nothing) | All five found by the `pipe_heights` check; a thinner white edge round the numbers passed |
 | Tampered names and list of equipment (two names swapped, one gone, one invisible, a wrong place on the sheet, a line gone from `equipment.csv`, a wrong height in it) | All six found by the `equipment_names` check; a name moved a little beside its pump passes |
 | Moved walls with faults planted (an inner wall 30 mm aside, the wall above left behind, a floor 200 mm short, a room at its old size, a window moved, a line gone from `changes.csv`, a wrong size in it; one side of a roof 60 mm up, a roof 300 mm back, a gable 80 mm low, an upper floor 40 mm aside) | All eleven found by the `moves` check; the same floor drawn with other points passes |
+| A section that showed the outside of the house: a long ramp had pulled the cut out of the building | Looking at the drawings; sections now go through the walls, and the drawings check fails one that doesn't |
 | Two dimension lines 0.25 mm apart in a narrow hall, after an inner wall moved | The drawings check; the door is now dimensioned from the room behind it |
 | A tank and two pumps drawn as black blocks on plans and sections | Looking at the drawings; the `equipment` check now measures it on the rendered sheet |
 | Eccentric reducers without a length on the isometrics (1458 and 52 beside a 1650 mm straight) | Looking at the sheets; the check now asks for it |

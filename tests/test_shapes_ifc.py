@@ -165,7 +165,7 @@ def test_a_railing_along_a_path(version, prefix):
 def test_a_railing_needs_a_stair_this_job_made():
     ifc, make = model()
     make("slab", "f", container="$g", outline_mm=[[0, 0], [1000, 0], [1000, 1000]], depth_mm=100)
-    with pytest.raises(ValueError, match="stair feature"):
+    with pytest.raises(ValueError, match="stair or ramp feature"):
         make("railing", "r", on="$f", side="left")
 
 

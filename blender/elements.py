@@ -20,6 +20,7 @@ import ifcopenshell.util.unit as uu
 
 import framing
 import railings
+import ramps
 import shapes
 from common import matrix_mm
 
@@ -407,16 +408,72 @@ def stair(ifc, res, body, f):
     return el
 
 
+def ramp_kind(landings):
+    """IFC's name for the shape a ramp's landings give it."""
+    turns = [p["turn"] for p in landings]
+    if len(turns) < 2:
+        return {"": "STRAIGHT_RUN_RAMP", "none": "TWO_STRAIGHT_RUN_RAMP", "left": "QUARTER_TURN_RAMP", "right": "QUARTER_TURN_RAMP"}.get("".join(turns), "HALF_TURN_RAMP")
+    return "TWO_QUARTER_TURN_RAMP" if turns in (["left"] * 2, ["right"] * 2) else "NOTDEFINED"
+
+
+RAMPS = {}  # GlobalId -> (its runs and landings, its width, its axes in the world): what a railing on it follows
+
+
+def ramp(ifc, res, body, f):
+    """A ramp: an IfcRamp holding an IfcRampFlight per run and an IfcSlab (LANDING) per landing. start_mm is its foot on the line it
+    follows, or end_mm the middle of its last edge at the top; direction_deg the way up its first run; landings as ramps.layout."""
+    height, width = num(res, f["height_mm"]), num(res, f["width_mm"])
+    landings = None if "landings" not in f else [{"turn": p["turn"], **{k: num(res, p[k + "_mm"]) for k in ("up", "length", "gap") if k + "_mm" in p}} for p in f["landings"]]
+    try:
+        s = ramps.layout(height, width, num(res, f.get("slope_1_in", 12)), landings, num(res, f["thickness_mm"]) if "thickness_mm" in f else None,
+                         num(res, f.get("top_landing_mm", 0)))
+    except ValueError as exc:
+        raise ValueError(f"ramp '{f['name']}': {exc}") from None
+    container = res.element(f["container"])
+    x, y = (num(res, c) for c in f["end_mm" if "end_mm" in f else "start_mm"])
+    z = world_si(ifc, container)[2, 3] * 1000 + num(res, f.get("base_mm", 0))
+    aside = {"center": 0.0, "left": width / 2, "right": -width / 2}[f.get("align", "center")]
+    back = [-c for c in s["end"]] if "end_mm" in f else [0, aside]
+    m = matrix_mm([x, y, z], num(res, f.get("direction_deg", 0))) @ matrix_mm([*back, 0])
+    el = api.root.create_entity(ifc, ifc_class="IfcRamp", name=f["name"])
+    set_kind(el, ramp_kind([p for p in s["landings"] if p["turn"]]))
+    contain(ifc, container, el)
+    api.geometry.edit_object_placement(ifc, product=el, is_si=True, matrix=m)
+    RAMPS[el.GlobalId] = (s, width, m)
+    for i, run in enumerate(s["runs"], 1):  # an upright side profile, extruded across the ramp towards local -Y
+        flight = part_of(ifc, el, "IfcRampFlight", f"{f['name']} Run" + (f" {i}" if len(s["runs"]) > 1 else ""), m @ matrix_mm([*run["at"], 0], run["heading"]),
+                         extrusion(ifc, body, run["profile"], width, origin=(0, width / 2, 0), axis=(0, -1, 0)))
+        if hasattr(flight, "PredefinedType"):
+            flight.PredefinedType = "STRAIGHT"
+    for i, p in enumerate(s["landings"], 1):
+        part_of(ifc, el, "IfcSlab", f"{f['name']} Landing {i}" if p["turn"] else f"{f['name']} Top landing", m, extrusion(
+            ifc, body, p["outline"], p["top"] - p["bottom"], origin=(0, 0, p["bottom"])), predefined_type="LANDING")
+    return el
+
+
+def ramp_quantities(ifc, flight):
+    """A run's sizes in SI, for Qto_RampFlightBaseQuantities: the quantity rules leave them empty. As IFC defines them: the length
+    along the walking line and the area of the slope itself, not of its footprint."""
+    k = uu.calculate_unit_scale(ifc)
+    solid = next(r for r in flight.Representation.Representations if r.RepresentationIdentifier == "Body").Items[0]
+    p = np.array([q.Coordinates for q in solid.SweptArea.OuterCurve.Points], float)[:-1] * k
+    after = np.roll(p, -1, axis=0)
+    width, side = float(solid.Depth * k), abs(float(np.sum(p[:, 0] * after[:, 1] - after[:, 0] * p[:, 1]))) / 2
+    long = float(np.hypot(np.ptp(p[:, 0]), p[p[:, 0] > p[:, 0].max() - 1e-6][:, 1].max() - p[p[:, 0] < p[:, 0].min() + 1e-6][:, 1].max()))
+    return {"Length": long, "Width": width, "GrossArea": long * width, "NetArea": long * width, "GrossVolume": side * width, "NetVolume": side * width}
+
+
 def railing(ifc, res, body, f):
-    """A railing: an IfcRailing of posts, a top rail and balusters. on and side put it beside a stair made in this job, round
-    its landings too; path_mm is the middle line of one that stands on a floor."""
+    """A railing: an IfcRailing of posts, a top rail and balusters. on and side put it beside a stair or a ramp made in this job,
+    round its landings too; path_mm is the middle line of one that stands on a floor."""
     try:
         if "on" in f:
             whole = res.element(f["on"])
-            if whole.GlobalId not in STAIRS:
-                raise ValueError(f"`on` must be a stair feature of this job, not {whole.is_a()} {whole.Name!r}")
-            s, width, m = STAIRS[whole.GlobalId]
-            where, container = railings.beside(s, width, f["side"]), ue.get_container(whole)
+            if whole.GlobalId not in {**STAIRS, **RAMPS}:
+                raise ValueError(f"`on` must be a stair or ramp feature of this job, not {whole.is_a()} {whole.Name!r}")
+            s, width, m = {**STAIRS, **RAMPS}[whole.GlobalId]
+            where, container = (
+                ramps.beside(s, width, f["side"], f.get("leave_top_landing_open", False)) if whole.GlobalId in RAMPS else railings.beside(s, width, f["side"])), ue.get_container(whole)
         else:
             container = res.element(f["container"])
             where = railings.along([[num(res, c) for c in p] for p in f["path_mm"]], f.get("closed", False))

@@ -107,12 +107,15 @@ def _up(line, u):
 def _strip(line, a, b, high, low=None, foot=None):
     """Side profile from a to b, up to `high` over the line with its bends, from `low` over it or from a level foot."""
     us = [a, *(u for u, _ in line if a + 1e-6 < u < b - 1e-6), b]
-    bottom = [(a, foot), (b, foot)] if low is None else [(u, _up(line, u) + low) for u in us]
+    bottom = [(a, foot), (b, foot)] if low is None and foot is not None else [(u, _up(line, u) + (low or 0.0)) for u in us]
     return bottom + [(u, _up(line, u) + high) for u in reversed(us)]
 
 
 def _stand(floor, u, half):
-    """(place, height) for something `half` wide each way near u: moved along until it is on one step only."""
+    """(place, height) for something `half` wide each way near u: moved along until it is on one step only. Without a floor
+    (a ramp) it stands on the line itself."""
+    if floor is None:
+        return u, None
     lo, hi, z = next((p for p in floor if u <= p[1] + 1e-6), floor[-1])
     return (min(max(u, lo + half), hi - half), z) if hi - lo >= 2 * half else (u, z)
 
@@ -131,6 +134,9 @@ def build(railing, height, gap):
     def piece(what, run, profile, thick):
         out.append({"what": what, "at": run["at"], "way": run["way"], "profile": profile, "thick": thick})
 
+    def foot(run, a, b, k):  # under an end or corner post: the step or floor it stands on, or the ramp's own slope
+        return [(u, run["floor"][k][2] if run["floor"] else _up(run["line"], min(max(u, 0.0), run["length"]))) for u in (a, b)]
+
     def end(run, u):  # the top of an end or corner post on this run: as high as its rail where they meet
         return max(_up(run["line"], min(max(v, 0.0), run["length"])) for v in (u - half, u + half)) + height
     for i, run in enumerate(runs):
@@ -138,10 +144,10 @@ def build(railing, height, gap):
         first, last = i == 0 and not closed, i == len(runs) - 1 and not closed
         a, b = half if first else 0.0, n - half if last else n  # the middles of its end posts
         if first:
-            piece("post", run, [(0.0, run["floor"][0][2]), (POST, run["floor"][0][2]), (POST, end(run, a)), (0.0, end(run, a))], POST)
+            piece("post", run, [*foot(run, 0.0, POST, 0), (POST, end(run, a)), (0.0, end(run, a))], POST)
         after = None if last else runs[(i + 1) % len(runs)]
-        foot, top = run["floor"][-1][2], end(run, b) if last else max(end(run, b), end(after, 0.0))
-        piece("post", run, [(b - half, foot), (b + half, foot), (b + half, top), (b - half, top)], POST)
+        top = end(run, b) if last else max(end(run, b), end(after, 0.0))
+        piece("post", run, [*foot(run, b - half, b + half, -1), (b + half, top), (b - half, top)], POST)
         posts, bays = [a], math.ceil((b - a) / BAY - 1e-9)
         for k in range(1, bays):
             u = a + (b - a) * k / bays
@@ -154,7 +160,7 @@ def build(railing, height, gap):
         piece("rail", run, _strip(line, a + half, b - half, height, low=height - CAP), RAIL)
         for p, q in zip(posts, posts[1:]):
             p, q = p + half, q - half
-            clear = gap if len(run["floor"]) == 1 else gap - BAR / 2  # one may move that far to stand on a single step
+            clear = gap if len(run["floor"] or [0]) == 1 else gap - BAR / 2  # one may move that far to stand on a single step
             bars = max(0, math.ceil((q - p - clear) / (clear + BAR) - 1e-9))
             space = (q - p - bars * BAR) / (bars + 1)
             for k in range(bars):

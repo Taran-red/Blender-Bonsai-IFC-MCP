@@ -162,7 +162,7 @@ def test_railings_are_accepted(fields):
 
 @pytest.mark.parametrize("fields,says", [
     ({}, "either `on`"), ({"on": "$s", "side": "left", "container": "$g", "path_mm": [[0, 0], [3000, 0]]}, "either `on`"),
-    ({"on": "$s"}, "side"), ({"on": "$g", "side": "left"}, "stair feature"),
+    ({"on": "$s"}, "side"), ({"on": "$g", "side": "left"}, "stair or ramp feature"),
     ({"on": "$s", "side": "left", "base_mm": 10}, "base_mm"),
     ({"path_mm": [[0, 0], [3000, 0]]}, "container"), ({"container": "$g", "path_mm": [[0, 0], [3000, 0]], "side": "left"}, "side"),
     ({"container": "$g", "path_mm": [[0, 0], [40, 0]]}, "too short"), ({"on": "$s", "side": "left", "height_mm": 100}, "at least 300")])

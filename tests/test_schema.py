@@ -345,3 +345,31 @@ def test_doors_and_windows_of_a_finished_building_can_be_changed():
     for job, words in ((twice, "in one step"), (mixed, "job of its own"), (fresh, "finished building"), (late, "right after open_model"),
                        (changed({}), "by_mm, sill_mm, width_mm or height_mm"), (changed({"by_mm": [1, 0], "keep": "west"}), "keep")):
         assert any(words in p for p in check(job)), check(job)
+
+
+def ramped(**more):
+    job = walls_job()
+    job["features"].append({"op": "ramp", "name": "R", "container": "$g", "start_mm": [0, 0], "width_mm": 1200, "height_mm": 600, "as": "ramp", **more})
+    job["features"][-1] = {k: v for k, v in job["features"][-1].items() if v is not None}
+    return job
+
+
+def test_a_ramp_is_valid_and_what_is_wrong_with_one_is_said():
+    assert check(ramped()) == []
+    assert check(ramped(start_mm=None, end_mm=[0, 0], slope_1_in=15, thickness_mm=150, top_landing_mm=1525, landings=[{"turn": "left", "up_mm": 300}])) == []
+    assert check(ramped(landings=[])) == []
+    railed = ramped()
+    railed["features"] += [{"op": "railing", "name": s, "on": "$ramp", "side": s} for s in ("left", "right")]
+    assert check(railed) == []
+    for more, words in ((dict(end_mm=[0, 0]), "start_mm or end_mm"), (dict(start_mm=None), "start_mm or end_mm"), (dict(start_mm=None, end_mm=[0, 0], align="left"), "align"),
+                        (dict(slope_1_in=2), "1 in 2"), (dict(slope=12), "slope_1_in"), (dict(landings=[{"turn": "none", "gap_mm": 100}]), "half turn"),
+                        (dict(landings=[{"turn": "left", "length_mm": 900}]), "1200")):
+        assert any(words in p for p in check(ramped(**more))), (more, check(ramped(**more)))
+    narrow = ramped(landings=[{"turn": "left", "length_mm": 1260}])
+    narrow["features"].append({"op": "railing", "name": "r", "on": "$ramp", "side": "left"})
+    assert any("1350" in p for p in check(narrow))
+    beside_the_door = {"op": "railing", "name": "r", "on": "$ramp", "side": "left", "leave_top_landing_open": True}
+    for ramp, ok in ((ramped(top_landing_mm=1525), True), (ramped(), False)):
+        ramp["features"].append(beside_the_door)
+        assert (check(ramp) == []) is ok, check(ramp)
+    assert any("top_landing_mm" in p for p in check(ramp))

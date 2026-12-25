@@ -1328,7 +1328,116 @@
           "additionalProperties": false
         },
         {
-          "description": "A railing (IfcRailing): posts, a top rail and upright balusters. Either beside a stair made earlier in this job (`on` and `side`; it follows the flights and goes round the landings, 50 mm inside the stair's edge; one feature per side), or along a path on a floor (`container` and `path_mm`), e.g. round a stairwell.",
+          "description": "A ramp (IfcRamp) of straight sloping runs joined by level landings, e.g. a wheelchair ramp to a door. Solid down to its foot, or a slab with thickness_mm.",
+          "properties": {
+            "op": {
+              "const": "ramp"
+            },
+            "name": {
+              "type": "string"
+            },
+            "container": {
+              "$ref": "#/$defs/ref"
+            },
+            "start_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "Its foot, on the line the ramp follows. Give this or end_mm."
+            },
+            "end_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "The middle of its last edge at the top (of the top landing, where it has one), e.g. the middle of a door on the wall's outer face. The foot follows from it."
+            },
+            "direction_deg": {
+              "$ref": "#/$defs/num",
+              "description": "The way up its first run: 0 = +X, 90 = +Y (anticlockwise; default 0)."
+            },
+            "align": {
+              "enum": [
+                "center",
+                "left",
+                "right"
+              ],
+              "description": "Side of the start_mm line the ramp lies on, looking up it (default center)."
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Its whole width; a railing on each side takes 75 mm off it."
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Total rise, from its foot to its top."
+            },
+            "slope_1_in": {
+              "$ref": "#/$defs/num",
+              "description": "How far it goes for each unit it rises: 12 for 1 in 12 (default 12, a common limit for wheelchairs)."
+            },
+            "thickness_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Thickness of the slab, straight down. Left out: solid down to its foot."
+            },
+            "top_landing_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Length of a level landing at the top (default 0: none). At a door use 1525 or more."
+            },
+            "landings": {
+              "description": "Landings on the way up, lowest first. Left out: straight ones wherever a run would rise more than 760 mm. []: none.",
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "required": [
+                  "turn"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "turn": {
+                    "enum": [
+                      "none",
+                      "left",
+                      "right",
+                      "half_left",
+                      "half_right"
+                    ],
+                    "description": "Which way the ramp goes on, looking up it: straight on, a quarter turn, or back beside itself (half turn)."
+                  },
+                  "up_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Height of this landing above the ramp's foot. For all of them or none (default: they share the rise evenly)."
+            },
+                  "length_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Length along the way in (default 1525, or the ramp's width for a turn where that is more). A quarter turn's landing is square."
+            },
+                  "gap_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Half turns only: the space between the two runs (default 0)."
+            }
+                }
+              }
+            },
+            "base_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Its foot above the storey (default 0): negative where the ground is lower than the floor."
+            },
+            "min_headroom_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The job fails with less clear height over any of it (default 2000)."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "container",
+            "width_mm",
+            "height_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A railing (IfcRailing): posts, a top rail and upright balusters. Either beside a stair or a ramp made earlier in this job (`on` and `side`; it follows its flights or runs and goes round the landings, 50 mm inside its edge; one feature per side), or along a path on a floor (`container` and `path_mm`), e.g. round a stairwell.",
           "properties": {
             "op": {
               "const": "railing"
@@ -1338,14 +1447,18 @@
             },
             "on": {
               "$ref": "#/$defs/ref",
-              "description": "The stair, by its alias."
+              "description": "The stair or ramp, by its alias."
             },
             "side": {
               "enum": [
                 "left",
                 "right"
               ],
-              "description": "Which side of the stair, looking up it."
+              "description": "Which side of the stair or ramp, looking up it."
+            },
+            "leave_top_landing_open": {
+              "type": "boolean",
+              "description": "On a ramp: stop where its top landing starts, because a door is on this side of it (default false)."
             },
             "container": {
               "$ref": "#/$defs/ref"
