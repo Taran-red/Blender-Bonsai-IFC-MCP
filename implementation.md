@@ -28,7 +28,13 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
 | 1 | **Another size for framed windows and doors** | Windows from other programs have frames and panes, often one shape shared by many; `change_opening` moves those but refuses to resize them, so "make the door 1 m wide" fails on most real files | Frames keep their thickness while the glass and the leaf grow; only the one asked for changes when the shape is shared; checked part by part | M |
-| 2 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
+| 2 | **Ramps in one step** | The one shape from the first limits list that still needs `api` calls | A `ramp` step from height, width and slope, with landings when it gets long, checked for slope, width and what its ends meet; shown on plans | M |
+| 3 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
+| 4 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
+| 5 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
+| 6 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
+
+Items 2 to 5 were brought back by the owner on 2026-12-25.
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -121,6 +127,9 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
   filed as one isn't filled; round faces of other parts made of flat strips (a column from a STEP file) still show every strip; no hatching by
   material. The check looks for stray lines on the 40 largest parts made of flat faces and warns when there are more.
 - Schedule marks (D1, W1) written into the model.
+- Presentation renders (`blender/present.py`): the model's own colours and materials (now one plain colour per class, and a window is one dark
+  pane, frame included), textures, trees and people, a terrain, rooms from inside, before and after from the same spot, a time of day. The
+  ground lies under the lowest part, so a basement stands above it. One house was tried; large models and plant rooms weren't.
 - Conditions (if/else) inside a job.
 
 ## Not planned
@@ -128,9 +137,8 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 Left out on purpose. Don't start these unless the owner asks.
 
 - Structural or pipe design: loads, strength, pressure, flow, stress. An engineer's work; this tool checks geometry.
-- Presentation renders, sun studies, and a live view in an open Blender window.
-- Exact STEP export from the original source parts.
-- Timing with very large models, automatic tests on GitHub, a one-command installer, other operating systems.
+- Sun studies, and a live view in an open Blender window.
+- Automatic tests on GitHub, a one-command installer.
 
 ## Done
 
@@ -139,6 +147,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 | Date | Item | What the round taught |
 |---|---|---|
 | 2026-12-25 | Changing a door or window (`change_opening`) | `place` on a window moved it into solid wall, 500 mm beside its hole, and every check passed. Now each job is checked for doors and windows that don't stand in their hole |
+| 2026-12-25 | Presentation renders of a verified model, in the background (`render_model`) | No graphics card was needed: on a quarter of a laptop's processor a cottage took 14 s as a draft and 39 s at 1600 x 900. The tests start no Blender, so they cost little; two real pictures were enough, and the first showed what no test would: a camera too high for any sky, and pale colours |
 | 2026-12-25 | Putting a wall in (`split_room`) | A plain `wall` across a room passed every check and left one room running through it. A test had been given the attribute that real files lack, so it hid that a copied IFC2X3 room was invalid; the first real job showed it, and `add_storey` had the same fault |
 | 2026-12-25 | Taking a wall out (`remove_wall`) | Removing a wall with the plain `remove` passed every check and still left two rooms with nothing between them: a check only finds what it looks for. The library's own delete also drops furniture out of the model when its room goes. And in the flat the wall by the living room was also the wall of the bathroom |
 | 2026-12-25 | A bay under a pitched roof (`roof: {"shape": "gable"}`) | I expected a bay at the corner of a hipped roof to be impossible and wrote the refusal; with one pitch the valley falls exactly on the hip, so the roof is right, and the check had to learn to look at the neighbouring slab. A house that stands at an angle showed that stored wall lengths were measured along the model's axes: longer slanting walls had been skipped all along, short ones were called wrong |

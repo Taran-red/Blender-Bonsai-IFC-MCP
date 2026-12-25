@@ -307,6 +307,10 @@ hinge position along the wall).
    content; it returns the same failure.
 4. `blocked`: host trouble (Blender missing, crashed twice, timed out). Report it.
 5. `rejected`: the job didn't pass validation; fix what `problems` lists.
+6. A picture to show someone (only when the user wants one): `render_model(job_id)` on a verified job. It returns at once and
+   renders in the background, one at a time; go on working and call it again with the same values later, not in a loop. Start with
+   `quality="draft"`; `good` is several times the work, so do it once, when the view is right. It proves nothing about the model:
+   check with the previews. The colours are by class, not the model's real materials: say so.
 
 ## 6. Reporting
 State the job_id, status, which checks passed, the numbers that matter (sizes, volume error, clash count), what the

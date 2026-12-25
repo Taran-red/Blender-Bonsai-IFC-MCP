@@ -12,7 +12,7 @@ import ifcopenshell.util.element as ue
 import ifcopenshell.util.selector as sel
 from mcp.server.fastmcp import FastMCP, Image
 
-from . import host, schema, skill_index, supervisor
+from . import host, renders, schema, skill_index, supervisor
 from . import state as _state
 from .state import read
 
@@ -90,6 +90,20 @@ def run_job(job: dict | None = None, job_path: str | None = None, include_previe
 def job_status(job_id: str) -> dict:
     """Current state of a job (read-only): status, stage, attempt, failed checks, files."""
     return supervisor.summary(job_id, supervisor.inspect(job_id))
+
+
+@server.tool()
+def render_model(job_id: str, view: str = "front_right", quality: str = "draft"):
+    """A presentation picture of a verified job's model: sun, sky, shadows, plain materials by class. Only when the user
+    wants one (run_job's previews are for checking). Returns at once: Blender renders in the background at low priority,
+    one picture at a time. Go on with other work, then call again with the same values: status running, finished (with
+    the picture and its path), failed or busy (another render is running). Don't call in a loop.
+    view: front_right, front_left, back_right, back_left (front = seen from -Y). quality: draft (960 x 540, start with
+    this) or good (1600 x 900, several times the work)."""
+    result = renders.render(job_id, view, quality)
+    if result["status"] != "finished":
+        return result
+    return [json.dumps(result, indent=1), Image(path=result["picture"])]
 
 
 @server.tool()

@@ -12,6 +12,7 @@
 | `blender_mcp/warm.py` | Blender processes started in advance |
 | `blender_mcp/host.py` | Finding and probing Blender, Bonsai and the STEP reader |
 | `blender_mcp/render.py` | Drawings to PNG/PDF through headless Edge/Chrome |
+| `blender_mcp/renders.py`, `blender/present.py` | Presentation renders: the background process and its folder (`runs/<job_id>/renders/`), and the scene Blender renders. The tests start no Blender: after a change, make one `draft` by hand |
 | `blender_mcp/dxf.py` | Drawings to DXF, with `ezdxf` (installed by build123d) and `shapely` (by IfcOpenShell) |
 | `blender_mcp/skill_index.py` | Skill catalogue, served text, API checks |
 | `blender_mcp/skills/` | The skills (`blender-mcp` is the main one) |
@@ -30,7 +31,7 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
-The suite (about 893 tests, and 1,138 that also run in or need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
+The suite (about 911 tests, and 1,138 that also run in or need Blender's Python) needs no Blender for most tests: supervisor states run against fake workers, and warm
 processes against a fake standby. `tests/test_mcp_stdio.py` starts the real server over stdio and calls tools,
 including one that loads IfcOpenShell, as MCP clients do. `tests/test_drawings_ifc.py` draws real models and measures
 them with the verifier's code, and `tests/test_elements_ifc.py` and `tests/test_shapes_ifc.py` do the same for stairs, roofs, curved walls and slab openings (`tests/test_measured_ifc.py` tests the measuring itself). All
