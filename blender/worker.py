@@ -241,9 +241,13 @@ def op_move_wall(f_):
     import moves
     if not _before:
         _before.update(moves.snapshot(ifc))
-    changed = moves.move_wall(ifc, res, aliases["body"], f_)
+    made = {}
+    changed = moves.move_wall(ifc, res, aliases["body"], f_, made)
+    if made:
+        native["bay_roof"] = {"slab": made["slab"].GlobalId, "cheeks": [e.GlobalId for e in made["cheeks"]]}
+    own = [e.GlobalId for e in made.get("cheeks", ())]
     native.setdefault("moved", []).extend(e.GlobalId for e in changed if hasattr(e, "GlobalId"))
-    native.setdefault("new_walls", []).extend(e.GlobalId for e in changed if e.is_a("IfcWall") and e.GlobalId not in _before)
+    native.setdefault("new_walls", []).extend(e.GlobalId for e in changed if e.is_a("IfcWall") and e.GlobalId not in _before and e.GlobalId not in own)
 
 
 def finish_moves():

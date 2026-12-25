@@ -62,7 +62,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   - `move_wall` with `part` ("make only this room deeper", "set the front door back"): a bay or a recess in one wall. `{"room": ref}` for the stretch
     along a room, or `{"from_mm", "to_mm"}` in the model's X (Y for a wall along Y), the two end walls included, so the clear width is two wall
     thicknesses less for a bay, seen from inside. One per job, as its last `move_wall`. Under a pitched roof only with `storeys: "this"` on a storey below;
-    tell the user that such a bay has no roof yet. Refusals give the value of `from_mm` or `to_mm` that works.
+    see `roof` below. Refusals give the value of `from_mm` or `to_mm` that works.
+  - `move_wall` with `part` and `roof` (`pitch_deg`, `thickness_mm`, `overhang_mm`): a lean-to over a bay that stands out under another storey, against the
+    wall above, with side walls up to it; 0 degrees is flat. Needs `storeys: "this"`. Without `roof` such a bay is covered by the floor slab only: offer
+    one (15 degrees, 180 mm, 200 mm overhang is a fair start) and say what you chose. If it would cover a window above, the refusal gives the pitch that fits.
+    It can't be added in a later job, so decide before the bay is made. Report `roofs` from the `moves` check.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
   - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,

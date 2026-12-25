@@ -126,7 +126,7 @@ def c_moves():
     base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
     old, new, removed = mc.measure(base), mc.measure(ifc), set(native.get("removed", []))
     old = {g: m for g, m in old.items() if g not in removed and not (g not in new and m["host"] in removed)}
-    steps, leave, last = [], set(), max(i for i, f in enumerate(job["features"]) if f["op"] == "move_wall")
+    steps, leave, roof, last = [], set(), set(), max(i for i, f in enumerate(job["features"]) if f["op"] == "move_wall")
     for i, f in enumerate(job["features"]):
         if f["op"] == "move_wall":
             steps.append({"walls": [res.element(w).GlobalId for w in f["walls"]], "storeys": f.get("storeys"),
@@ -139,19 +139,23 @@ def c_moves():
             if "part" in f:
                 steps[-1]["part"] = {"room": res.element(f["part"]["room"]).GlobalId} if "room" in f["part"] else \
                     {k: float(res.value(f["part"][k + "_mm"])) for k in ("from", "to")}
+            if "roof" in f:
+                steps[-1]["roof"] = {**{k.split("_")[0]: float(res.value(f["roof"].get(k, 0))) for k in ("pitch_deg", "thickness_mm", "overhang_mm")},
+                                     **native.get("bay_roof", {"slab": None, "cheeks": []})}
+                roof = {g for g in (steps[-1]["roof"]["slab"], *steps[-1]["roof"]["cheeks"]) if g in new}
         elif i > last and f["op"] in ("place", "api"):
             leave |= {e.GlobalId for e in named_in(f) if hasattr(e, "GlobalId")}
     fresh = [g for g in native.get("new_walls", []) if g in new]
     found = mc.compare(old, new, steps, leave, fresh)
-    problems = found["problems"] + mc.list_problems(mc.read_csv(folder / "changes.csv"), old, new, leave, fresh)
-    changed = {*found["changed"], *fresh}
+    problems = found["problems"] + mc.list_problems(mc.read_csv(folder / "changes.csv"), old, new, leave, [*fresh, *roof])
+    changed = {*found["changed"], *fresh, *roof}
     took = {g for s in steps for g in s["take"]}
     moved_ids.update(ifc.by_guid(g).id() for g in changed - took if ifc.by_guid(g).is_a("IfcElement"))
     every = {**new, **old}
     was, now = meetings(base, changed, every), meetings(ifc, changed, every)
     name = lambda g: every[g]["name"]  # noqa: E731
     problems += [f"{name(a)} now runs into {name(b)}" for a, b in sorted(now["into"] - was["into"])
-                 if partcheck.newly_into((a, b), old, found["fresh"]) and mc.depth(new[a], new[b]) > mc.NEAR]
+                 if ({a, b} & roof or partcheck.newly_into((a, b), old, found["fresh"])) and mc.depth(new[a], new[b]) > mc.NEAR]
     went = {w for s in steps for w in s["walls"]} | set(found["along"]) | took
     held = {x for p in now["near"] for g, x in (p, p[::-1]) if g in found["fresh"]}  # stands against what is left of the wall, or an end wall
     left = sorted({(o, g) for a, b in was["near"] - now["near"] for g, o in ((a, b), (b, a)) if g in went and o not in changed and not (o in held and g not in took)})
@@ -160,7 +164,7 @@ def c_moves():
     for g in changed:
         problems += stale_quantities(ifc.by_guid(g), new[g])
     warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
-    return not problems, {**({"sizes": found["sizes"]} if found["sizes"] else {}), "moved_along": [name(g) for g in found["along"]], "changed": len(changed), **({"new_walls": len(fresh)} if fresh else {}), "changes": native.get("changes", [])[:40],
+    return not problems, {**({"sizes": found["sizes"]} if found["sizes"] else {}), **({"roofs": found["roofs"]} if found["roofs"] else {}), "moved_along": [name(g) for g in found["along"]], "changed": len(changed), **({"new_walls": len(fresh)} if fresh else {}), "changes": native.get("changes", [])[:40],
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
 
 

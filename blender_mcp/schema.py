@@ -444,6 +444,12 @@ def _rules(job) -> list[str]:
                 ends = [_number(f["part"].get(k), job["parameters"]) for k in ("from_mm", "to_mm")]
                 if ends[0] is not None and ends[0] == ends[1]:
                     problems.append(f"{where}: part: from_mm and to_mm are the same place")
+            if "roof" in f:
+                pitch = _number(f["roof"]["pitch_deg"], job["parameters"])
+                if "part" not in f:
+                    problems.append(f"{where}: roof is for a bay (part); the building's own roof follows a whole wall by itself")
+                if pitch is not None and not 0 <= pitch <= 60:
+                    problems.append(f"{where}: roof.pitch_deg is 0 to 60 (0 is flat), not {pitch:g}")
         if f["op"] == "opening" and isinstance(f.get("fill"), dict):
             fill = f["fill"]
             if "operation_type" in fill and fill.get("ifc_class") != "IfcDoor":

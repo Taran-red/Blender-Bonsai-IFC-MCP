@@ -280,3 +280,17 @@ def test_new_walls_are_in_the_list_of_changes(tmp_path):
     assert len([r for r in rows if ",new," in r]) == 4
     assert any("new wall" in s and "1000 x 300 x 2800" in s for s in said)
     assert any(s.startswith("left room") and "28.2" not in s and "19.7 -> 21.1 m2" in s for s in said)
+
+
+@pytest.mark.parametrize("part", [None, (1000, 3000)])
+def test_a_wall_standing_on_top_is_another_storey(part):
+    """Without a floor between the storeys, the walls above touch the one that moves. They don't meet it."""
+    ifc, make = house(roof=None)
+    make("wall", "upon", container="$g", start_mm=[2000, 300], end_mm=[2000, 6000], height_mm=2800, thickness_mm=100)
+    e = named(ifc, "upon")
+    m = np.array(ifcopenshell.util.placement.get_local_placement(e.ObjectPlacement))
+    m[2, 3] += 2800
+    api.geometry.edit_object_placement(ifc, product=e, matrix=m, is_si=False)
+    was = box(ifc, "upon")
+    go(ifc, [0, 1000], "gnorth", part, storeys="this")
+    assert box(ifc, "upon") == was

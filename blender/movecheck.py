@@ -213,11 +213,11 @@ def depth(a, b):
 
 def compare(old, new, steps, leave=(), fresh=()):
     """old, new: measure() of the model before and after. steps: [{"walls": [GlobalId], "by": (dx, dy) or "size": {"mm", "room" or "wall"}, "storeys"?, "take"?:
-    [GlobalId], "part"?: {"from", "to"} or {"room"}}], one with a part last. leave: GlobalIds that other steps of the job
-    changed on purpose. fresh: the walls that moving a part made. Returns {"problems", "along", "changed", "fresh"}."""
+    [GlobalId], "part"?: {"from", "to"} or {"room"}, "roof"?: see bayroofcheck.py}], one with a part last. leave: GlobalIds that other steps of the job
+    changed on purpose. fresh: the walls that moving a part made, without the roof's. Returns {"problems", "along", "changed", "fresh", "sizes", "roofs"}."""
     problems, now = [], {g: dict(m) for g, m in old.items()}
     import sizecheck
-    along, shifts, shapes, known = {}, [], {}, {}
+    along, shifts, shapes, known, roofs = {}, [], {}, {}, []
     said, off = sizecheck.wrong(new, steps)
     problems += off
     for step in steps:
@@ -231,6 +231,11 @@ def compare(old, new, steps, leave=(), fresh=()):
             box = {g: (p.min(0), p.max(0)) for g, m in now.items() for p in [_along(m["v"], step["by"])]}
             goes, sides = _goes(now, new, step, box)
             want = partcheck.expect(now, step, goes, sides)
+            if "roof" in step:
+                import bayroofcheck
+                w = max(goes, key=lambda g: box[g][1][2])
+                roofs, wrong = bayroofcheck.wrong(new, step, want["shapes"][w], box[w][1][1] - box[w][0][1])
+                problems += wrong
             along.update({g: w for g, w in goes.items() if w is not None})
             known, number, wrong = partcheck.match(want, new, fresh, step["by"])
             problems += wrong
@@ -272,7 +277,7 @@ def compare(old, new, steps, leave=(), fresh=()):
             problems.append(f"{m['name']} {what} ({off:.0f} mm off)")
     problems += _roof(old, new, shifts, leave)
     changed += [g for g, m in old.items() if m["tilted"] and g in new and not _same(m["v"], new[g]["v"])]
-    return {"problems": problems, "along": along, "changed": changed, "fresh": known, "sizes": said}
+    return {"problems": problems, "along": along, "changed": changed, "fresh": known, "sizes": said, "roofs": roofs}
 
 
 def top_area(m):

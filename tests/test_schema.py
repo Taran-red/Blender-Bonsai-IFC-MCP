@@ -245,3 +245,16 @@ def test_a_wall_move_needs_a_finished_building_and_a_distance():
     job = minimal()
     job["features"].append({"op": "move_wall", "walls": ["$w"], "by_mm": [500, 0]})
     assert any("move_wall changes a finished building" in p for p in check(job))
+
+
+def test_a_bay_can_get_a_roof():
+    roof = {"pitch_deg": 15, "thickness_mm": 150, "overhang_mm": 200}
+    f = lambda job: next(f for f in job["features"] if f["op"] == "move_wall")  # noqa: E731
+    job = moving()
+    f(job).update(part={"from_mm": 1000, "to_mm": 3000}, roof=roof)
+    assert check(job) == []
+    f(job)["roof"] = {**roof, "pitch_deg": 75}
+    assert any("roof.pitch_deg is 0 to 60" in p for p in check(job)), check(job)
+    whole = moving()
+    f(whole)["roof"] = roof
+    assert any("roof is for a bay" in p for p in check(whole)), check(whole)

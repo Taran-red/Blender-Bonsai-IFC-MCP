@@ -13,6 +13,7 @@ import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
+from elements import extruded
 from moves import ENDS, FLAT, UPRIGHT, WALLS, Move, Solid, _kind, meshes, solids
 
 LEAST = 300.0  # mm: clear width between the two end walls
@@ -50,6 +51,7 @@ class PartMove(Move):
         if b - a < 2 * (hi[1] - lo[1]) + LEAST:
             raise ValueError(f"the part of {self.name(w)} is {b - a:.0f} mm long; with its two end walls it needs at least {2 * (hi[1] - lo[1]) + LEAST:.0f} mm")
         self.cuts = {x.id(): self._cut(x, a, b) for x in self.walls}
+        self.like = {}  # what the new pieces of each wall were made from
 
     # ---- where the part begins and ends
 
@@ -277,7 +279,7 @@ class PartMove(Move):
         s = turn if plain else 1.0  # which way the wall itself runs along u
         o = place[:3, 3] if plain else c.lo[0] * f.u + (c.lo[1] + c.hi[1]) / 2 * f.n + np.array([0, 0, c.lo[2]])
         across = sorted((-s * (n - o @ f.n) for n in (c.lo[1], c.hi[1])))  # the wall's thickness along its own Y
-        like = (w, across, (c.lo[2] - o[2], c.hi[2] - o[2]), self._own_line(w))
+        like = self.like[w.id()] = (w, across, (c.lo[2] - o[2], c.hi[2] - o[2]), self._own_line(w))
         fresh, on = [], o @ f.n * f.n + np.array([0, 0, o[2]])
         for where, u0, u1, end in (("before", c.lo[0], c.a, c.end_a), ("after", c.b, c.hi[0], c.end_b)):
             if end and u1 - u0 > self.tol:
@@ -316,8 +318,9 @@ class PartMove(Move):
                 return rep, float(rep.Items[0].Points[0].Coordinates[1])
         return None
 
-    def _wall(self, like, name, at, way, length):
-        """A new wall like the old one (type, material, properties, storey, look), from `at` along `way`."""
+    def _wall(self, like, name, at, way, length, side=None):
+        """A new wall like the old one (type, material, properties, storey, look), from `at` along `way`. side: its outline
+        seen from the side, (along, up), when it isn't a rectangle."""
         ifc, (old, across, z, line) = self.ifc, like
         mm = uu.calculate_unit_scale(ifc) * 1000
         el = api.root.copy_class(ifc, product=old)
@@ -337,7 +340,7 @@ class PartMove(Move):
         point = lambda *c: ifc.createIfcCartesianPoint([float(v / mm) for v in c])  # noqa: E731
         ring = [point(x, y) for x, y in ((0, across[0]), (length, across[0]), (length, across[1]), (0, across[1]))]
         solid = ifc.createIfcExtrudedAreaSolid(ifc.createIfcArbitraryClosedProfileDef("AREA", None, ifc.createIfcPolyline([*ring, ring[0]])),
-                                               ifc.createIfcAxis2Placement3D(point(0, 0, z[0])), ifc.createIfcDirection([0.0, 0.0, 1.0]), float((z[1] - z[0]) / mm))
+                                               ifc.createIfcAxis2Placement3D(point(0, 0, z[0])), ifc.createIfcDirection([0.0, 0.0, 1.0]), float((z[1] - z[0]) / mm)) if side is None else extruded(ifc, side, across[1] - across[0], origin=(0, across[1], 0), axis=(0, -1, 0))
         for styled in self._item(old).StyledByItem:
             ifc.createIfcStyledItem(solid, styled.Styles, styled.Name)
         reps = [ifc.createIfcShapeRepresentation(body.ContextOfItems, body.RepresentationIdentifier, "SweptSolid", [solid])]

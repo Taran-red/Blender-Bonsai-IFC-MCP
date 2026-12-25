@@ -910,6 +910,29 @@
                 }
               ]
             },
+            "roof": {
+              "type": "object",
+              "description": "With part, for a bay under another storey: a roof over it, against the wall above, with side walls up to it. Use storeys: this.",
+              "properties": {
+                "pitch_deg": {
+                  "$ref": "#/$defs/num",
+                  "description": "Slope, 0 to 60: 0 is flat, 10 to 20 usually stays under the windows above."
+                },
+                "thickness_mm": {
+                  "$ref": "#/$defs/num",
+                  "description": "Slab thickness, square to the slope."
+                },
+                "overhang_mm": {
+                  "$ref": "#/$defs/num",
+                  "description": "In front and at the sides, measured level (default 0)."
+                }
+              },
+              "required": [
+                "pitch_deg",
+                "thickness_mm"
+              ],
+              "additionalProperties": false
+            },
             "take": {
               "type": "array",
               "items": {

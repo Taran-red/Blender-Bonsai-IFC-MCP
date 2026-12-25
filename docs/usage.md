@@ -76,6 +76,9 @@ files in [samples/](../samples)).
   `"part": {"from_mm": 2000, "to_mm": 5000}` is from one place to another in the model's X (its Y for a wall that runs along Y), end walls included.
   The wall is cut, an end wall as thick as the wall closes each side, and rooms and floors get the same bay. It has to be the job's last `move_wall`.
   See `jobs/samples/office-deeper-room-r1.json`.
+- `move_wall` with `part` and `roof` puts a roof over a bay that stands out under another storey: `"roof": {"pitch_deg": 15, "thickness_mm": 180,
+  "overhang_mm": 200}`, with `"storeys": "this"`. It is a lean-to against the wall above (flat with `pitch_deg` 0), with a triangular side wall on each
+  end wall. When it would cover a window above, the job says the steepest pitch that fits. See `jobs/samples/office-bay-roof-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.

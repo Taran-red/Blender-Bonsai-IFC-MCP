@@ -54,6 +54,7 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | `office-qto-r1` | 19 elements, 143 quantities written to the model and to CSV |
 | `office-wider-r1` | The east wall 1 m out on both storeys: room 102 from 26.2 to 32.6 m², floors and walls follow, nothing else changes |
 | `office-deeper-room-r1` | Only room 102's part of the north wall 1 m out, on both storeys, with its window: 4 new pieces of wall, room from 26.2 to 30.3 m², both floors with the same corner. Seven faults planted in the result were all named |
+| `office-bay-roof-r1` | The same room 1 m deeper on the ground floor only, with a lean-to roof at 15 degrees over the bay: it stands against the wall above, 200 mm past the bay in front and at the sides, and is closed at both ends |
 | `office-room-size-r1` | Room 102 asked to be 5 m wide instead of a distance: the wall moves 900 mm and the finished room measures 5000. It also says that this room object stops 100 mm short of its wall |
 | `turned-house-r1` | A house turned 30°: a hip roof with two wings, a curved outer wall with a window, dimensions that follow the walls, every title block field filled. One warning, as intended: the curved wall stands out past the roof |
 | `office-drawings-r1` | 8 drawings at 1:100; every cut element 0 mm off; room areas 32.64 and 26.24 m² as modelled |

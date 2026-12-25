@@ -1,0 +1,63 @@
+{
+ "schema_version": 1,
+ "job_id": "office-bay-roof-r1",
+ "document_type": "ifc_edit",
+ "units": "mm",
+ "description": "Makes one room on the ground floor of a finished building from another program (IFC2X3, metres) 1 m deeper and puts a lean-to roof over it: a sloping slab against the wall above, with a side wall up to it at each end.",
+ "parameters": {
+  "deeper": 1000,
+  "roof_pitch": 15
+ },
+ "dependencies": {
+  "base": {
+   "kind": "ifc",
+   "path": "../../samples/small-office.ifc"
+  }
+ },
+ "features": [
+  {
+   "op": "open_model",
+   "dependency": "base"
+  },
+  {
+   "op": "move_wall",
+   "walls": [
+    {
+     "guid": "1lo9kBTFfApOpnKgFTiM_1"
+    }
+   ],
+   "by_mm": [
+    0,
+    {
+     "param": "deeper"
+    }
+   ],
+   "part": {
+    "room": {
+     "guid": "2Sb50wu9f0_B0Hapx$4_Pr"
+    }
+   },
+   "storeys": "this",
+   "roof": {
+    "pitch_deg": {
+     "param": "roof_pitch"
+    },
+    "thickness_mm": 180,
+    "overhang_mm": 200
+   }
+  }
+ ],
+ "outputs": {
+  "model": "office-bay-roof.ifc",
+  "preview": true,
+  "drawings": {
+   "scale": 100
+  }
+ },
+ "validation": {
+  "expect_counts": {
+   "IfcBuildingStorey": 2,
+   "IfcWall": 13
+  }
+ }
+}

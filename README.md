@@ -116,7 +116,8 @@ and a title block, also as DXF for CAD); STEP export; edits to existing IFC2X3 a
 
 **Newest, tested on four buildings:** changing a finished building by moving a wall ("make the living room 1 m wider"): the walls that end at it,
 floors, roof, rooms, doors and windows follow, with a list of every size before and after, and a check that nothing else changed. A part of a wall
-moves too, as a bay or a recess ("make only this room 1 m deeper", "set the front door back"), and named equipment or furniture can go along. Ask for a
+moves too, as a bay or a recess ("make only this room 1 m deeper", "set the front door back"), and named equipment or furniture can go along. A bay under another
+storey can get its own lean-to or flat roof against the wall above, in the same step. Ask for a
 distance or for the size you want ("make the living room 4.5 m wide"): the job works out the move, and the check measures the finished room.
 
 **New, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
@@ -139,7 +140,7 @@ far: a typed steel column.
   or roof windows. Railings come in one style (square posts, a top rail, upright balusters), go on stairs made in the same
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
 - Moving walls: straight upright walls, moved square to themselves. A size is a clear width, not a floor area. Part of a wall moves only when the wall is a plain rectangle, one part per job, and not
-  under a pitched roof unless one storey below it moves alone; a bay under an upper storey gets no roof of its own. A curved or slanting wall that meets the
+  under a pitched roof unless one storey below it moves alone; a bay gets a roof of its own only in the step that makes it, and only under a wall it can stand against. A curved or slanting wall that meets the
   moved one, a sloping or slanting beam that ends on it, a shed roof across its slope, and a roof that would need more or fewer sides are refused. Foundations,
   pipes, equipment and furniture stay where they are unless the job names them; what stood against the wall is listed. Sizes stored by other programs under their own names aren't updated, and the result says so.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by

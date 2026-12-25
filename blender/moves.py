@@ -56,8 +56,11 @@ class Frame:
         self.n = self.by / self.far
         self.u = np.array([-self.n[1], self.n[0], 0.0])
 
+    def along(self, verts):
+        return np.c_[verts @ self.u, verts @ self.n, verts[:, 2]]
+
     def span(self, verts):
-        q = np.c_[verts @ self.u, verts @ self.n, verts[:, 2]]
+        q = self.along(verts)
         return q.min(0), q.max(0)
 
 
@@ -453,7 +456,8 @@ class Move:
                     s.shift[k] = self.f.by
             if s.changed():
                 out.append(s)
-        if not out and (e.is_a("IfcWall") or e.is_a("IfcSpace")) and self._near(e):
+        beside = any(self._overlap(self.box[e.id()], self.box[w.id()], 2) > 50 for w in self.walls)  # not just standing on it
+        if not out and beside and (e.is_a("IfcWall") or e.is_a("IfcSpace")) and self._near(e):
             self.stuck.append(e)  # unless it follows the roof
         return out
 
@@ -678,8 +682,8 @@ class Move:
         return self.ifc.createIfcAxis2Placement3D(self.ifc.createIfcCartesianPoint([float(v) for v in at]), p.Axis if p else None, p.RefDirection if p else None)
 
 
-def move_wall(ifc, res, body, f):
-    """The job's step. Returns the elements that moved or changed their size."""
+def move_wall(ifc, res, body, f, made=None):
+    """The job's step. Returns the elements that moved or changed their size. made: a dict that gets the bay's new roof."""
     walls = [res.element(w) for w in f["walls"]]
     if "size" in f:
         import roomsize
@@ -695,11 +699,21 @@ def move_wall(ifc, res, body, f):
         move = PartMove(ifc, walls, by, f.get("storeys"), {"room": res.element(part["room"])} if "room" in part else {k: float(res.value(v)) for k, v in part.items()})
     else:
         move = Move(ifc, walls, by, f.get("storeys"))
+    if "roof" in f:
+        import bayroof
+        if "part" not in f:
+            raise ValueError("roof: only a bay (`part`) gets a roof of its own; the building's roof follows a whole wall by itself")
+        roof = bayroof.BayRoof(move, *bayroof.read(res, f["roof"]))
     take = taken(ifc, [res.element(e) for e in f.get("take", [])])
     move.skip = {e.id() for e in take}
     changed = move.run()
     for e in take:
         move._place(e, move.f.by, holes=1.0)
+    if "roof" in f:
+        new = roof.build()
+        changed += [new["slab"], *new["cheeks"]]
+        if made is not None:
+            made.update(new)
     return [*changed, *take]
 
 
@@ -780,7 +794,7 @@ def write_changes(ifc, before, path):
         storey, size = _storey(el), np.ptp(w, axis=0)
         rows.append([guid, el.is_a(), el.Name or "", storey.Name or "" if storey is not None else "", "new", *[""] * 3, *map(_n, w.min(0)), *[""] * 3, *map(_n, size),
                      "", "" if area2 is None else f"{area2:.2f}"])
-        said.append((3, f"{el.Name or guid}: new wall, {' x '.join(map(_n, size))} mm"))
+        said.append((3, f"{el.Name or guid}: new {'wall' if el.is_a('IfcWall') else 'roof'}, {' x '.join(map(_n, size))} mm"))
     rows.sort(key=lambda r: (r[3], r[1], r[2], r[0]))
     with open(path, "w", newline="", encoding="utf-8") as fh:
         csv.writer(fh).writerows([COLUMNS, *rows])
