@@ -122,14 +122,20 @@ def c_moves():
     running into a changed element that didn't before. What stood against a moved wall and stayed is a warning."""
     import movecheck as mc
     import partcheck
+    import sizecheck
     base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
     old, new, removed = mc.measure(base), mc.measure(ifc), set(native.get("removed", []))
     old = {g: m for g, m in old.items() if g not in removed and not (g not in new and m["host"] in removed)}
     steps, leave, last = [], set(), max(i for i, f in enumerate(job["features"]) if f["op"] == "move_wall")
     for i, f in enumerate(job["features"]):
         if f["op"] == "move_wall":
-            steps.append({"walls": [res.element(w).GlobalId for w in f["walls"]], "by": [float(res.value(c)) for c in f["by_mm"]], "storeys": f.get("storeys"),
+            steps.append({"walls": [res.element(w).GlobalId for w in f["walls"]], "storeys": f.get("storeys"),
                           "take": [g for e in f.get("take", []) for g in with_parts(base.by_guid(res.element(e).GlobalId)) if g in old]})
+            if "size" in f:
+                size = f["size"]
+                steps[-1]["size"] = {"mm": float(res.value(size["clear_mm"])), **{k: res.element(size[k]).GlobalId for k in ("room", "wall") if k in size}}
+            else:
+                steps[-1]["by"] = [float(res.value(c)) for c in f["by_mm"]]
             if "part" in f:
                 steps[-1]["part"] = {"room": res.element(f["part"]["room"]).GlobalId} if "room" in f["part"] else \
                     {k: float(res.value(f["part"][k + "_mm"])) for k in ("from", "to")}
@@ -145,15 +151,16 @@ def c_moves():
     was, now = meetings(base, changed, every), meetings(ifc, changed, every)
     name = lambda g: every[g]["name"]  # noqa: E731
     problems += [f"{name(a)} now runs into {name(b)}" for a, b in sorted(now["into"] - was["into"])
-                 if partcheck.newly_into((a, b), old, found["fresh"])]
+                 if partcheck.newly_into((a, b), old, found["fresh"]) and mc.depth(new[a], new[b]) > mc.NEAR]
     went = {w for s in steps for w in s["walls"]} | set(found["along"]) | took
     held = {x for p in now["near"] for g, x in (p, p[::-1]) if g in found["fresh"]}  # stands against what is left of the wall, or an end wall
     left = sorted({(o, g) for a, b in was["near"] - now["near"] for g, o in ((a, b), (b, a)) if g in went and o not in changed and not (o in held and g not in took)})
     warnings = [f"{name(o)} stood against {name(g)}, which moved; it stayed where it was" for o, g in left]
+    warnings += sizecheck.gaps(new, steps)
     for g in changed:
         problems += stale_quantities(ifc.by_guid(g), new[g])
     warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
-    return not problems, {"moved_along": [name(g) for g in found["along"]], "changed": len(changed), **({"new_walls": len(fresh)} if fresh else {}), "changes": native.get("changes", [])[:40],
+    return not problems, {**({"sizes": found["sizes"]} if found["sizes"] else {}), "moved_along": [name(g) for g in found["along"]], "changed": len(changed), **({"new_walls": len(fresh)} if fresh else {}), "changes": native.get("changes", [])[:40],
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
 
 

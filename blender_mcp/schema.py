@@ -432,7 +432,9 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: move_wall changes a finished building: put it in a job of its own that opens that model (document_type ifc_edit)")
             elif before:
                 problems.append(f"{where}: move_wall comes right after open_model, before {', '.join(before)}: the check compares with the model as it was opened")
-            if [_number(c, job["parameters"]) for c in f["by_mm"]] == [0, 0]:
+            if ("by_mm" in f) == ("size" in f):
+                problems.append(f"{where}: give by_mm or size: how far the wall moves, or how wide the room should be")
+            if [_number(c, job["parameters"]) for c in f.get("by_mm", [])] == [0, 0]:
                 problems.append(f"{where}: by_mm is zero, so nothing would move")
             if "part" in f:
                 if len(f["walls"]) > 1:

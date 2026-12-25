@@ -277,7 +277,7 @@ class Move:
         facing = size[np.abs(c @ self.f.n) > 0.99999 * np.maximum(size, 1e-9)].sum()
         lo, hi = self.box[w.id()]
         if facing / 2 < 0.98 * (hi[0] - lo[0]) * (hi[2] - lo[2]) and facing < 0.6 * size.sum() or hi[0] - lo[0] < hi[1] - lo[1]:
-            raise ValueError(f"by_mm must be square to the wall {self.name(w)}, and the wall straight")
+            raise ValueError(f"a move must be square to the wall {self.name(w)}, and the wall straight")
 
     # ---- which walls move
 
@@ -681,7 +681,12 @@ class Move:
 def move_wall(ifc, res, body, f):
     """The job's step. Returns the elements that moved or changed their size."""
     walls = [res.element(w) for w in f["walls"]]
-    by = [float(res.value(c)) for c in f["by_mm"]]
+    if "size" in f:
+        import roomsize
+        size = f["size"]
+        by = roomsize.distance(ifc, walls, float(res.value(size["clear_mm"])), **{k: res.element(size[k]) for k in ("room", "wall") if k in size})
+    else:
+        by = [float(res.value(c)) for c in f["by_mm"]]
     if math.hypot(*by) < 1:
         raise ValueError("by_mm is less than 1 mm")
     if "part" in f:

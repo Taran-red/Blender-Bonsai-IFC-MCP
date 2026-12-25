@@ -55,6 +55,10 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     (rooms first, old and new size; all of it in `changes.csv`) and every warning. A column inside the wall goes along and a level beam that ends on it
     gets longer; what only stands against the wall (columns, equipment, pipes, furniture) stays, and the warning names it. When the user wants it to
     come along, name it in `take`; a pipe that joins something else then loses that joint, so look at both ends first.
+  - `move_wall` with `size` instead of `by_mm` ("make the living room 4.5 m wide"): `{"clear_mm": 4500, "room": ref}`, or `{"clear_mm", "wall": ref}` with the
+    wall across the room when there are no `IfcSpace` rooms or the room has two widths. Don't work out the distance yourself. `walls` is the wall that
+    moves: when the user doesn't say which side gives way, an inside wall takes from the next room and an outside wall changes the building, so say which
+    you chose or ask. Report `sizes` from the `moves` check. A floor area ("20 m2") has to be turned into a width first.
   - `move_wall` with `part` ("make only this room deeper", "set the front door back"): a bay or a recess in one wall. `{"room": ref}` for the stretch
     along a room, or `{"from_mm", "to_mm"}` in the model's X (Y for a wall along Y), the two end walls included, so the clear width is two wall
     thicknesses less for a bay, seen from inside. One per job, as its last `move_wall`. Under a pitched roof only with `storeys: "this"` on a storey below;
@@ -245,7 +249,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 ## 4. Validation (always write one)
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
-every product with geometry, previews render and aren't blank, and every inserted STEP part has its source's shape, size and place (`step_parts`). After a `move_wall`, `moves` compares every corner of the building with the opened model: what should have moved did, nothing else changed; for a part of a wall also each new piece and end wall. Columns, beams, stairs, railings, roofs, pipes and slab openings the job makes are measured
+every product with geometry, previews render and aren't blank, and every inserted STEP part has its source's shape, size and place (`step_parts`). After a `move_wall`, `moves` compares every corner of the building with the opened model: what should have moved did, nothing else changed; for a part of a wall also each new piece and end wall, and a size asked for is measured in the finished room. Columns, beams, stairs, railings, roofs, pipes and slab openings the job makes are measured
 in the finished model (`columns`, `beams`, `stairs`, `railings`, `roofs`, `pipes`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`

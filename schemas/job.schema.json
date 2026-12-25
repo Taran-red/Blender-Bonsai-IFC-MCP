@@ -827,7 +827,46 @@
             },
             "by_mm": {
               "$ref": "#/$defs/xy_mm",
-              "description": "How far, along the model's X and Y; square to the wall."
+              "description": "How far, along the model's X and Y; square to the wall. Or give the size to reach (size)."
+            },
+            "size": {
+              "description": "Instead of by_mm: move the wall until the room is this wide, measured square to the wall between inner faces.",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "clear_mm": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "room": {
+                      "$ref": "#/$defs/ref"
+                    }
+                  },
+                  "required": [
+                    "clear_mm",
+                    "room"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The room (IfcSpace) that lies against the wall."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "clear_mm": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "wall": {
+                      "$ref": "#/$defs/ref"
+                    }
+                  },
+                  "required": [
+                    "clear_mm",
+                    "wall"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The wall across the room, for models without rooms and for rooms with more than one width."
+                }
+              ]
             },
             "storeys": {
               "enum": [
@@ -883,8 +922,7 @@
           },
           "required": [
             "op",
-            "walls",
-            "by_mm"
+            "walls"
           ],
           "additionalProperties": false
         },

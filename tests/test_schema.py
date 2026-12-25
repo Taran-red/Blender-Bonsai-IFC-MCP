@@ -223,6 +223,23 @@ def test_moving_a_part_is_the_last_move():
     assert any("last move_wall" in p for p in check(job)), check(job)
 
 
+def to_size(size, **more):
+    job = moving()
+    f = next(f for f in job["features"] if f["op"] == "move_wall")
+    del f["by_mm"]
+    f.update(size=size, **more)
+    return job
+
+
+def test_a_wall_moves_by_a_distance_or_to_a_size():
+    room, wall = {"guid": "0" * 22}, {"query": "IfcWall, Name=\"W\""}
+    assert check(to_size({"clear_mm": 4500, "room": room})) == [] and check(to_size({"clear_mm": {"sum": [4000, 500]}, "wall": wall})) == []
+    assert check(to_size({"clear_mm": 4500})) and check(to_size({"clear_mm": 4500, "room": room, "wall": wall}))
+    both, none = to_size({"clear_mm": 4500, "room": room}, by_mm=[500, 0]), moving()
+    del next(f for f in none["features"] if f["op"] == "move_wall")["by_mm"]
+    assert any("by_mm or size" in p for p in check(both)) and any("by_mm or size" in p for p in check(none))
+
+
 def test_a_wall_move_needs_a_finished_building_and_a_distance():
     assert any("by_mm is zero" in p for p in check(moving(by=(0, 0))))
     job = minimal()

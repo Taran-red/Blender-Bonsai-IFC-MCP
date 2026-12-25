@@ -198,13 +198,34 @@ def _apart(want, m):
     return float(max(_off(u, m["v"], m["t"]).max(), _off(k, want, m["old_t"]).max()))
 
 
+def depth(a, b):
+    """How far two elements go into each other at most, mm: the least overlap along any of their faces' directions; below 0
+    they are apart. The collision search also reports shapes that share a face with a rounding error between them."""
+    ways = []
+    for m in (a, b):
+        c = np.cross(m["v"][m["t"][:, 1]] - m["v"][m["t"][:, 0]], m["v"][m["t"][:, 2]] - m["v"][m["t"][:, 0]])
+        size = np.linalg.norm(c, axis=1)
+        c = c[size > 1e-6] / size[size > 1e-6, None]
+        ways.append(c[np.unique(np.round(c, 4), axis=0, return_index=True)[1]])
+    p, q = (m["v"] @ np.vstack(ways).T for m in (a, b))
+    return float((np.minimum(p.max(0), q.max(0)) - np.maximum(p.min(0), q.min(0))).min())
+
+
 def compare(old, new, steps, leave=(), fresh=()):
-    """old, new: measure() of the model before and after. steps: [{"walls": [GlobalId], "by": (dx, dy), "storeys"?, "take"?:
+    """old, new: measure() of the model before and after. steps: [{"walls": [GlobalId], "by": (dx, dy) or "size": {"mm", "room" or "wall"}, "storeys"?, "take"?:
     [GlobalId], "part"?: {"from", "to"} or {"room"}}], one with a part last. leave: GlobalIds that other steps of the job
     changed on purpose. fresh: the walls that moving a part made. Returns {"problems", "along", "changed", "fresh"}."""
     problems, now = [], {g: dict(m) for g, m in old.items()}
+    import sizecheck
     along, shifts, shapes, known = {}, [], {}, {}
+    said, off = sizecheck.wrong(new, steps)
+    problems += off
     for step in steps:
+        if "size" in step:
+            step = {**step, "by": sizecheck.by(now, step)}
+            if step["by"] is None:
+                problems.append(f"the size asked for at {old[step['walls'][0]]['name']} can't be measured in the opened model")
+                continue
         if "part" in step:
             import partcheck
             box = {g: (p.min(0), p.max(0)) for g, m in now.items() for p in [_along(m["v"], step["by"])]}
@@ -251,7 +272,7 @@ def compare(old, new, steps, leave=(), fresh=()):
             problems.append(f"{m['name']} {what} ({off:.0f} mm off)")
     problems += _roof(old, new, shifts, leave)
     changed += [g for g, m in old.items() if m["tilted"] and g in new and not _same(m["v"], new[g]["v"])]
-    return {"problems": problems, "along": along, "changed": changed, "fresh": known}
+    return {"problems": problems, "along": along, "changed": changed, "fresh": known, "sizes": said}
 
 
 def top_area(m):

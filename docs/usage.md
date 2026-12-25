@@ -69,6 +69,9 @@ files in [samples/](../samples)).
   and columns beside the wall stay, and the result names what stood against it, unless `take` lists them: `"take": [{"guid": "..."}]` moves
   them by the same distance, each with its parts.
   See `jobs/samples/office-wider-r1.json`.
+- `move_wall` with `size` instead of `by_mm` moves the wall until the room is as wide as asked: `"size": {"clear_mm": 4500, "room": {"guid": "..."}}`,
+  or `"wall"` with the wall across the room when the model has no room objects or the room has more than one width. The size is measured square to the
+  wall, between inner faces, and `sizes` in the result gives it as measured in the finished model. See `jobs/samples/office-room-size-r1.json`.
 - `move_wall` with `part` moves only a stretch of one wall, as a bay or a recess: `"part": {"room": {"guid": "..."}}` is the stretch along a room,
   `"part": {"from_mm": 2000, "to_mm": 5000}` is from one place to another in the model's X (its Y for a wall that runs along Y), end walls included.
   The wall is cut, an end wall as thick as the wall closes each side, and rooms and floors get the same bay. It has to be the job's last `move_wall`.
