@@ -190,3 +190,11 @@ def test_a_door_onto_a_terrace_in_an_inner_corner_leads_outside():
     make("opening", "terrace door", host="$w3", offset_mm=2000, width_mm=900, height_mm=2100, fill={"ifc_class": "IfcDoor"})
     _, made = add(ifc, "First")
     assert [x["name"] for x in made["left_out"]] == ["terrace door"]
+
+
+def test_a_copied_room_of_an_old_file_says_that_it_is_inside():  # IFC2X3 wants it on every room; other programs leave it out
+    ifc, _ = house(roof=None, version="IFC2X3", prefix=None)
+    old = {s.GlobalId for s in ifc.by_type("IfcSpace")}
+    storeys.add_storey(ifc, Resolver(ifc, {}, {}), None, {"name": "Second"})
+    new = [s for s in ifc.by_type("IfcSpace") if s.GlobalId not in old]
+    assert new and all(s.InteriorOrExteriorSpace == "INTERNAL" for s in new)

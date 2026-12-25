@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "job_id": "office-meeting-room-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Splits room 101 of a finished building from another program: a meeting room 2.9 m deep along the north wall, with a door.",
+  "parameters": {},
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/small-office.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "split_room",
+      "as": "wall",
+      "name": "Meeting room wall",
+      "room": {
+        "query": "IfcSpace, Name=\"101\""
+      },
+      "from": {
+        "query": "IfcWall, Name=\"Basic Wall:Exterior 300:North L1\""
+      },
+      "size_mm": 2900,
+      "new_room": "Meeting room"
+    },
+    {
+      "op": "opening",
+      "name": "Meeting room door",
+      "host": "$wall",
+      "offset_mm": 600,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "fill": {
+        "ifc_class": "IfcDoor",
+        "operation_type": "SINGLE_SWING_LEFT"
+      }
+    }
+  ],
+  "outputs": {
+    "model": "small-office-meeting-room.ifc",
+    "preview": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcWall": 10,
+      "IfcSpace": 3
+    }
+  }
+}

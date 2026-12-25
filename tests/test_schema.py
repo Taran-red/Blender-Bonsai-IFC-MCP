@@ -305,3 +305,24 @@ def test_a_wall_can_be_taken_out_of_a_finished_building():
     fresh["features"].append({"op": "remove_wall", "walls": [{"guid": "1" * 22}]})
     for job, words in ((twice, "under `walls`"), (late, "right after open_model"), (mixed, "job of its own"), (fresh, "finished building")):
         assert any(words in p for p in check(job)), check(job)
+
+
+def split(**more):
+    job = opened()
+    job["features"][-1] = {"op": "split_room", "name": "Study wall", "room": {"guid": "0" * 22}, "from": {"guid": "1" * 22}, "new_room": "Study", **more}
+    return job
+
+
+def test_a_wall_can_be_put_into_a_finished_building_and_get_a_door():
+    door = {"op": "opening", "name": "Study door", "host": "$study", "offset_mm": 500, "width_mm": 900, "height_mm": 2100, "fill": {"ifc_class": "IfcDoor"}}
+    good = split(size_mm=3000, **{"as": "study"})
+    good["features"].append(door)
+    assert check(good) == [] and check(split()) == [] and check(split(thickness_mm=100)) == []
+    twice, late, mixed, fresh = split(), split(), split(), minimal()
+    twice["features"].append(dict(split()["features"][-1]))
+    late["features"].insert(-1, {"op": "slab", "name": "s", "container": {"guid": "0" * 22}, "outline_mm": [[0, 0], [1, 0], [1, 1]], "depth_mm": 100})
+    mixed["features"].append({"op": "remove_wall", "walls": [{"guid": "1" * 22}]})
+    fresh["features"].append(split()["features"][-1])
+    for job, words in ((twice, "one split_room per job"), (late, "right after open_model"), (mixed, "job of its own"), (fresh, "finished building"),
+                       (split(thickness_mm=100, like={"guid": "2" * 22}), "like or thickness_mm")):
+        assert any(words in p for p in check(job)), check(job)

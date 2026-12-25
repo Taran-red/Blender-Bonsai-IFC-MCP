@@ -27,7 +27,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Putting a wall in** | "Make a study out of half the living room" is the other half of taking a wall out | One step puts an inside wall across a room, from wall to wall, with an optional door, and splits the room object into two with the right areas; checked like taking a wall out | M |
+| 1 | **Changing a door or window** | "Move this window 500 mm" and "make the door 1 m wide" are the smallest changes people ask for, and today mean removing it and making another | One step moves a door or window along its wall, up or down, or gives it another size, with its opening; refused where it would run into a wall, a column or another opening; checked like a moved wall | M |
 | 2 | **Ramps in one step** | The one shape from the first limits list that still needs `api` calls | A `ramp` step from height, width and slope, with landings when it gets long, checked for slope, width and what its ends meet; shown on plans | M |
 | 3 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
 | 4 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
@@ -45,6 +45,7 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 
 ## Later
 
+- Door and window tags on plans: where two doors share a corner, the line from a tag can cross a number (seen in a 3.7 x 3.3 m room; still readable).
 - Moving walls (`blender/moves.py`): curved or slanting walls and beams that meet the moved one, shed roofs across their slope, roofs that would get more or
   fewer sides, dormers and wings that the wall cuts through; footings under the wall; U-shaped courtyards (which side is outside); shapes stored as
   meshes or shared between elements; taking away a storey.
@@ -52,6 +53,10 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
   leaves two room objects); rooms with different floor or ceiling heights, or a room that would run round something in its middle, are refused; a gap in the floor or
   its finish and loose wall ends are reported, not mended; property sets, zones and space boundaries of the room that goes are lost; load-bearing is only what the
   model says and what stood on the wall, never calculated.
+- Putting a wall in (`blender/splitroom.py`): one straight wall per job, along a wall of the room; no corner in it, not slanting, not up into a pitched roof; needs a room
+  object, a plain one without a hole; the ends have to meet walls squarely, not a curtain wall or a column; a wall is never made around a column or pipe that stands in the
+  way; a hung ceiling and the floor finish aren't cut, and the finish stays listed with the old room; zones and space boundaries aren't taken over; the door is a step of its
+  own; whether an old door's leaf now hits the new wall isn't checked.
 - Room sizes (`blender/roomsize.py`): a floor area instead of a width; two walls that each give half; rooms with more than one width need the wall across
   them named; choosing which wall moves is left to the agent and the user.
 - Another storey (`blender/storeys.py`): on top only, not in between; a copy of the top storey, not another floor plan; one per job, not with a wall move; the stair is a
@@ -139,6 +144,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 | Date | Item | What the round taught |
 |---|---|---|
 | 2026-12-25 | Presentation renders of a verified model, in the background (`render_model`) | No graphics card was needed: on a quarter of a laptop's processor a cottage took 14 s as a draft and 39 s at 1600 x 900. The tests start no Blender, so they cost little; two real pictures were enough, and the first showed what no test would: a camera too high for any sky, and pale colours |
+| 2026-12-25 | Putting a wall in (`split_room`) | A plain `wall` across a room passed every check and left one room running through it. A test had been given the attribute that real files lack, so it hid that a copied IFC2X3 room was invalid; the first real job showed it, and `add_storey` had the same fault |
 | 2026-12-25 | Taking a wall out (`remove_wall`) | Removing a wall with the plain `remove` passed every check and still left two rooms with nothing between them: a check only finds what it looks for. The library's own delete also drops furniture out of the model when its room goes. And in the flat the wall by the living room was also the wall of the bathroom |
 | 2026-12-25 | A bay under a pitched roof (`roof: {"shape": "gable"}`) | I expected a bay at the corner of a hipped roof to be impossible and wrote the refusal; with one pitch the valley falls exactly on the hip, so the roof is right, and the check had to learn to look at the neighbouring slab. A house that stands at an angle showed that stored wall lengths were measured along the model's axes: longer slanting walls had been skipped all along, short ones were called wrong |
 | 2026-12-25 | Another storey on a finished building (`add_storey`) | The height can't be a number the job asks for: it follows from how the walls below meet the floor, and two programs do that differently. The old stairwell fits the new stair only when both storeys are equally high; the headroom check found that, not me. A door onto a terrace in an inner corner has floor and a wall in front of it and still leads outside: only what the walls close in is inside |

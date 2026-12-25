@@ -837,6 +837,56 @@
         },
         {
           "type": "object",
+          "description": "Put an inside wall into the opened building, straight from wall to wall across a room, and make two rooms of that one. The new room lies against the wall `from`. Add its door with `opening` (host: this step's `as`). Only right after open_model.",
+          "properties": {
+            "op": {
+              "const": "split_room"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the new wall is called."
+            },
+            "room": {
+              "$ref": "#/$defs/ref",
+              "description": "The room (IfcSpace) to split. It stays, smaller; the other part becomes a new one."
+            },
+            "from": {
+              "$ref": "#/$defs/ref",
+              "description": "A straight wall at the edge of the room. The new wall runs along it, and the new room lies between the two."
+            },
+            "size_mm": {
+              "$ref": "#/$defs/num",
+              "description": "How wide the new room is, clear between `from` and the new wall. Without it both rooms are as wide as each other."
+            },
+            "new_room": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What the new room is called. In a model that numbers its rooms it also gets the next free number."
+            },
+            "like": {
+              "$ref": "#/$defs/ref",
+              "description": "The wall to copy: thickness, height, type, material, properties. Without it (and without thickness_mm) the longest inside wall on that storey."
+            },
+            "thickness_mm": {
+              "$ref": "#/$defs/num",
+              "description": "A plain wall this thick and as high as the room, instead of a copy."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "room",
+            "from",
+            "new_room"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
           "description": "Take inside walls out of the opened building, with their doors, openings and finishes; the rooms beside them become one. Walls above, beams and everything else stay where they are. Only right after open_model.",
           "properties": {
             "op": {

@@ -803,7 +803,8 @@ def write_changes(ifc, before, path, brief=False, gone=()):
         storey, size = _storey(el), np.ptp(w, axis=0)
         rows.append([guid, el.is_a(), el.Name or "", storey.Name or "" if storey is not None else "", "new", *[""] * 3, *map(_n, w.min(0)), *[""] * 3, *map(_n, size),
                      "", "" if area2 is None else f"{area2:.2f}"])
-        said.append((3, f"{el.Name or guid}: new {'wall' if el.is_a('IfcWall') else 'roof'}, {' x '.join(map(_n, size))} mm"))
+        name = f"{el.LongName} ({el.Name})" if el.is_a("IfcSpace") and el.LongName else el.Name or guid
+        said.append((3, f"{name}: new {'wall' if el.is_a('IfcWall') else 'room' if el.is_a('IfcSpace') else 'roof'}, {' x '.join(map(_n, size))} mm"))
     for x in gone:
         if x["guid"] in before:
             v, area = before[x["guid"]]

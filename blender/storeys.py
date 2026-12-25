@@ -273,13 +273,8 @@ class NewStorey:
         el = api.root.copy_class(ifc, product=old)
         for rel in list(getattr(el, "HasOpenings", ())):
             api.feature.remove_feature(ifc, feature=rel.RelatedOpeningElement)
-        for rel in list(ifc.get_inverse(el)):  # what tied the old one to its neighbours
-            if _is(rel, BETWEEN):
-                many = next((k for k, v in rel.get_info().items() if isinstance(v, tuple) and el in v), None)
-                if many and len(rel.get_info()[many]) > 1:
-                    setattr(rel, many, [x for x in getattr(rel, many) if x != el])
-                else:
-                    ifc.remove(rel)
+        untie(ifc, el)
+        say_inside(ifc, el)
         own_history(ifc, el, old)
         el.Name = self._called(old)
         if hasattr(el, "Tag"):
@@ -317,6 +312,23 @@ class NewStorey:
             if layer.is_a("IfcPresentationLayerAssignment"):
                 layer.AssignedItems = [*layer.AssignedItems, new]
         return new
+
+
+def untie(ifc, el):
+    """A copy without what tied the old one to its neighbours."""
+    for rel in list(ifc.get_inverse(el)):
+        if _is(rel, BETWEEN):
+            many = next((k for k, v in rel.get_info().items() if isinstance(v, tuple) and el in v), None)
+            if many and len(rel.get_info()[many]) > 1:
+                setattr(rel, many, [x for x in getattr(rel, many) if x != el])
+            else:
+                ifc.remove(rel)
+
+
+def say_inside(ifc, el):
+    """IFC2X3 wants to know of every room whether it is inside; other programs often leave that out."""
+    if ifc.schema == "IFC2X3" and el.is_a("IfcSpace") and el.InteriorOrExteriorSpace is None:
+        el.InteriorOrExteriorSpace = "INTERNAL"
 
 
 def own_history(ifc, el, old):

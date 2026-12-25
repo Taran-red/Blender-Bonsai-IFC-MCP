@@ -90,6 +90,11 @@ files in [samples/](../samples)).
   both sides become one; `keep` says which room object stays (otherwise the biggest) and `name` what it is called. Furniture listed in a room that goes is
   listed in the one that stays. An outside wall is refused. For a wide opening instead of the whole wall use `opening` without `fill`.
   See `jobs/samples/office-open-plan-r1.json`.
+- `split_room` puts an inside wall into a finished building and makes two rooms of one: `room`, the wall `from` which `size_mm` is measured (the new room lies there,
+  that wide between the walls; without `size_mm` both are as wide), the wall's `name` and the `new_room`'s. The wall is a copy of `like`, or of the longest inside
+  wall on the storey, or a plain one with `thickness_mm`. It starts at its west end (its south end when it runs north), so its door is an `opening` with
+  `"host": "$wall"` and an offset from there. The check says how many doors and windows each room has and warns when nothing leads into one.
+  See `jobs/samples/office-meeting-room-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
