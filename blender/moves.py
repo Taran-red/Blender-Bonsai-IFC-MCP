@@ -253,6 +253,8 @@ def _storey(el):
 
 
 class Move:
+    gable = False  # the bay gets a gable that runs into the roof
+
     def __init__(self, ifc, walls, by, storeys=None):
         self.ifc, self.f, self.tol, self.stuck, self.skip = ifc, Frame(by), TOL, [], set()  # skip: what the job takes along itself
         self.els = [e for c in ("IfcElement", "IfcSpace") for e in ifc.by_type(c)
@@ -704,7 +706,11 @@ def move_wall(ifc, res, body, f, made=None):
         import bayroof
         if "part" not in f:
             raise ValueError("roof: only a bay (`part`) gets a roof of its own; the building's roof follows a whole wall by itself")
-        roof = bayroof.BayRoof(move, *bayroof.read(res, f["roof"]))
+        if f["roof"].get("shape") == "gable":
+            import baygable
+            roof, move.gable = baygable.BayGable(move), True
+        else:
+            roof = bayroof.BayRoof(move, *bayroof.read(res, f["roof"]))
     take = taken(ifc, [res.element(e) for e in f.get("take", [])])
     move.skip = {e.id() for e in take}
     changed = move.run()
@@ -712,7 +718,7 @@ def move_wall(ifc, res, body, f, made=None):
         move._place(e, move.f.by, holes=1.0)
     if "roof" in f:
         new = roof.build()
-        changed += [new["slab"], *new["cheeks"]]
+        changed += [new["main"], *new["slabs"], new["gable"]] if move.gable else [new["slab"], *new["cheeks"]]
         if made is not None:
             made.update(new)
     return [*changed, *take]
@@ -781,7 +787,8 @@ def write_changes(ifc, before, path, brief=False):
             continue
         el, a, b = ifc.by_guid(guid), np.ptp(v, axis=0), np.ptp(w, axis=0)
         storey, sized, went = _storey(el), np.abs(a - b).max() > 0.5, w.min(0) - v.min(0)
-        change = "new size" if sized else "moved"
+        cut = not sized and np.abs(went).max() < 0.5  # a corner or a side of it is somewhere else
+        change = "new size" if sized else "new shape" if cut else "moved"
         rows.append([guid, el.is_a(), el.Name or "", storey.Name or "" if storey is not None else "", change, *map(_n, v.min(0)), *map(_n, w.min(0)),
                      *map(_n, a), *map(_n, b), *("" if x is None else f"{x:.2f}" for x in (area, area2))])
         name = f"{el.LongName} ({el.Name})" if el.is_a("IfcSpace") and el.LongName else el.Name or guid
@@ -790,7 +797,7 @@ def write_changes(ifc, before, path, brief=False):
         elif sized:
             said.append((2, f"{name}: {' x '.join(map(_n, a))} -> {' x '.join(map(_n, b))} mm"))
         else:
-            said.append((1, f"{name}: moved {np.linalg.norm(went):.0f} mm"))
+            said.append((1, f"{name}: cut to a new shape" if cut else f"{name}: moved {np.linalg.norm(went):.0f} mm"))
     for guid in after.keys() - before.keys():
         el, (w, area2) = ifc.by_guid(guid), after[guid]
         storey, size = _storey(el), np.ptp(w, axis=0)

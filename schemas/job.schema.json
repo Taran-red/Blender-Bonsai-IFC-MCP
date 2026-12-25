@@ -938,8 +938,12 @@
             },
             "roof": {
               "type": "object",
-              "description": "With part, for a bay under another storey: a roof over it, against the wall above, with side walls up to it. Use storeys: this.",
+              "description": "With part, a roof over the bay. Under another storey: a lean-to against the wall above, with side walls up to it (pitch_deg, thickness_mm; use storeys: this). Under the low side of a pitched roof: {\"shape\": \"gable\"} alone, a gable like the main roof that runs into it.",
               "properties": {
+                "shape": {
+                  "const": "gable",
+                  "description": "A gable of its own under a pitched roof; pitch, thickness, overhang and eaves are the main roof's."
+                },
                 "pitch_deg": {
                   "$ref": "#/$defs/num",
                   "description": "Slope, 0 to 60: 0 is flat, 10 to 20 usually stays under the windows above."
@@ -953,9 +957,18 @@
                   "description": "In front and at the sides, measured level (default 0)."
                 }
               },
-              "required": [
-                "pitch_deg",
-                "thickness_mm"
+              "anyOf": [
+                {
+                  "required": [
+                    "pitch_deg",
+                    "thickness_mm"
+                  ]
+                },
+                {
+                  "required": [
+                    "shape"
+                  ]
+                }
               ],
               "additionalProperties": false
             },

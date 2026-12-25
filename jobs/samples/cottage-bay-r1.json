@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "job_id": "cottage-bay-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Moves 5 m of the south wall of a finished two-storey cottage 1 m out on both storeys, with its windows, and gives the bay a gable that runs into the pitched roof.",
+  "parameters": {
+    "out": 1000
+  },
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/cottage.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "move_wall",
+      "walls": [
+        {
+          "query": "IfcWall, Name=\"U-South\""
+        }
+      ],
+      "by_mm": [
+        0,
+        {
+          "neg": {
+            "param": "out"
+          }
+        }
+      ],
+      "part": {
+        "from_mm": 3500,
+        "to_mm": 8500
+      },
+      "roof": {
+        "shape": "gable"
+      }
+    }
+  ],
+  "outputs": {
+    "model": "cottage-bay.ifc",
+    "preview": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcBuildingStorey": 2,
+      "IfcWall": 19,
+      "IfcRoof": 1
+    }
+  }
+}

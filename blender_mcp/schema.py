@@ -455,7 +455,9 @@ def _rules(job) -> list[str]:
                 if ends[0] is not None and ends[0] == ends[1]:
                     problems.append(f"{where}: part: from_mm and to_mm are the same place")
             if "roof" in f:
-                pitch = _number(f["roof"]["pitch_deg"], job["parameters"])
+                pitch = _number(f["roof"]["pitch_deg"], job["parameters"]) if "pitch_deg" in f["roof"] else None
+                if "shape" in f["roof"] and len(f["roof"]) > 1:
+                    problems.append(f"{where}: a gable over a bay takes its pitch, thickness and overhang from the roof it runs into: give roof.shape only")
                 if "part" not in f:
                     problems.append(f"{where}: roof is for a bay (part); the building's own roof follows a whole wall by itself")
                 if pitch is not None and not 0 <= pitch <= 60:

@@ -61,12 +61,15 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     you chose or ask. Report `sizes` from the `moves` check. A floor area ("20 m2") has to be turned into a width first.
   - `move_wall` with `part` ("make only this room deeper", "set the front door back"): a bay or a recess in one wall. `{"room": ref}` for the stretch
     along a room, or `{"from_mm", "to_mm"}` in the model's X (Y for a wall along Y), the two end walls included, so the clear width is two wall
-    thicknesses less for a bay, seen from inside. One per job, as its last `move_wall`. Under a pitched roof only with `storeys: "this"` on a storey below;
-    see `roof` below. Refusals give the value of `from_mm` or `to_mm` that works.
+    thicknesses less for a bay, seen from inside. One per job, as its last `move_wall`. Under a pitched roof it needs a gable
+    (see `roof` below), or `storeys: "this"` on a storey below. Refusals give the value of `from_mm` or `to_mm` that works.
   - `move_wall` with `part` and `roof` (`pitch_deg`, `thickness_mm`, `overhang_mm`): a lean-to over a bay that stands out under another storey, against the
     wall above, with side walls up to it; 0 degrees is flat. Needs `storeys: "this"`. Without `roof` such a bay is covered by the floor slab only: offer
     one (15 degrees, 180 mm, 200 mm overhang is a fair start) and say what you chose. If it would cover a window above, the refusal gives the pitch that fits.
     It can't be added in a later job, so decide before the bay is made. Report `roofs` from the `moves` check.
+    Under the low side of a pitched roof give `{"shape": "gable"}` alone: a gable with the main roof's pitch, thickness and overhang that runs into it. All
+    storeys in line move with it unless `storeys: "this"` names the top one. Too wide for the ridge or too close to a neighbouring gable is refused with a
+    size or a reason. A recess under a pitched roof and a bay in a gable end aren't possible: say so.
   - `add_storey` ("put a floor on top"): `name` only; right after `open_model`, one per job, not together with `move_wall`. It copies the top storey (walls, floors,
     columns, beams, rooms, windows, inner doors) and lifts the roof. The distance comes from the building and is `above_the_one_below_mm` in the `new_storey` check;
     report it with `copied`, `not_copied` and `warnings`. Copies are called after the new storey: `{"query": "IfcSlab, location=\"Second\""}` finds its floor.

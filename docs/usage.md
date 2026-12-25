@@ -79,6 +79,9 @@ files in [samples/](../samples)).
 - `move_wall` with `part` and `roof` puts a roof over a bay that stands out under another storey: `"roof": {"pitch_deg": 15, "thickness_mm": 180,
   "overhang_mm": 200}`, with `"storeys": "this"`. It is a lean-to against the wall above (flat with `pitch_deg` 0), with a triangular side wall on each
   end wall. When it would cover a window above, the job says the steepest pitch that fits. See `jobs/samples/office-bay-roof-r1.json`.
+- Under the low side of a pitched roof, the bay gets a gable instead: `"roof": {"shape": "gable"}`. Pitch, thickness, overhang and eaves height are the main
+  roof's; its slab is cut along two valleys, and a wall closes the gable. The bay can be as wide as the gable stays below the ridge, and the refusal says how
+  wide that is. See `jobs/samples/cottage-bay-r1.json`.
 - `add_storey` puts another storey on top of a finished building: `{"op": "add_storey", "name": "Second"}`. The top storey's walls, floors, columns, beams and
   rooms are copied up with their windows and inner doors, and the roof goes up. How high follows from the building: the new walls stand over the old ones as
   those stand over the storey below. Stairs, furniture, equipment and doors that lead outside aren't copied, and `not_copied` in the result lists them. A

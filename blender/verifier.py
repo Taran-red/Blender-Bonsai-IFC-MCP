@@ -139,7 +139,10 @@ def c_moves():
             if "part" in f:
                 steps[-1]["part"] = {"room": res.element(f["part"]["room"]).GlobalId} if "room" in f["part"] else \
                     {k: float(res.value(f["part"][k + "_mm"])) for k in ("from", "to")}
-            if "roof" in f:
+            if f.get("roof", {}).get("shape") == "gable":
+                steps[-1]["roof"] = {"shape": "gable", **native.get("bay_roof", {"slabs": [], "gable": None})}
+                roof = {g for g in (*steps[-1]["roof"]["slabs"], steps[-1]["roof"]["gable"]) if g in new}
+            elif "roof" in f:
                 steps[-1]["roof"] = {**{k.split("_")[0]: float(res.value(f["roof"].get(k, 0))) for k in ("pitch_deg", "thickness_mm", "overhang_mm")},
                                      **native.get("bay_roof", {"slab": None, "cheeks": []})}
                 roof = {g for g in (steps[-1]["roof"]["slab"], *steps[-1]["roof"]["cheeks"]) if g in new}
@@ -242,13 +245,14 @@ def meetings(model, changed, old):
 
 def stale_quantities(el, m):
     """Stored sizes of a changed element that are still from before."""
-    from movecheck import top_area
+    from movecheck import long_side, top_area
     q = {k: s for k, s in quantities_si(ifc, el).items() if k.startswith("Qto_")}
-    size, out = np.ptp(m["v"], axis=0) / 1000, []
+    out, straight = [], ("Qto_WallBaseQuantities", "Qto_BeamBaseQuantities")
+    long = (long_side(m) or 0) / 1000 if any(name in q for name in straight) else 0
     for name, sizes in q.items():
-        want = {"Qto_WallBaseQuantities": {"Length": max(size[:2])}, "Qto_BeamBaseQuantities": {"Length": max(size[:2])}, "Qto_SlabBaseQuantities": {"GrossArea": top_area(m)},
+        want = {"Qto_WallBaseQuantities": {"Length": long}, "Qto_BeamBaseQuantities": {"Length": long}, "Qto_SlabBaseQuantities": {"GrossArea": top_area(m)},
                 "Qto_SpaceBaseQuantities": {"GrossFloorArea": top_area(m), "NetFloorArea": top_area(m)}}.get(name, {})
-        if name in ("Qto_WallBaseQuantities", "Qto_BeamBaseQuantities") and min(size[:2]) > 1:  # not along the model's axes
+        if name in straight and not long:  # curved
             continue
         out += [f"{el.Name}: its stored {k} is {sizes[k][0]:.3f}, measured {w:.3f}" for k, w in want.items() if k in sizes and abs(sizes[k][0] - w) > 0.005 * w]
     return out

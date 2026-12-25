@@ -260,6 +260,19 @@ def test_a_bay_can_get_a_roof():
     assert any("roof is for a bay" in p for p in check(whole)), check(whole)
 
 
+def test_a_bay_under_a_pitched_roof_can_get_a_gable():
+    f = lambda job: next(f for f in job["features"] if f["op"] == "move_wall")  # noqa: E731
+    job = moving()
+    f(job).update(part={"from_mm": 1000, "to_mm": 3000}, roof={"shape": "gable"})
+    assert check(job) == []
+    f(job)["roof"]["pitch_deg"] = 30
+    assert any("takes its pitch, thickness and overhang from the roof" in p for p in check(job)), check(job)
+    f(job)["roof"] = {"shape": "hip"}
+    assert check(job)
+    f(job)["roof"] = {"overhang_mm": 100}
+    assert check(job)
+
+
 def another(**more):
     job = moving()
     job["features"] = [f for f in job["features"] if f["op"] != "move_wall"] + [{"op": "add_storey", "name": "Second", **more}]

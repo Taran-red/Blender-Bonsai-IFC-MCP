@@ -27,8 +27,8 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **A bay under a pitched roof** | The most common extension, a single-storey house, is still refused | The main roof runs on down over the bay, or the bay gets a small gable of its own that runs into it; checked like a roof with wings | L |
-| 2 | **Taking a wall out** | "Knock these two rooms into one" is asked as often as moving a wall | One step removes an inside wall with its doors, closes nothing that was open, joins the two rooms into one with the right area, and warns when something above stood on it; checked like a wall move | M |
+| 1 | **Taking a wall out** | "Knock these two rooms into one" is asked as often as moving a wall | One step removes an inside wall with its doors, closes nothing that was open, joins the two rooms into one with the right area, and warns when something above stood on it; checked like a wall move | M |
+| 2 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -50,8 +50,11 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
   into); room numbers get the storey's name behind them, not the next number; space boundaries aren't copied.
 - The roof over a bay (`blender/bayroof.py`): lean-to or flat only, not hipped at the ends; only in the step that makes the bay, not over one that is there already; it needs a wall
   above along the whole bay, in one line; no gutter, flashing or layers; the floor slab stays under it as a ceiling.
-- Moving part of a wall (`blender/wallparts.py`): two parts in one job; walls that aren't plain rectangles (gables, sloping tops, cut corners); a part under a
-  pitched roof; end walls of another thickness or slanting ones (bay windows); room boundary objects (`IfcRelSpaceBoundary`) of other programs, which keep the
+- The gable over a bay under a pitched roof (`blender/baygable.py`): the main roof's pitch and eaves height only, so a wide bay soon reaches the ridge; not the main
+  roof running on down over the bay, not hipped at its end; the roof has to be one plain slab per plane (no layers, no boolean cuts); no valley gutter or rafters; only in
+  the step that makes the bay; ceilings under the roof aren't cut open.
+- Moving part of a wall (`blender/wallparts.py`): two parts in one job; walls that aren't plain rectangles (gables, sloping tops, cut corners); a recess under a
+  pitched roof, or a bay in its gable end; end walls of another thickness or slanting ones (bay windows); room boundary objects (`IfcRelSpaceBoundary`) of other programs, which keep the
   old shape. `take`: a pipe that is taken along loses its joint to what stays; nothing is suggested for taking along beyond the warning's list.
 - Reducers: halfway along a line or at an open end; eccentric ones on upright nozzles (flat side towards a wall); the curved shape real
   ones have (they are straight cones, with the right ends and length); a wall thickness for the nozzle's end (`wall_mm` is the pipe's).
@@ -123,6 +126,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | A bay under a pitched roof (`roof: {"shape": "gable"}`) | I expected a bay at the corner of a hipped roof to be impossible and wrote the refusal; with one pitch the valley falls exactly on the hip, so the roof is right, and the check had to learn to look at the neighbouring slab. A house that stands at an angle showed that stored wall lengths were measured along the model's axes: longer slanting walls had been skipped all along, short ones were called wrong |
 | 2026-12-25 | Another storey on a finished building (`add_storey`) | The height can't be a number the job asks for: it follows from how the walls below meet the floor, and two programs do that differently. The old stairwell fits the new stair only when both storeys are equally high; the headroom check found that, not me. A door onto a terrace in an inner corner has floor and a wall in front of it and still leads outside: only what the walls close in is inside |
 | 2026-12-25 | A lean-to or flat roof over a bay (`roof`) | The office refused a move that had nothing wrong with it: its upper walls stand straight on the lower ones, and "touches" was taken for "meets at an angle". Our own examples all have a floor in between, so none of them could show it. And the layout check found the new roof in the wrong storey before anyone looked |
 | 2026-12-25 | Asking for a room size instead of a distance (`size`): from the room's own faces, or between two walls | A planted fault in the wrong unit, 0.015 mm instead of 15, was reported as a collision: the search for collisions counts shapes that only share a face with rounding between them, whatever tolerance it is given. Depth is now measured on its own. And a real model's room ended 100 mm before its wall, so "5 m wide" can be true of the room and not of the space: say both |
