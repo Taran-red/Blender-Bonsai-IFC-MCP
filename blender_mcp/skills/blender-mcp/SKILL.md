@@ -89,7 +89,8 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   - `change_opening` ("move this window 500 mm", "make the door 1 m wide"): `element`, and any of `by_mm` `[x, y]` along the wall, `sill_mm`, `width_mm` (with `keep`:
     which side stays; default its middle), `height_mm`; right after `open_model`, one step per door or window, several per job, not together with `move_wall`,
     `add_storey`, `remove_wall` or `split_room`. Never `place` a door or window: its hole stays behind, and the check `doors_and_windows` fails. A refusal says how far or how
-    wide it can go: take that and say so, or ask. A wider hole needs a longer lintel, which nothing here checks: say that an engineer has to, above all in a
+    wide it can go: take that and say so, or ask. Framed windows and panelled doors from other programs keep their frame, bars and handles; one with an arch, a diagonal bar
+    or separate parts is refused for another size: offer to move it, or to replace it with a plain one. A wider hole needs a longer lintel, which nothing here checks: say that an engineer has to, above all in a
     load-bearing wall.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.

@@ -306,6 +306,7 @@ def c_openings():
                 problems += [f"{called}: its stored {k} is {sizes[k][0] * 1000:.0f}, but it is {s:.0f} mm" for k, s in zip(("Width", "Height"), says)
                              if s is not None and k in sizes and abs(sizes[k][0] * 1000 - s) > 2]
     warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
+    warnings += [f"{n} was left out: that symbol can't be drawn at the new size" for n in native.get("lost_symbols", [])]
     return not problems, {"changed": found["changed"], "changes": native.get("changes", [])[:40],
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
 

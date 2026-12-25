@@ -27,14 +27,13 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Another size for framed windows and doors** | Windows from other programs have frames and panes, often one shape shared by many; `change_opening` moves those but refuses to resize them, so "make the door 1 m wide" fails on most real files | Frames keep their thickness while the glass and the leaf grow; only the one asked for changes when the shape is shared; checked part by part | M |
-| 2 | **Ramps in one step** | The one shape from the first limits list that still needs `api` calls | A `ramp` step from height, width and slope, with landings when it gets long, checked for slope, width and what its ends meet; shown on plans | M |
-| 3 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
-| 4 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
-| 5 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
-| 6 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
+| 1 | **Ramps in one step** | The one shape from the first limits list that still needs `api` calls | A `ramp` step from height, width and slope, with landings when it gets long, checked for slope, width and what its ends meet; shown on plans | M |
+| 2 | **Smaller, exact STEP exports** | Parts made of triangles make huge files (a filleted tank: about 30 MB) and lose their true curves | A part that came from a STEP file goes out as its own exact source shape in its place in the model; the read-back check still passes and the file is close to the source's size | M |
+| 3 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
+| 4 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
+| 5 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
 
-Items 2 to 5 were brought back by the owner on 2026-12-25.
+Items 1 to 4 were brought back by the owner on 2026-12-25.
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -56,6 +55,11 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 - Changing doors and windows (`blender/changeopening.py`): straight walls only, not curved walls, roofs or slabs; to another wall it has to be removed and made anew; "in the
   middle of the room" has to be worked out by the agent; lintels, sills and shutters beside it stay behind; names and types that have the old size in them are
   reported, not changed; space boundaries aren't updated; whether a wider door's leaf now hits something is checked only for its closed leaf; strength over a wider hole is never calculated.
+- Another size for framed shapes (`blender/framed.py`): not for one with an arch, a diagonal bar or a round window, not for one made of separate parts (`IfcPlate`, `IfcMember` in the
+  window), not for one that stands at an angle in its wall; no bars are added when a window gets much wider; a plan symbol with an arc is left out, and said; a window that
+  got its own shape keeps its type, whose shape still has the old size.
+- One Blender that fails to load Bonsai no longer removes the packages that all Blenders share, but one started by hand with another set of add-ons still can; the server doesn't look
+  at how much memory is free before it starts a Blender.
 - Putting a wall in (`blender/splitroom.py`): one straight wall per job, along a wall of the room; no corner in it, not slanting, not up into a pitched roof; needs a room
   object, a plain one without a hole; the ends have to meet walls squarely, not a curtain wall or a column; a wall is never made around a column or pipe that stands in the
   way; a hung ceiling and the floor finish aren't cut, and the finish stays listed with the old room; zones and space boundaries aren't taken over; the door is a step of its
@@ -146,6 +150,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | Another size for framed windows and doors | A handle in one pane pulled the middle bar out of the middle: panes have to share the growth first, handles go along in their pane. The check measured only how thick the bars were and would have passed that, so it compares the panes now. The test run found more: the computer ran out of memory, one Blender failed to load Bonsai, and Blender then removed the packages under every other job. Five jobs failed for it, none for its own reason |
 | 2026-12-25 | Changing a door or window (`change_opening`) | `place` on a window moved it into solid wall, 500 mm beside its hole, and every check passed. Now each job is checked for doors and windows that don't stand in their hole |
 | 2026-12-25 | Presentation renders of a verified model, in the background (`render_model`) | No graphics card was needed: on a quarter of a laptop's processor a cottage took 14 s as a draft and 39 s at 1600 x 900. The tests start no Blender, so they cost little; two real pictures were enough, and the first showed what no test would: a camera too high for any sky, and pale colours |
 | 2026-12-25 | Putting a wall in (`split_room`) | A plain `wall` across a room passed every check and left one room running through it. A test had been given the attribute that real files lack, so it hid that a copied IFC2X3 room was invalid; the first real job showed it, and `add_storey` had the same fault |

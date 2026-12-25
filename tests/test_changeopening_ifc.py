@@ -207,13 +207,12 @@ def test_a_curved_wall_is_refused():
         change(ifc, "w", by_mm=[100, 0])
 
 
-def test_a_window_with_a_shape_of_its_own_moves_but_isnt_stretched():
+def test_a_window_made_of_separate_parts_moves_but_isnt_stretched():  # a shape with a frame can: test_framed_ifc.py
     ifc, _ = house()
-    w = named(ifc, "window")
-    items = [i for x in (0, 1.4) for i in api.geometry.add_wall_representation(ifc, context=body(ifc), length=0.1 + x, height=1.2, thickness=0.06).Items]
-    w.Representation.Representations[0].Items = items
+    pane = api.root.create_entity(ifc, ifc_class="IfcPlate", name="pane")
+    api.aggregate.assign_object(ifc, relating_object=named(ifc, "window"), products=[pane])
     change(ifc, "window", by_mm=[-300, 0])
-    with pytest.raises(ValueError, match="window.*shape"):
+    with pytest.raises(ValueError, match="window.*shape.*separate parts"):
         change(ifc, "window", width_mm=1000)
 
 

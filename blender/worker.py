@@ -292,6 +292,7 @@ def op_change_opening(f_):
         _before.update(moves.snapshot(ifc))
     made = changeopening.change_opening(ifc, res, f_)
     native.setdefault("changed_openings", []).append(made)
+    native.setdefault("lost_symbols", []).extend(made["lost"])
     native["changes"] = moves.write_changes(ifc, _before, folder / "changes.csv")
     native["old_quantities"] = sorted({*native.get("old_quantities", []), *moves.requantify(ifc, [*made["leaves"], *made["fills"]])})
 

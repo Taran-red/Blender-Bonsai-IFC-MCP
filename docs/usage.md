@@ -97,8 +97,10 @@ files in [samples/](../samples)).
   See `jobs/samples/office-meeting-room-r1.json`.
 - `change_opening` changes a door, a window or a bare opening of a finished building, with its hole: `by_mm` `[x, y]` along the wall, `sill_mm` above the bottom of
   the wall, `width_mm` and `height_mm`, any of them in one step, and one step for each door or window. When the width changes its middle stays, or with `keep` the side at
-  that end of the wall (`"west"`). The hole in another leaf of the wall right behind it follows. Plain boxes and doors made by `opening` can get another
-  size; other shapes can only be moved. See `jobs/samples/office-larger-window-r1.json`.
+  that end of the wall (`"west"`). The hole in another leaf of the wall right behind it follows. Frames, bars and handles keep
+  their size, the glass and the leaf between them grow or shrink in proportion, and a door's handle stays at its height; when several windows share one shape, only the one
+  asked for changes. A shape with an arch, a diagonal bar or separate parts can only be moved. See `jobs/samples/office-larger-window-r1.json` and, for framed ones,
+  `jobs/samples/office-framed-window-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.

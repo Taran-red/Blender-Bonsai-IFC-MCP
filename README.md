@@ -154,7 +154,8 @@ far: a typed steel column.
 - Taking out walls: whole, straight inside walls. Rooms with different floor or ceiling heights can't be joined. Whether the wall carried anything is not
   checked, only what stood on it and whether the model calls it load-bearing.
 - Putting in walls: one straight wall per job, square to a wall of the room, with a level top (not up into a pitched roof). The model needs room objects.
-- Doors and windows: in straight walls only. A window with frames of its own from another program can be moved, but not resized.
+- Doors and windows: in straight walls only. A framed window or a panelled door from another program keeps its frame, bars and handles when it gets another size; one with
+  an arch, a diagonal bar or separate parts can only be moved.
 - Another storey: on top only, a copy of the top storey, one per job. The stair up to it is a step of its own. Walls that run up into the roof in one piece, a flat
   roof between parapets and a top storey without a floor slab are refused. Whether the walls and foundations below carry another storey is not checked.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by

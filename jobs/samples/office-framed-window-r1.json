@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "job_id": "office-framed-window-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Another size for a framed window and a panelled door from another program: the frame, the bar and the handle keep their size, the glass and the leaf grow, and the other window with the same shape stays as it is.",
+  "parameters": {},
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/small-office-framed.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "change_opening",
+      "element": {
+        "query": "IfcWindow, Name=\"Fixed:Window W2\""
+      },
+      "by_mm": [
+        -250,
+        0
+      ],
+      "width_mm": 2000,
+      "sill_mm": 600,
+      "height_mm": 1500
+    },
+    {
+      "op": "change_opening",
+      "element": {
+        "query": "IfcDoor, Name=\"Single-Flush:Door D1\""
+      },
+      "width_mm": 1200,
+      "keep": "west",
+      "height_mm": 2300
+    }
+  ],
+  "outputs": {
+    "model": "small-office-framed-window.ifc",
+    "preview": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcWindow": 2,
+      "IfcDoor": 1
+    }
+  }
+}

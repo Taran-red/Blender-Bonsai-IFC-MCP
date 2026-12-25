@@ -11,6 +11,7 @@ import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
+import framed
 from elements import curve_of, door_shape, extruded, model_units, num
 from moves import meshes
 from takeout import _wall
@@ -44,7 +45,7 @@ class Change:
         if curve_of(ifc, self.host):
             raise ValueError(f"{_name(el)} is in {_name(self.host)}, a curved wall: this step works in straight walls only")
         self.m = _wall(ifc, self.host)
-        self.f, self.wall = self.m.f, _name(self.host)
+        self.f, self.wall, self.lost = self.m.f, _name(self.host), []
         self.at = self._box(self.hole)
         self.leaves = [(self.host, self.hole), *self._behind()]
 
@@ -214,8 +215,8 @@ class Change:
 
     def _bigger(self, x, low, high):
         """What to do to give x its new size: called after it has been moved with its low corner."""
-        if any(r.RelatedObjects for r in x.IsDecomposedBy) or x.Representation.Representations[1:]:
-            raise ValueError(self._own_shape(x))
+        if any(r.RelatedObjects for r in x.IsDecomposedBy):
+            raise ValueError(self._own_shape(x, "it is made of separate parts"))
         rep, m = x.Representation.Representations[0], np.array(up.get_local_placement(x.ObjectPlacement), float)[:3, :3]
         v, tri = meshes([x], world=False)[x.id()]
         lo, hi = v.min(0), v.max(0)
@@ -228,14 +229,15 @@ class Change:
             raise ValueError(f"{_name(x)} would have no size left")
         faces = np.abs(v[:, None] - np.array([lo, hi])[None]).min(1).max()
         c = np.einsum("ij,ij->i", v[tri[:, 0]], np.cross(v[tri[:, 1]], v[tri[:, 2]])).sum() / 6
-        if square and len(rep.Items) == 1 and faces < 0.01 and abs(abs(c) - np.prod(hi - lo)) < 1e-4 * np.prod(hi - lo):
+        alone = len(x.Representation.Representations) == 1
+        if square and alone and len(rep.Items) == 1 and faces < 0.01 and abs(abs(c) - np.prod(hi - lo)) < 1e-4 * np.prod(hi - lo):
             a, b = lo.copy(), hi + more
             if back:
                 a, b = lo - more * (np.arange(3) == along), hi + more * (np.arange(3) == high_)
             return lambda: self._put(x, rep, [extruded(self.ifc, [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]], b[2] - a[2], origin=(0, 0, a[2]))], "SweptSolid")
-        made_by = self._swings(x, rep, v, hi - lo) if square and (along, deep, high_) == (0, 1, 2) and np.abs(lo).max() < 0.01 else None
+        made_by = self._swings(x, rep, v, hi - lo) if square and (along, deep, high_) == (0, 1, 2) and np.abs(lo).max() < 0.01 and alone else None
         if made_by is None:
-            raise ValueError(self._own_shape(x))
+            return self._stretched(x, v, tri, along, high_, more, back, square, low, high)
 
         def hang():
             size = hi - lo + more
@@ -248,8 +250,33 @@ class Change:
             self.ifc.remove(made)
         return hang
 
-    def _own_shape(self, x):
-        return (f"{_name(x)} has a shape of its own, which can't get another size without being distorted. It can be moved; for another size, "
+    def _stretched(self, x, v, tri, along, high_, more, back, square, low, high):
+        """A shape from another program: its frame and handles keep their size (framed.py)."""
+        if not square:
+            raise ValueError(self._own_shape(x, "it stands at an angle in its wall"))
+        try:
+            s = framed.Stretch(self.ifc, v, tri, along, high_, (more[along], more[high_]), back, x.is_a("IfcDoor"))
+        except framed.Own as why:
+            raise ValueError(self._own_shape(x, why)) from None
+        for warp, k, word in zip(s.warps, (0, 2), ("wide", "high")):
+            if warp.least is not None:
+                hole = self.at[1][k] - self.at[0][k] - np.ptp(v[:, warp.axis])
+                raise ValueError(f"{_name(x)} would have no room left between its frame and bars: it has to be at least {np.ceil(warp.least + hole - 0.01):.0f} mm {word}")
+        old = x.Representation
+        try:
+            reps = [(r, s.shape(r)) for r in old.Representations]
+        except framed.Own as why:
+            raise ValueError(self._own_shape(x, why)) from None
+
+        def give():
+            self.lost += [f"{x.Name or x.GlobalId}: {r.RepresentationIdentifier}" for r, new in reps if new is None]
+            x.Representation = self.ifc.createIfcProductDefinitionShape(old.Name, old.Description, [new for _, new in reps if new is not None])
+            if not self.ifc.get_total_inverses(old):
+                ue.remove_deep2(self.ifc, old)
+        return give
+
+    def _own_shape(self, x, why):
+        return (f"{_name(x)} has a shape of its own that can't get another size: {why}. It can be moved; for another size, "
                 "remove it and its opening and make a new one with `opening`")
 
     def _swings(self, x, rep, v, size):
@@ -297,7 +324,7 @@ def _cut(t, axis, sign, limit):
 
 
 def change_opening(ifc, res, f):
-    """{"opening", "wall", "fills", "leaves"}: GlobalIds of the hole, its wall, what is in it, and all walls changed."""
+    """{"opening", "wall", "fills", "leaves"}: GlobalIds of the hole, its wall, what is in it, and all walls changed; "lost": symbols that couldn't follow."""
     c = Change(ifc, res.element(f["element"]))
     val = lambda k: num(res, f[k]) if k in f else None  # noqa: E731
     low, high = c.ask([num(res, v) for v in f.get("by_mm", (0, 0))], val("width_mm"), val("height_mm"), val("sill_mm"), f.get("keep", "middle"))
@@ -305,4 +332,5 @@ def change_opening(ifc, res, f):
         raise ValueError(f"nothing would change: {_name(c.el)} is there already, at that size")
     c.fits(low, high)
     fills = c.carry_out(low, high)
-    return {"opening": c.hole.GlobalId, "wall": c.host.GlobalId, "fills": [x.GlobalId for x in fills], "leaves": [w.GlobalId for w, _ in c.leaves]}
+    return {"opening": c.hole.GlobalId, "wall": c.host.GlobalId, "fills": [x.GlobalId for x in fills], "leaves": [w.GlobalId for w, _ in c.leaves],
+            "lost": c.lost}

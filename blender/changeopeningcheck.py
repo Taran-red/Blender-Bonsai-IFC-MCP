@@ -80,6 +80,64 @@ def _off(face, was, now, want):
     return out
 
 
+def _steps(x):
+    """Where the edges of a shape are along one direction, from its low side."""
+    x = np.sort(x - x.min())
+    return x[np.r_[True, np.diff(x) > 0.05]]
+
+
+def _pieces(face, m):
+    """The separate parts of a mesh in the wall's directions: [(from, to, points)]."""
+    q = np.c_[m["v"][:, :2] @ face.u, m["v"][:, :2] @ face.n, m["v"][:, 2]]
+    _, same = np.unique(np.round(q, 1), axis=0, return_inverse=True)
+    label = np.arange(same.max() + 1)
+    tri = same.reshape(-1)[m["t"]]
+    while True:
+        least, was = label[tri].min(1), label.copy()
+        for k in range(3):
+            np.minimum.at(label, tri[:, k], least)
+        if (label == was).all():
+            break
+    label = label[same.reshape(-1)]
+    return [(q[label == k].min(0), q[label == k].max(0), q[label == k]) for k in np.unique(label)]
+
+
+def _drawn(face, was, now):
+    """Frames, bars and handles are as thick as before, the panes between them shared the change in proportion, and a door's handle is at its old height."""
+    out, door = [], was["class"].startswith("IfcDoor")
+    for word, pick in (("along", lambda m: m["v"][:, :2] @ face.u), ("up", lambda m: m["v"][:, 2]), ("across", lambda m: m["v"][:, :2] @ face.n)):
+        a, b = _steps(pick(was)), _steps(pick(now))
+        if len(a) != len(b):
+            out.append(f"its parts are in other places than before ({word})")
+        elif len(a) > 2:
+            p, q = np.diff(a), np.diff(b)
+            thick = (p <= 100) & (np.abs(p - q) > NEAR)
+            out += [f"a part of {p[i]:.0f} mm is {q[i]:.0f} mm now ({word})" for i in np.flatnonzero(thick)[:3]]
+    (lo, hi), (lo2, hi2) = face.span(was), face.span(now)
+    small = lambda q: (q[1] - q[0])[[0, 2]].max() < 250  # noqa: E731
+    old, new = _pieces(face, was), _pieces(face, now)
+    for word, k in (("wide", 0), ("high", 2))[:1 if door else 2]:  # a door grows in height above its handle only
+        a, b = [np.concatenate([p[2][:, k] for p in ps if not small(p)] or [np.zeros(1)]) for ps in (old, new)]
+        p, q = np.diff(_steps(a)), np.diff(_steps(b))
+        pane = p > 120
+        if len(p) == len(q) and pane.sum() > 1:
+            due = p[pane] / p[pane].sum() * q[pane].sum()
+            i = np.abs(q[pane] - due).argmax()
+            if abs(q[pane][i] - due[i]) > 2 * NEAR:
+                out.append(f"a pane is {q[pane][i]:.0f} mm {word}, but should be {due[i]:.0f}: a bar between the panes is out of place")
+    a, b = [p for p in old if small(p)], [p for p in new if small(p)]
+    size = lambda ps: np.array(sorted(tuple(np.round(p[1] - p[0], 1)) for p in ps)).reshape(-1, 3)  # noqa: E731
+    if len(a) == len(b) and len(a) and np.abs(size(a) - size(b)).max() > NEAR:
+        out.append("a handle or other small part has another size than before")
+    if door and len(a) == len(b):
+        up_ = lambda ps, z: np.sort([p[0][2] - z for p in ps])  # noqa: E731
+        p, q = up_(a, lo[2]), up_(b, lo2[2])
+        low = p < 1200
+        if low.any() and np.abs(p - q)[low].max() > NEAR:
+            out.append(f"its handle is {np.abs(p - q)[low].max():.0f} mm higher or lower than before")
+    return out
+
+
 def _room(model, face, box):
     """The rooms that a hole opens into."""
     (a, n0, z0), (b, n1, z1) = box
@@ -134,6 +192,8 @@ def compare(model, after, steps, rows, free=()):
                 bad += [f"{m['name']} {x}" for x in _off(face, m, n, want)]
                 if len(m["v"]) != len(n["v"]):
                     bad.append(f"{m['name']} has another shape than before, not just another size")
+                else:
+                    bad += [f"{m['name']}: {x}" for x in _drawn(face, m, n)]
             called = m["name"] if m is not None else name
             if a["opens"] != b["opens"] or np.abs(a["faces"] - b["faces"]).max() > 1e-4:
                 bad.append(f"{called} opens another way than before")
