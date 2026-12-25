@@ -835,6 +835,50 @@
                 "this"
               ],
               "description": "Whether walls in line above and below come along. Left out: they do for outside walls only."
+            },
+            "part": {
+              "description": "Move only this part of the wall, as a bay or a recess: the wall is cut, and an end wall as thick as the wall closes each side. For one wall, in the job's last move_wall.",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "from_mm": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "to_mm": {
+                      "$ref": "#/$defs/num"
+                    }
+                  },
+                  "required": [
+                    "from_mm",
+                    "to_mm"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The model's X where the part begins and ends, end walls included (Y for a wall that runs along Y)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "$ref": "#/$defs/ref"
+                    }
+                  },
+                  "required": [
+                    "room"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The part along this room (IfcSpace), so that the room changes over its whole side."
+                }
+              ]
+            },
+            "take": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ref"
+              },
+              "minItems": 1,
+              "maxItems": 200,
+              "description": "What stands at the wall and moves by the same distance: columns, equipment, pipes, furniture, each with its parts. Everything not named stays."
             }
           },
           "required": [

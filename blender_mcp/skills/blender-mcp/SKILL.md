@@ -53,7 +53,12 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     yourself). Find the wall with `query_ifc` and work out the direction: the east wall of a room moves by `[1000, 0]`. Refused with the reason: a window
     in the way, a curved or slanting wall that meets it, a roof that would need another shape. Tell the user what `changes` in the `moves` check says
     (rooms first, old and new size; all of it in `changes.csv`) and every warning. A column inside the wall goes along and a level beam that ends on it
-    gets longer; what only stands against the wall (columns, equipment, pipes, furniture) stays, and the warning names it.
+    gets longer; what only stands against the wall (columns, equipment, pipes, furniture) stays, and the warning names it. When the user wants it to
+    come along, name it in `take`; a pipe that joins something else then loses that joint, so look at both ends first.
+  - `move_wall` with `part` ("make only this room deeper", "set the front door back"): a bay or a recess in one wall. `{"room": ref}` for the stretch
+    along a room, or `{"from_mm", "to_mm"}` in the model's X (Y for a wall along Y), the two end walls included, so the clear width is two wall
+    thicknesses less for a bay, seen from inside. One per job, as its last `move_wall`. Under a pitched roof only with `storeys: "this"` on a storey below;
+    tell the user that such a bay has no roof yet. Refusals give the value of `from_mm` or `to_mm` that works.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
   - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,
@@ -240,7 +245,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 ## 4. Validation (always write one)
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
-every product with geometry, previews render and aren't blank, and every inserted STEP part has its source's shape, size and place (`step_parts`). After a `move_wall`, `moves` compares every corner of the building with the opened model: what should have moved did, nothing else changed. Columns, beams, stairs, railings, roofs, pipes and slab openings the job makes are measured
+every product with geometry, previews render and aren't blank, and every inserted STEP part has its source's shape, size and place (`step_parts`). After a `move_wall`, `moves` compares every corner of the building with the opened model: what should have moved did, nothing else changed; for a part of a wall also each new piece and end wall. Columns, beams, stairs, railings, roofs, pipes and slab openings the job makes are measured
 in the finished model (`columns`, `beams`, `stairs`, `railings`, `roofs`, `pipes`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`

@@ -81,12 +81,9 @@ def _in_line(a, b):
         and -BETWEEN <= part(2) <= 50
 
 
-def _step(model, new, step):
-    """The model one step on: {GlobalId: vertices}, with the walls that go along. Pitched roofs keep their old corners."""
-    by = step["by"]
-    q = {g: _along(m["v"], by) for g, m in model.items()}
-    box = {g: (p.min(0), p.max(0)) for g, p in q.items()}
-    goes, sides, problems = {g: None for g in step["walls"]}, {}, []
+def _goes(model, new, step, box):
+    """The walls that move, with those in line on other storeys: {wall: the one it follows}, {wall: its outer side}."""
+    by, goes, sides = step["by"], {g: None for g in step["walls"]}, {}
     for g in step["walls"]:
         f = _floors(model, g, by)
         sides[g] = None if f is None else (1 if f[0] < 0.2 <= f[1] else -1 if f[1] < 0.2 <= f[0] else 0)
@@ -101,10 +98,19 @@ def _step(model, new, step):
                 if step.get("storeys") == "all" or sides[g] or (sides[g] is None and went):
                     goes[o], sides[o] = g, sides[g]
                     todo.append(o)
+    return goes, sides
+
+
+def _step(model, new, step):
+    """The model one step on: {GlobalId: vertices}, with the walls that go along. Pitched roofs keep their old corners."""
+    by, take = step["by"], set(step.get("take", ()))
+    q = {g: _along(m["v"], by) for g, m in model.items()}
+    box = {g: (p.min(0), p.max(0)) for g, p in q.items()}
+    goes, sides = _goes(model, new, step, box)
     d = np.array([*by, 0.0], float)
     out = {}
     for g, m in model.items():
-        if g in goes or m["host"] in goes:
+        if g in goes or m["host"] in goes or g in take:
             out[g] = m["v"] + d
             continue
         out[g] = m["v"]
@@ -192,12 +198,30 @@ def _apart(want, m):
     return float(max(_off(u, m["v"], m["t"]).max(), _off(k, want, m["old_t"]).max()))
 
 
-def compare(old, new, steps, leave=()):
-    """old, new: measure() of the model before and after. steps: [{"walls": [GlobalId], "by": (dx, dy), "storeys"?}].
-    leave: GlobalIds that other steps of the job changed on purpose. Returns {"problems", "along", "changed"}."""
+def compare(old, new, steps, leave=(), fresh=()):
+    """old, new: measure() of the model before and after. steps: [{"walls": [GlobalId], "by": (dx, dy), "storeys"?, "take"?:
+    [GlobalId], "part"?: {"from", "to"} or {"room"}}], one with a part last. leave: GlobalIds that other steps of the job
+    changed on purpose. fresh: the walls that moving a part made. Returns {"problems", "along", "changed", "fresh"}."""
     problems, now = [], {g: dict(m) for g, m in old.items()}
-    along, shifts = {}, []
+    along, shifts, shapes, known = {}, [], {}, {}
     for step in steps:
+        if "part" in step:
+            import partcheck
+            box = {g: (p.min(0), p.max(0)) for g, m in now.items() for p in [_along(m["v"], step["by"])]}
+            goes, sides = _goes(now, new, step, box)
+            want = partcheck.expect(now, step, goes, sides)
+            along.update({g: w for g, w in goes.items() if w is not None})
+            known, number, wrong = partcheck.match(want, new, fresh, step["by"])
+            problems += wrong
+            for g, i in want["in"].items():
+                if g in new and i in number and new[g]["host"] != number[i]:
+                    problems.append(f"{old[g]['name']} doesn't belong to the piece of wall it lies in")
+            for g, v in want["moved"].items():
+                now[g]["v"] = v
+            for g in step.get("take", ()):
+                now[g]["v"] = old[g]["v"] + np.array([*step["by"], 0.0])
+            shapes = {g: (s, step["by"]) for g, s in want["shapes"].items() if g not in step.get("take", ())}
+            continue
         to, goes, sides = _step(now, new, step)
         along.update({g: w for g, w in goes.items() if w is not None})
         shifts.append((step, goes, sides, {g: dict(m) for g, m in now.items()}))
@@ -218,6 +242,8 @@ def compare(old, new, steps, leave=()):
             foot = lambda v: v[v[:, 2] < v[:, 2].min() + 1]  # noqa: E731
             a, b = foot(want), foot(got["v"])
             off = max(np.linalg.norm(a[:, None] - b[None], axis=2).min(1).max(), np.linalg.norm(a[:, None] - b[None], axis=2).min(0).max())
+        elif g in shapes:
+            still, off = False, partcheck.apart(shapes[g][0], got, shapes[g][1])
         else:
             off = _apart(want, got)
         if off > NEAR:
@@ -225,7 +251,7 @@ def compare(old, new, steps, leave=()):
             problems.append(f"{m['name']} {what} ({off:.0f} mm off)")
     problems += _roof(old, new, shifts, leave)
     changed += [g for g, m in old.items() if m["tilted"] and g in new and not _same(m["v"], new[g]["v"])]
-    return {"problems": problems, "along": along, "changed": changed}
+    return {"problems": problems, "along": along, "changed": changed, "fresh": known}
 
 
 def top_area(m):
@@ -357,9 +383,19 @@ def read_csv(path):
         return {r["GlobalId"]: r for r in csv.DictReader(fh)}
 
 
-def list_problems(rows, old, new, leave=()):
+def list_problems(rows, old, new, leave=(), fresh=()):
     """What is wrong in changes.csv, measured again."""
     out = []
+    for g in fresh:
+        m, r = new[g], rows.get(g)
+        if r is None:
+            out.append(f"{m['name']} is new, but isn't in the list of changes")
+            continue
+        for name, value in zip((*PLACES[3:], *SIZES[3:]), np.r_[m["v"].min(0), np.ptp(m["v"], axis=0)]):
+            if abs(float(r[name]) - value) > 1.0:
+                out.append(f"{m['name']}: {name} says {r[name]}, measured {value:.0f}")
+        if (r["Name"] or g, r["Class"], r["Change"]) != (m["name"], m["class"], "new") or any(r[n] for n in (*PLACES[:3], *SIZES[:3])):
+            out.append(f"{m['name']} ({m['class']}) is new, but is listed as {r['Name']} ({r['Class']}), {r['Change']}")
     for g, m in old.items():
         if m["kind"] == "opening" or g in leave or g not in new:
             continue
@@ -384,4 +420,4 @@ def list_problems(rows, old, new, leave=()):
                 area = shapely.union_all(shapely.polygons(tri[_area(tri) > 1]), grid_size=0.01).area / 1e6
                 if abs(float(r[f"Area_{w}_m2"]) - area) > 0.011:
                     out.append(f"{m['name']}: Area_{w}_m2 says {r[f'Area_{w}_m2']}, measured {area:.2f}")
-    return out + [f"{r['Name']} is in the list of changes, but was never in the model" for g, r in rows.items() if g not in old]
+    return out + [f"{r['Name']} is in the list of changes, but was never in the model" for g, r in rows.items() if g not in old and g not in fresh]

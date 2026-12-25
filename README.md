@@ -115,7 +115,8 @@ quantities; clash checks; drawings (named by the model's TrueNorth, with a north
 and a title block, also as DXF for CAD); STEP export; edits to existing IFC2X3 and IFC4 files; `repeat` and `grid` loops.
 
 **Newest, tested on four buildings:** changing a finished building by moving a wall ("make the living room 1 m wider"): the walls that end at it,
-floors, roof, rooms, doors and windows follow, with a list of every size before and after, and a check that nothing else changed.
+floors, roof, rooms, doors and windows follow, with a list of every size before and after, and a check that nothing else changed. A part of a wall
+moves too, as a bay or a recess ("make only this room 1 m deeper", "set the front door back"), and named equipment or furniture can go along.
 
 **New, tested on one plant room:** steel pipe runs (DN15 to DN300) between equipment, with long radius bends, tees, reducers
 at the nozzles, flanged valves (gate, globe, ball, check), round holes through the walls and floors they cross, and PN16 or class 150 flanges; clearance zones beside equipment; the pipe list. They check **fit and connection only**.
@@ -136,9 +137,10 @@ far: a typed steel column.
   its own line or notched over a support. No spiral or winding stairs, dormers
   or roof windows. Railings come in one style (square posts, a top rail, upright balusters), go on stairs made in the same
   job or along straight-sided paths on a level floor, and have no wall-mounted handrails. A roof's wings share its pitch and eaves height.
-- Moving walls: straight upright walls, moved square to themselves, over their whole length (no jogs). A curved or slanting wall that meets the
+- Moving walls: straight upright walls, moved square to themselves. Part of a wall moves only when the wall is a plain rectangle, one part per job, and not
+  under a pitched roof unless one storey below it moves alone; a bay under an upper storey gets no roof of its own. A curved or slanting wall that meets the
   moved one, a sloping or slanting beam that ends on it, a shed roof across its slope, and a roof that would need more or fewer sides are refused. Foundations,
-  pipes, equipment and furniture stay where they are; what stood against the wall is named. Sizes stored by other programs under their own names aren't updated, and the result says so.
+  pipes, equipment and furniture stay where they are unless the job names them; what stood against the wall is listed. Sizes stored by other programs under their own names aren't updated, and the result says so.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by
   name is HEA, HEB and IPE; other series need their sizes.
 - Pipe design: no pressure, flow, stress or insulation, and no slope, gaskets or bolts. A run

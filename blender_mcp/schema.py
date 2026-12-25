@@ -434,6 +434,14 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: move_wall comes right after open_model, before {', '.join(before)}: the check compares with the model as it was opened")
             if [_number(c, job["parameters"]) for c in f["by_mm"]] == [0, 0]:
                 problems.append(f"{where}: by_mm is zero, so nothing would move")
+            if "part" in f:
+                if len(f["walls"]) > 1:
+                    problems.append(f"{where}: part is for one wall; name only that one in walls")
+                if any(o["op"] == "move_wall" for o in features[i + 1:]):
+                    problems.append(f"{where}: moving part of a wall has to be the job's last move_wall; do the others before it, or in a job on the result")
+                ends = [_number(f["part"].get(k), job["parameters"]) for k in ("from_mm", "to_mm")]
+                if ends[0] is not None and ends[0] == ends[1]:
+                    problems.append(f"{where}: part: from_mm and to_mm are the same place")
         if f["op"] == "opening" and isinstance(f.get("fill"), dict):
             fill = f["fill"]
             if "operation_type" in fill and fill.get("ifc_class") != "IfcDoor":

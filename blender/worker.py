@@ -242,7 +242,8 @@ def op_move_wall(f_):
     if not _before:
         _before.update(moves.snapshot(ifc))
     changed = moves.move_wall(ifc, res, aliases["body"], f_)
-    native.setdefault("moved", []).extend(e.GlobalId for e in changed)
+    native.setdefault("moved", []).extend(e.GlobalId for e in changed if hasattr(e, "GlobalId"))
+    native.setdefault("new_walls", []).extend(e.GlobalId for e in changed if e.is_a("IfcWall") and e.GlobalId not in _before)
 
 
 def finish_moves():

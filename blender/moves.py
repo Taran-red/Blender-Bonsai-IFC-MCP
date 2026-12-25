@@ -250,7 +250,7 @@ def _storey(el):
 
 class Move:
     def __init__(self, ifc, walls, by, storeys=None):
-        self.ifc, self.f, self.tol, self.stuck = ifc, Frame(by), TOL, []
+        self.ifc, self.f, self.tol, self.stuck, self.skip = ifc, Frame(by), TOL, [], set()  # skip: what the job takes along itself
         self.els = [e for c in ("IfcElement", "IfcSpace") for e in ifc.by_type(c)
                     if e.Representation and not e.is_a("IfcFeatureElement")]
         self.mesh = meshes(self.els)
@@ -367,16 +367,14 @@ class Move:
                         raise ValueError(f"{self.name(e)} runs on in line with {self.name(w)}: move both in the same step (`walls`)")
         shift, resize = list(self.walls), []
         for e in self.els:
-            if e.id() in self.moving:
+            if e.id() in self.moving or e.id() in self.skip:
                 continue
             if _kind(e, UPRIGHT) and self._stands_in(e):
                 shift.append(e)
             elif _kind(e, (*WALLS, *FLAT, *ENDS, "IfcSpace")) and not self._sloping(e):
                 resize += self._ends_at(e)
         resize += self._roofs()
-        for e in self.stuck:
-            if all(s.el.id() != e.id() for s in resize):
-                raise ValueError(f"{self.name(e)} meets the wall at an angle or in a curve, and can't follow it: remove it first and build it again after the move")
+        self._left_behind(resize)
         self._windows(resize)
         for s in resize:
             try:
@@ -390,6 +388,11 @@ class Move:
         for e in shift:
             self._place(e, self.f.by, holes=1.0)
         return [*shift, *touched.values()]
+
+    def _left_behind(self, resize):
+        for e in self.stuck:
+            if all(s.el.id() != e.id() for s in resize):
+                raise ValueError(f"{self.name(e)} meets the wall at an angle or in a curve, and can't follow it: remove it first and build it again after the move")
 
     def _stands_in(self, e):
         b = self.box[e.id()]
@@ -681,7 +684,41 @@ def move_wall(ifc, res, body, f):
     by = [float(res.value(c)) for c in f["by_mm"]]
     if math.hypot(*by) < 1:
         raise ValueError("by_mm is less than 1 mm")
-    return Move(ifc, walls, by, f.get("storeys")).run()
+    if "part" in f:
+        from wallparts import PartMove
+        part = f["part"]
+        move = PartMove(ifc, walls, by, f.get("storeys"), {"room": res.element(part["room"])} if "room" in part else {k: float(res.value(v)) for k, v in part.items()})
+    else:
+        move = Move(ifc, walls, by, f.get("storeys"))
+    take = taken(ifc, [res.element(e) for e in f.get("take", [])])
+    move.skip = {e.id() for e in take}
+    changed = move.run()
+    for e in take:
+        move._place(e, move.f.by, holes=1.0)
+    return [*changed, *take]
+
+
+def taken(ifc, els):
+    """What the job takes along with the wall: each element with its parts and its pipe or cable connections."""
+    out = {}
+    todo = list(els)
+    for e in els:
+        name = f"'{e.Name or e.GlobalId}'"
+        if e.is_a("IfcWall"):
+            raise ValueError(f"take: {name} is a wall; name walls that move together under `walls`")
+        if not e.is_a("IfcElement") or e.is_a("IfcSlab") or e.is_a("IfcRoof") or e.is_a("IfcCovering"):
+            raise ValueError(f"take: {name} is a {'room' if e.is_a('IfcSpace') else 'slab or finish' if e.is_a('IfcElement') else e.is_a()}, which follows the wall by itself or not at all")
+        if e.is_a("IfcFeatureElement") or getattr(e, "FillsVoids", ()):
+            raise ValueError(f"take: {name} goes with its wall already")
+    while todo:
+        e = todo.pop()
+        if e.id() in out:
+            continue
+        out[e.id()] = e
+        for rel in (*getattr(e, "IsDecomposedBy", ()), *getattr(e, "IsNestedBy", ())):
+            todo += [x for x in rel.RelatedObjects if x.is_a("IfcProduct")]
+        todo += [r.RelatingPort for r in getattr(e, "HasPorts", ())]
+    return [e for e in out.values() if e.ObjectPlacement]
 
 
 # ---- before and after
@@ -733,6 +770,12 @@ def write_changes(ifc, before, path):
             said.append((2, f"{name}: {' x '.join(map(_n, a))} -> {' x '.join(map(_n, b))} mm"))
         else:
             said.append((1, f"{name}: moved {np.linalg.norm(went):.0f} mm"))
+    for guid in after.keys() - before.keys():
+        el, (w, area2) = ifc.by_guid(guid), after[guid]
+        storey, size = _storey(el), np.ptp(w, axis=0)
+        rows.append([guid, el.is_a(), el.Name or "", storey.Name or "" if storey is not None else "", "new", *[""] * 3, *map(_n, w.min(0)), *[""] * 3, *map(_n, size),
+                     "", "" if area2 is None else f"{area2:.2f}"])
+        said.append((3, f"{el.Name or guid}: new wall, {' x '.join(map(_n, size))} mm"))
     rows.sort(key=lambda r: (r[3], r[1], r[2], r[0]))
     with open(path, "w", newline="", encoding="utf-8") as fh:
         csv.writer(fh).writerows([COLUMNS, *rows])

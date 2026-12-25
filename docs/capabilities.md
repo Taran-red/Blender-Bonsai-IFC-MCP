@@ -52,6 +52,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | `office-window-r1` | A window cut into the office's metre-unit wall, door/window fill recorded correctly for IFC2X3 |
 | `office-skid-r2`, `-r3` | The skid and an inch-unit flange inserted into the office: mm and inch converted to metres, volumes within 0.05 %, flange 229 × 229 × 60 mm. `-r3` places the skid by parameters and turns the flange −90° about Y onto the nozzle: its corner lands on the nozzle end, with no clash |
 | `office-qto-r1` | 19 elements, 143 quantities written to the model and to CSV |
+| `office-wider-r1` | The east wall 1 m out on both storeys: room 102 from 26.2 to 32.6 m², floors and walls follow, nothing else changes |
+| `office-deeper-room-r1` | Only room 102's part of the north wall 1 m out, on both storeys, with its window: 4 new pieces of wall, room from 26.2 to 30.3 m², both floors with the same corner. Seven faults planted in the result were all named |
 | `turned-house-r1` | A house turned 30°: a hip roof with two wings, a curved outer wall with a window, dimensions that follow the walls, every title block field filled. One warning, as intended: the curved wall stands out past the roof |
 | `office-drawings-r1` | 8 drawings at 1:100; every cut element 0 mm off; room areas 32.64 and 26.24 m² as modelled |
 

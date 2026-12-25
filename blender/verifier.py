@@ -121,30 +121,50 @@ def c_moves():
     """Moved walls: every corner of the opened model where it should be now (movecheck.py), changes.csv measured again, nothing
     running into a changed element that didn't before. What stood against a moved wall and stayed is a warning."""
     import movecheck as mc
+    import partcheck
     base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
     old, new, removed = mc.measure(base), mc.measure(ifc), set(native.get("removed", []))
     old = {g: m for g, m in old.items() if g not in removed and not (g not in new and m["host"] in removed)}
     steps, leave, last = [], set(), max(i for i, f in enumerate(job["features"]) if f["op"] == "move_wall")
     for i, f in enumerate(job["features"]):
         if f["op"] == "move_wall":
-            steps.append({"walls": [res.element(w).GlobalId for w in f["walls"]], "by": [float(res.value(c)) for c in f["by_mm"]], "storeys": f.get("storeys")})
+            steps.append({"walls": [res.element(w).GlobalId for w in f["walls"]], "by": [float(res.value(c)) for c in f["by_mm"]], "storeys": f.get("storeys"),
+                          "take": [g for e in f.get("take", []) for g in with_parts(base.by_guid(res.element(e).GlobalId)) if g in old]})
+            if "part" in f:
+                steps[-1]["part"] = {"room": res.element(f["part"]["room"]).GlobalId} if "room" in f["part"] else \
+                    {k: float(res.value(f["part"][k + "_mm"])) for k in ("from", "to")}
         elif i > last and f["op"] in ("place", "api"):
             leave |= {e.GlobalId for e in named_in(f) if hasattr(e, "GlobalId")}
-    found = mc.compare(old, new, steps, leave)
-    problems = found["problems"] + mc.list_problems(mc.read_csv(folder / "changes.csv"), old, new, leave)
-    changed = set(found["changed"])
-    moved_ids.update(ifc.by_guid(g).id() for g in changed if ifc.by_guid(g).is_a("IfcElement"))
-    was, now = meetings(base, changed, old), meetings(ifc, changed, old)
-    name = lambda g: old[g]["name"]  # noqa: E731
-    problems += [f"{name(a)} now runs into {name(b)}" for a, b in sorted(now["into"] - was["into"])]
-    went = {w for s in steps for w in s["walls"]} | set(found["along"])
-    left = sorted({(o, g) for a, b in was["near"] - now["near"] for g, o in ((a, b), (b, a)) if g in went and o not in changed})
+    fresh = [g for g in native.get("new_walls", []) if g in new]
+    found = mc.compare(old, new, steps, leave, fresh)
+    problems = found["problems"] + mc.list_problems(mc.read_csv(folder / "changes.csv"), old, new, leave, fresh)
+    changed = {*found["changed"], *fresh}
+    took = {g for s in steps for g in s["take"]}
+    moved_ids.update(ifc.by_guid(g).id() for g in changed - took if ifc.by_guid(g).is_a("IfcElement"))
+    every = {**new, **old}
+    was, now = meetings(base, changed, every), meetings(ifc, changed, every)
+    name = lambda g: every[g]["name"]  # noqa: E731
+    problems += [f"{name(a)} now runs into {name(b)}" for a, b in sorted(now["into"] - was["into"])
+                 if partcheck.newly_into((a, b), old, found["fresh"])]
+    went = {w for s in steps for w in s["walls"]} | set(found["along"]) | took
+    held = {x for p in now["near"] for g, x in (p, p[::-1]) if g in found["fresh"]}  # stands against what is left of the wall, or an end wall
+    left = sorted({(o, g) for a, b in was["near"] - now["near"] for g, o in ((a, b), (b, a)) if g in went and o not in changed and not (o in held and g not in took)})
     warnings = [f"{name(o)} stood against {name(g)}, which moved; it stayed where it was" for o, g in left]
     for g in changed:
         problems += stale_quantities(ifc.by_guid(g), new[g])
     warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
-    return not problems, {"moved_along": [name(g) for g in found["along"]], "changed": len(changed), "changes": native.get("changes", [])[:40],
+    return not problems, {"moved_along": [name(g) for g in found["along"]], "changed": len(changed), **({"new_walls": len(fresh)} if fresh else {}), "changes": native.get("changes", [])[:40],
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:15]} if warnings else {})}
+
+
+def with_parts(e):
+    """GlobalIds of an element and of everything it is made of."""
+    out, todo = [], [e]
+    while todo:
+        x = todo.pop()
+        out.append(x.GlobalId)
+        todo += [y for rel in (*getattr(x, "IsDecomposedBy", ()), *getattr(x, "IsNestedBy", ())) for y in rel.RelatedObjects]
+    return out
 
 
 def named_in(value):

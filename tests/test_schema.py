@@ -200,6 +200,29 @@ def test_a_wall_move_comes_before_other_changes():
     assert any("move_wall comes right after open_model, before column" in p for p in check(moving(slab))), check(moving(slab))
 
 
+def with_part(part, **more):
+    job = moving()
+    next(f for f in job["features"] if f["op"] == "move_wall").update(part=part, **more)
+    return job
+
+
+def test_part_of_a_wall_can_move_and_take_things_along():
+    assert check(with_part({"from_mm": 1000, "to_mm": {"sum": [1000, 2000]}}, take=[{"guid": "0" * 22}])) == []
+    assert check(with_part({"room": {"guid": "0" * 22}})) == []
+
+
+def test_a_part_is_a_stretch_or_a_room_of_one_wall():
+    assert check(with_part({"from_mm": 1000})) and check(with_part({"from_mm": 1, "to_mm": 9, "room": {"guid": "0" * 22}}))
+    assert any("from_mm and to_mm are the same" in p for p in check(with_part({"from_mm": 1000, "to_mm": 1000})))
+    assert any("one wall" in p for p in check(with_part({"from_mm": 1000, "to_mm": 3000}, walls=[{"guid": "0" * 22}, {"guid": "1" * 22}])))
+
+
+def test_moving_a_part_is_the_last_move():
+    job = with_part({"from_mm": 1000, "to_mm": 3000})
+    job["features"].append({"op": "move_wall", "walls": [{"guid": "1" * 22}], "by_mm": [500, 0]})
+    assert any("last move_wall" in p for p in check(job)), check(job)
+
+
 def test_a_wall_move_needs_a_finished_building_and_a_distance():
     assert any("by_mm is zero" in p for p in check(moving(by=(0, 0))))
     job = minimal()

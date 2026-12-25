@@ -66,8 +66,13 @@ files in [samples/](../samples)).
 - `move_wall`: change a finished building, e.g. "make the living room 1 m wider". The walls that end at the moved wall, the floors, the roof,
   the rooms and its doors and windows follow; so do the walls in line on other storeys when it is an outside wall. `changes.csv` lists everything that
   changed with its place, size and area before and after. A column inside the wall goes along and a level beam that ends on it gets longer. Pipes, equipment
-  and columns beside the wall stay, and the result names what stood against it.
+  and columns beside the wall stay, and the result names what stood against it, unless `take` lists them: `"take": [{"guid": "..."}]` moves
+  them by the same distance, each with its parts.
   See `jobs/samples/office-wider-r1.json`.
+- `move_wall` with `part` moves only a stretch of one wall, as a bay or a recess: `"part": {"room": {"guid": "..."}}` is the stretch along a room,
+  `"part": {"from_mm": 2000, "to_mm": 5000}` is from one place to another in the model's X (its Y for a wall that runs along Y), end walls included.
+  The wall is cut, an end wall as thick as the wall closes each side, and rooms and floors get the same bay. It has to be the job's last `move_wall`.
+  See `jobs/samples/office-deeper-room-r1.json`.
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
