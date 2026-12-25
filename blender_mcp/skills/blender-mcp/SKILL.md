@@ -81,6 +81,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     wall closes off: a long wall may also shut a bathroom or hall, and taking it out opens those. Then offer `opening` without `fill` between the two rooms
     instead. Report `rooms`, `taken_out` and every warning of the `taken_out` check, and always tell the user that nothing checks whether the wall carried
     anything: an engineer has to, before any work starts.
+  - `split_room` ("make a study out of part of the living room"): `room`, `from` (the wall the new room lies against), `size_mm` (clear width; leave out for two
+    equal rooms), `name` of the wall, `new_room`; right after `open_model`, one per job, not together with `move_wall`, `add_storey` or `remove_wall`. Then the
+    door: `opening` with `host` the step's `as`, `offset_mm` from the wall's west end (south end when it runs north). Without a door nothing leads into the
+    new room. A refusal names what is in the way and the sizes that fit: take the nearest and say so, or ask. Report `rooms` of the `split_room` check: area,
+    doors and windows of each. A room to live or work in without a window is worth telling the user.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
   - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,

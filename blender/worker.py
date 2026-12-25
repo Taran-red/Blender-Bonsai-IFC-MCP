@@ -274,6 +274,17 @@ def op_remove_wall(f_):
         del aliases[k]
 
 
+def op_split_room(f_):
+    import moves
+    import splitroom
+    before = moves.snapshot(ifc)
+    made = native["split_room"] = splitroom.split_room(ifc, res, f_)
+    if "as" in f_:
+        aliases[f_["as"]] = ifc.by_guid(made["wall"])
+    native["changes"] = moves.write_changes(ifc, before, folder / "changes.csv")
+    native["old_quantities"] = moves.requantify(ifc, list(made.values()))
+
+
 def finish_moves():
     """After the last move_wall: the list of changes, and new quantities where the model had some."""
     import moves
@@ -402,7 +413,7 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
-       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "remove_wall": op_remove_wall, "stair": element_op(elements.stair),
+       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "remove_wall": op_remove_wall, "split_room": op_split_room, "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "column": element_op(elements.column), "beam": element_op(elements.beam),
        "pipe": element_op(pipework.pipe),

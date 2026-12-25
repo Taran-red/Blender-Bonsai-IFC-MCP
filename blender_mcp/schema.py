@@ -446,6 +446,18 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: remove_wall and {', '.join(sorted(others & {'move_wall', 'add_storey'}))} each need a job of its own; do one on the result of the other")
             if any(o["op"] == "remove_wall" for o in features[:i]):
                 problems.append(f"{where}: one remove_wall per job: name all the walls under `walls`")
+        if f["op"] == "split_room":
+            others = {o["op"] for o in features}
+            if job["document_type"] != "ifc_edit":
+                problems.append(f"{where}: split_room changes a finished building: put it in a job that opens that model (document_type ifc_edit)")
+            elif {o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "split_room", "remove_wall", "move_wall", "add_storey"}:
+                problems.append(f"{where}: split_room comes right after open_model: the check compares with the model as it was opened")
+            if others & {"move_wall", "add_storey", "remove_wall"}:
+                problems.append(f"{where}: split_room and {', '.join(sorted(others & {'move_wall', 'add_storey', 'remove_wall'}))} each need a job of its own; do one on the result of the other")
+            if any(o["op"] == "split_room" for o in features[:i]):
+                problems.append(f"{where}: one split_room per job; split the next room in a job on the result")
+            if "like" in f and "thickness_mm" in f:
+                problems.append(f"{where}: give like or thickness_mm, not both: a wall to copy, or how thick a plain one is")
         if f["op"] == "move_wall":
             before = sorted({o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "move_wall"})
             if job["document_type"] != "ifc_edit":

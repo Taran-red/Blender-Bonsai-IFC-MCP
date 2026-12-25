@@ -231,6 +231,48 @@ def c_taken_out():
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
 
 
+def c_split_room():
+    """The wall split_room put in and the two rooms it made, against the model as it was opened (splitcheck.py): from wall to wall, the size asked
+    for, both rooms together what the old one was, the list of changes, and that nothing else changed."""
+    import movecheck as mc
+    import splitcheck as sc
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    at = next(i for i, f in enumerate(job["features"]) if f["op"] == "split_room")
+    f, after, made = job["features"][at], job["features"][at + 1:], native["split_room"]
+    in_base = Resolver(base, job["parameters"], {})
+    old, new = sc.read(base), sc.read(ifc)
+    free = {g for x in after if x["op"] in ("place", "api") for e in named_in(x) if hasattr(e, "GlobalId") and e.is_a("IfcElement") for g in with_parts(e)}
+    free |= set(native.get("removed", [])) | ({g for g in {*new["shapes"], *new["in"]} if g not in old["shapes"] and g not in old["in"]} if after else set())
+    free -= {made["wall"], made["room"]}
+    size = in_base.value(f["size_mm"]) if "size_mm" in f else None
+    found = sc.compare(old, new, {"room": in_base.element(f["room"]).GlobalId, "from": in_base.element(f["from"]).GlobalId, "wall": made["wall"], "new": made["room"], "size": size},
+                       mc.read_csv(folder / "changes.csv"), free)
+    problems, warnings = found["problems"], found["warnings"]
+    if made["wall"] in new["shapes"] and made["room"] in new["shapes"]:
+        wall, second = ifc.by_guid(made["wall"]), ifc.by_guid(made["room"])
+        thick = sc.Wall(new["shapes"][made["wall"]]).thick
+        want = in_base.value(f["thickness_mm"]) if "thickness_mm" in f else None
+        if "like" in f:
+            like = in_base.element(f["like"])
+            want = sc.Wall(old["shapes"][like.GlobalId]).thick
+            kinds = [getattr(ue.get_type(x), "GlobalId", None) for x in (like, wall)]
+            if kinds[0] != kinds[1]:
+                problems.append(f"{wall.Name} isn't of the same type as {like.Name}")
+        if want is not None and abs(thick - want) > 1:
+            problems.append(f"{wall.Name} is {thick:.0f} mm thick, not {want:.0f}")
+        if wall.Name != f["name"]:
+            problems.append(f"the new wall is called {wall.Name}, not {f['name']}")
+        if f["new_room"] not in (second.Name, second.LongName):
+            problems.append(f"the new room is called {second.LongName or second.Name}, not {f['new_room']}")
+        if [s.Name for s in ifc.by_type("IfcSpace")].count(second.Name) > 1:
+            problems.append(f"two rooms are called {second.Name}")
+        for e in (wall, second, ifc.by_guid(made["kept"])):
+            problems += stale_quantities(e, new["shapes"][e.GlobalId])
+    warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
+    return not problems, {"rooms": found["rooms"], "changes": native.get("changes", [])[:40],
+                          "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
+
+
 def with_parts(e):
     """GlobalIds of an element and of everything it is made of."""
     out, todo = [], [e]
@@ -2252,6 +2294,8 @@ try:
         check("new_storey", c_new_storey)
     if any(f["op"] == "remove_wall" for f in job["features"]):
         check("taken_out", c_taken_out)
+    if any(f["op"] == "split_room" for f in job["features"]):
+        check("split_room", c_split_room)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:
