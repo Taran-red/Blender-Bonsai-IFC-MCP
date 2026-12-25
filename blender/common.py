@@ -1,4 +1,5 @@
 """Shared by the Blender worker and verifier (runs inside Blender's Python with Bonsai's IfcOpenShell 0.9)."""
+import importlib.util
 import json
 import math
 import sys
@@ -139,10 +140,14 @@ class Resolver:
 
 def enable_bonsai():
     import addon_utils
+    # All Blenders share the packages of their extensions. With refresh_handled=False a failure here (no memory left, say) removes them for
+    # every Blender that is running, so Blender may only look after them when they aren't there yet.
+    there = all(importlib.util.find_spec(name) for name in ("ifcopenshell", "lxml", "shapely"))
     # Bonsai reads its own preferences entry, so it must be registered (default_set); persistent=False keeps it to this process.
-    mod = addon_utils.enable("bl_ext.blender_org.bonsai", default_set=True, persistent=False)
+    mod = addon_utils.enable("bl_ext.blender_org.bonsai", default_set=True, persistent=False, refresh_handled=there)
     if not mod:
-        raise RuntimeError("Bonsai add-on could not be enabled")
+        raise RuntimeError("Bonsai add-on could not be enabled; the lines above say why. When the computer is out of memory, close something "
+                           "or run fewer jobs at once")
     return mod
 
 

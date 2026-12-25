@@ -79,7 +79,8 @@ Each warm Blender process uses about 415 MB of RAM while it waits.
 | Symptom | Fix |
 |---|---|
 | `Blender not found at ...` | Set `BLENDER_MCP_BLENDER` to the full path of `blender.exe` |
-| `Bonsai add-on could not be enabled` | Install Bonsai from *Get Extensions* (step 2); it must come from the official extensions platform |
+| `Bonsai add-on could not be enabled` | Install Bonsai from *Get Extensions* (step 2); it must come from the official extensions platform. If it is installed, the computer probably ran out of memory: close something or run fewer jobs at once |
+| Jobs fail with `No module named 'ifcopenshell'` (or `shapely`, `lxml`) | Another Blender failed while it loaded an add-on, and Blender then removed the packages that all its add-ons share. Close every Blender and start one: it puts them back from its own copies in about a minute |
 | `uv venv` fails with *Missing expected target directory for Python minor version link* | Pass the interpreter's full path: `uv venv --python C:\...\python.exe .venv` (`uv python find 3.12` prints it) |
 | `drawings_renderer: none` | Install Edge or Chrome, or set `BLENDER_MCP_BROWSER`. Only drawings need it |
 | The client shows the server as failed | Run the client's command by hand in a terminal: it should wait silently for input (Ctrl+C to stop). An import error there means `PYTHONPATH` doesn't point at the repository |

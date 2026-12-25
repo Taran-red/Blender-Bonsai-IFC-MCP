@@ -11,6 +11,7 @@ engine edits are always picked up.
 
 stdin closed without a request (the supervisor went away, or it retired this standby) -> exit 0, having done nothing.
 """
+import importlib.util
 import json
 import os
 import runpy
@@ -18,7 +19,9 @@ import sys
 
 import addon_utils
 
-if not addon_utils.enable("bl_ext.blender_org.bonsai", default_set=True, persistent=False):
+# As in common.enable_bonsai: a failure here must not remove the packages that other Blenders are using.
+there = all(importlib.util.find_spec(name) for name in ("ifcopenshell", "lxml", "shapely"))
+if not addon_utils.enable("bl_ext.blender_org.bonsai", default_set=True, persistent=False, refresh_handled=there):
     print("BLENDER_MCP_STANDBY_FAILED bonsai", flush=True)
     raise SystemExit(4)
 import ifcopenshell  # noqa: E402,F401  (already loaded by Bonsai; named so a broken install fails here)
