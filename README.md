@@ -123,6 +123,8 @@ distance or for the size you want ("make the living room 4.5 m wide"): the job w
 the result names what stood on or against the wall.
 **Putting in a wall** ("make a meeting room out of part of this office"): it runs from wall to wall and is a copy of an inside wall that is there, the room
 becomes two with the right areas, and furniture belongs to the room it stands in. A wall that would end on a window or run through a column is refused with the sizes that fit.
+**Changing a door or window** ("move this window 500 mm", "make the door 1 m wide"): it goes along its wall, up or down, or gets another size, always together with
+its hole. What is in the way is named, with how far or how wide it can go. A door or window that any job leaves beside its hole now fails the checks.
 **Another storey** ("put a floor on top") is one step too: the top storey's walls, floor, columns and rooms are copied up with their windows and inner
 doors, and the roof goes up with them.
 
@@ -152,6 +154,7 @@ far: a typed steel column.
 - Taking out walls: whole, straight inside walls. Rooms with different floor or ceiling heights can't be joined. Whether the wall carried anything is not
   checked, only what stood on it and whether the model calls it load-bearing.
 - Putting in walls: one straight wall per job, square to a wall of the room, with a level top (not up into a pitched roof). The model needs room objects.
+- Doors and windows: in straight walls only. A window with frames of its own from another program can be moved, but not resized.
 - Another storey: on top only, a copy of the top storey, one per job. The stair up to it is a step of its own. Walls that run up into the roof in one piece, a flat
   roof between parapets and a top storey without a floor slab are refused. Whether the walls and foundations below carry another storey is not checked.
 - Structural design: no loads, strengths or connections. A beam end that rests on nothing is mentioned, not judged. Steel by

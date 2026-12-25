@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "job_id": "office-larger-window-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Changes a window and the door of a finished building from another program, with their holes: the window of room 101 half a metre along the wall, 2 m wide and down to 600 mm, and the door 1.2 m wide.",
+  "parameters": {},
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/small-office.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "change_opening",
+      "element": {
+        "query": "IfcWindow, Name=\"Fixed:Window W2\""
+      },
+      "by_mm": [
+        -500,
+        0
+      ],
+      "width_mm": 2000,
+      "sill_mm": 600,
+      "height_mm": 1500
+    },
+    {
+      "op": "change_opening",
+      "element": {
+        "query": "IfcDoor, Name=\"Single-Flush:Door D1\""
+      },
+      "width_mm": 1200,
+      "keep": "west"
+    }
+  ],
+  "outputs": {
+    "model": "small-office-larger-window.ifc",
+    "preview": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcWindow": 2,
+      "IfcDoor": 1
+    }
+  }
+}

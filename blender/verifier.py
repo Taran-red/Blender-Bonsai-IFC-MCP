@@ -273,6 +273,55 @@ def c_split_room():
                           "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
 
 
+def c_openings():
+    """Doors, windows and holes changed with change_opening, against the model as it was opened (changeopeningcheck.py): place, size, hole right
+    through the wall, nothing in it, stored sizes and quantities, the list of changes, and that nothing else changed."""
+    import changeopeningcheck as cc
+    import movecheck as mc
+    base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+    in_base, asked = Resolver(base, job["parameters"], {}), [f for f in job["features"] if f["op"] == "change_opening"]
+    after = job["features"][max(i for i, f in enumerate(job["features"]) if f["op"] == "change_opening") + 1:]
+    old, new, steps = cc.read(base), cc.read(ifc), []
+    for f in asked:
+        e = in_base.element(f["element"])
+        val = lambda k: in_base.value(f[k]) if k in f else None  # noqa: B023, E731
+        steps.append({"opening": old["hole"].get(e.GlobalId, e.GlobalId), "by": [in_base.value(c) for c in f.get("by_mm", (0, 0))], "width": val("width_mm"),
+                      "height": val("height_mm"), "sill": val("sill_mm"), "keep": f.get("keep", "middle")})
+    free = {g for x in after if x["op"] in ("place", "api") for e in named_in(x) if hasattr(e, "GlobalId") and e.is_a("IfcElement") for g in with_parts(e)}
+    free |= set(native.get("removed", [])) | ({g for g in new["shapes"] if g not in old["shapes"]} if after else set())
+    found = cc.compare(old, new, steps, mc.read_csv(folder / "changes.csv"), free)
+    problems, warnings = found["problems"], found["warnings"]
+    holes = {s["opening"] for s in steps} | {o for m in native["changed_openings"] for o in [m["opening"]]}
+    fills = {e for e, o in old["hole"].items() if o in holes} | {g for m in native["changed_openings"] for g in m["fills"]}
+    changed = fills & new["shapes"].keys() & old["shapes"].keys()
+    moved_ids.update(ifc.by_guid(g).id() for g in changed)
+    was = meetings(base, changed, old["shapes"])["into"]
+    for a, b in sorted(meetings(ifc, changed, new["shapes"])["into"] - was):
+        line = f"{new['shapes'][a]['name']} now runs into {new['shapes'][b]['name']}"
+        (warnings if {a, b} & free else problems).append(line)
+    for g in sorted(changed):
+        says, called = new["says"][g]["size"], new["shapes"][g]["name"]
+        for name, sizes in quantities_si(ifc, ifc.by_guid(g)).items():
+            if name in ("Qto_WindowBaseQuantities", "Qto_DoorBaseQuantities"):
+                problems += [f"{called}: its stored {k} is {sizes[k][0] * 1000:.0f}, but it is {s:.0f} mm" for k, s in zip(("Width", "Height"), says)
+                             if s is not None and k in sizes and abs(sizes[k][0] * 1000 - s) > 2]
+    warnings += [f"{n} has quantities from another program that are from before the change" for n in native.get("old_quantities", [])]
+    return not problems, {"changed": found["changed"], "changes": native.get("changes", [])[:40],
+                          "problems": problems[:15], "found": len(problems), **({"warnings": warnings[:20]} if warnings else {})}
+
+
+def c_doors_and_windows():
+    """Every door and window in a wall stands in its hole: moving one with `place` leaves the hole behind, and it looks right in no drawing."""
+    import changeopeningcheck as cc
+    bad = cc.out_of_place(ifc)
+    if bad and job["document_type"] == "ifc_edit":
+        base = ifcopenshell.open(str(folder / "inputs" / f"{job['features'][0]['dependency']}.ifc"))
+        was = cc.out_of_place(base)
+        bad = {g: x for g, x in bad.items() if g not in was}
+    return not bad, {"in_their_holes": len(ifc.by_type("IfcRelFillsElement")) - len(bad), "problems": sorted(bad.values())[:15],
+                     **({"hint": "move or resize a door or window with change_opening: it takes the hole along"} if bad else {})}
+
+
 def with_parts(e):
     """GlobalIds of an element and of everything it is made of."""
     out, todo = [], [e]
@@ -2296,6 +2345,10 @@ try:
         check("taken_out", c_taken_out)
     if any(f["op"] == "split_room" for f in job["features"]):
         check("split_room", c_split_room)
+    if any(f["op"] == "change_opening" for f in job["features"]):
+        check("openings", c_openings)
+    if ifc.by_type("IfcRelFillsElement"):
+        check("doors_and_windows", c_doors_and_windows)
     for key, fn in (("expect_counts", c_counts), ("expect_props", c_props), ("expect_bbox_mm", c_bbox),
                     ("step_match", c_step_match), ("expect_quantities", c_quantities), ("clash", c_clash), ("clearance", c_clearance), ("ids", c_ids)):
         if key in v:

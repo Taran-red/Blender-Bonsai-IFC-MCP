@@ -446,6 +446,20 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: remove_wall and {', '.join(sorted(others & {'move_wall', 'add_storey'}))} each need a job of its own; do one on the result of the other")
             if any(o["op"] == "remove_wall" for o in features[:i]):
                 problems.append(f"{where}: one remove_wall per job: name all the walls under `walls`")
+        if f["op"] == "change_opening":
+            others = {o["op"] for o in features} & {"move_wall", "add_storey", "remove_wall", "split_room"}
+            if job["document_type"] != "ifc_edit":
+                problems.append(f"{where}: change_opening changes a finished building: put it in a job that opens that model (document_type ifc_edit)")
+            elif {o["op"] for o in features[:i]} - {"open_model", "remove", "pset", "change_opening", *others}:
+                problems.append(f"{where}: change_opening comes right after open_model: the check compares with the model as it was opened")
+            if others:
+                problems.append(f"{where}: change_opening and {', '.join(sorted(others))} each need a job of its own; do one on the result of the other")
+            if any(o["op"] == "change_opening" and o["element"] == f["element"] for o in features[:i]):
+                problems.append(f"{where}: this door or window is changed above already: give its move and its size in one step")
+            if not {"by_mm", "sill_mm", "width_mm", "height_mm"} & f.keys():
+                problems.append(f"{where}: say what changes: by_mm, sill_mm, width_mm or height_mm")
+            if "keep" in f and "width_mm" not in f:
+                problems.append(f"{where}: keep says which side stays when the width changes, so it needs width_mm")
         if f["op"] == "split_room":
             others = {o["op"] for o in features}
             if job["document_type"] != "ifc_edit":

@@ -86,6 +86,11 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     door: `opening` with `host` the step's `as`, `offset_mm` from the wall's west end (south end when it runs north). Without a door nothing leads into the
     new room. A refusal names what is in the way and the sizes that fit: take the nearest and say so, or ask. Report `rooms` of the `split_room` check: area,
     doors and windows of each. A room to live or work in without a window is worth telling the user.
+  - `change_opening` ("move this window 500 mm", "make the door 1 m wide"): `element`, and any of `by_mm` `[x, y]` along the wall, `sill_mm`, `width_mm` (with `keep`:
+    which side stays; default its middle), `height_mm`; right after `open_model`, one step per door or window, several per job, not together with `move_wall`,
+    `add_storey`, `remove_wall` or `split_room`. Never `place` a door or window: its hole stays behind, and the check `doors_and_windows` fails. A refusal says how far or how
+    wide it can go: take that and say so, or ask. A wider hole needs a longer lintel, which nothing here checks: say that an engineer has to, above all in a
+    load-bearing wall.
   - `slab_opening`: `host` slab and `outline_mm` (XY in the model): a hole straight through, e.g. a stairwell. It must
     lie inside the slab.
   - `stair`: `start_mm` is the foot of the first riser, `direction_deg` the way up (0 = +X,

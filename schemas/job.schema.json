@@ -837,6 +837,50 @@
         },
         {
           "type": "object",
+          "description": "Change a door, a window or a bare opening in a straight wall of the opened building, together with its hole: move it along the wall, up or down, or give it another size, all in one step. Only right after open_model; one step for each door or window.",
+          "properties": {
+            "op": {
+              "const": "change_opening"
+            },
+            "element": {
+              "$ref": "#/$defs/ref",
+              "description": "The door, the window, or the IfcOpeningElement when nothing stands in it."
+            },
+            "by_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "How far it moves, [x, y] in the model's directions; it has to run along the wall."
+            },
+            "sill_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Its new sill, above the bottom of its wall."
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The new width of the hole; the door or window keeps its gap to it."
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num",
+              "description": "The new height of the hole. The sill stays, unless sill_mm is given."
+            },
+            "keep": {
+              "enum": [
+                "middle",
+                "east",
+                "west",
+                "north",
+                "south"
+              ],
+              "description": "With width_mm: what stays in place, its middle (default) or the side at that end of the wall."
+            }
+          },
+          "required": [
+            "op",
+            "element"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
           "description": "Put an inside wall into the opened building, straight from wall to wall across a room, and make two rooms of that one. The new room lies against the wall `from`. Add its door with `opening` (host: this step's `as`). Only right after open_model.",
           "properties": {
             "op": {

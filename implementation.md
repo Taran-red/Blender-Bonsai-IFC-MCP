@@ -27,7 +27,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Changing a door or window** | "Move this window 500 mm" and "make the door 1 m wide" are the smallest changes people ask for, and today mean removing it and making another | One step moves a door or window along its wall, up or down, or gives it another size, with its opening; refused where it would run into a wall, a column or another opening; checked like a moved wall | M |
+| 1 | **Another size for framed windows and doors** | Windows from other programs have frames and panes, often one shape shared by many; `change_opening` moves those but refuses to resize them, so "make the door 1 m wide" fails on most real files | Frames keep their thickness while the glass and the leaf grow; only the one asked for changes when the shape is shared; checked part by part | M |
 | 2 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
@@ -47,6 +47,9 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
   leaves two room objects); rooms with different floor or ceiling heights, or a room that would run round something in its middle, are refused; a gap in the floor or
   its finish and loose wall ends are reported, not mended; property sets, zones and space boundaries of the room that goes are lost; load-bearing is only what the
   model says and what stood on the wall, never calculated.
+- Changing doors and windows (`blender/changeopening.py`): straight walls only, not curved walls, roofs or slabs; to another wall it has to be removed and made anew; "in the
+  middle of the room" has to be worked out by the agent; lintels, sills and shutters beside it stay behind; names and types that have the old size in them are
+  reported, not changed; space boundaries aren't updated; whether a wider door's leaf now hits something is checked only for its closed leaf; strength over a wider hole is never calculated.
 - Putting a wall in (`blender/splitroom.py`): one straight wall per job, along a wall of the room; no corner in it, not slanting, not up into a pitched roof; needs a room
   object, a plain one without a hole; the ends have to meet walls squarely, not a curtain wall or a column; a wall is never made around a column or pipe that stands in the
   way; a hung ceiling and the floor finish aren't cut, and the finish stays listed with the old room; zones and space boundaries aren't taken over; the door is a step of its
@@ -135,6 +138,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-25 | Changing a door or window (`change_opening`) | `place` on a window moved it into solid wall, 500 mm beside its hole, and every check passed. Now each job is checked for doors and windows that don't stand in their hole |
 | 2026-12-25 | Putting a wall in (`split_room`) | A plain `wall` across a room passed every check and left one room running through it. A test had been given the attribute that real files lack, so it hid that a copied IFC2X3 room was invalid; the first real job showed it, and `add_storey` had the same fault |
 | 2026-12-25 | Taking a wall out (`remove_wall`) | Removing a wall with the plain `remove` passed every check and still left two rooms with nothing between them: a check only finds what it looks for. The library's own delete also drops furniture out of the model when its room goes. And in the flat the wall by the living room was also the wall of the bathroom |
 | 2026-12-25 | A bay under a pitched roof (`roof: {"shape": "gable"}`) | I expected a bay at the corner of a hipped roof to be impossible and wrote the refusal; with one pitch the valley falls exactly on the hip, so the roof is right, and the check had to learn to look at the neighbouring slab. A house that stands at an angle showed that stored wall lengths were measured along the model's axes: longer slanting walls had been skipped all along, short ones were called wrong |

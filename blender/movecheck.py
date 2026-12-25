@@ -17,13 +17,13 @@ FOLLOWS = ("IfcWall", "IfcSlab", "IfcRoof", "IfcCovering", "IfcSpace", "IfcColum
 FRAME = ("IfcColumn", "IfcBeam", "IfcMember", "IfcPlate")
 
 
-def measure(ifc):
-    """{GlobalId: {"name", "class", "v" (mm), "t", "host", "tilted"}}: every solid, room, opening; walls without holes."""
+def measure(ifc, only=None):
+    """{GlobalId: {"name", "class", "v" (mm), "t", "host", "tilted"}}: every solid, room, opening (or only those); walls without holes."""
     s = ifcopenshell.geom.settings()
     s.set("use-world-coords", True)
     s.set("disable-opening-subtractions", True)
     out = {}
-    for e in {x.id(): x for c in ("IfcElement", "IfcSpace") for x in ifc.by_type(c)}.values():
+    for e in only if only is not None else {x.id(): x for c in ("IfcElement", "IfcSpace") for x in ifc.by_type(c)}.values():
         if not e.Representation:
             continue
         g = ifcopenshell.geom.create_shape(s, e).geometry

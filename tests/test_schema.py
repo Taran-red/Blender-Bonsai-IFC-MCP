@@ -326,3 +326,22 @@ def test_a_wall_can_be_put_into_a_finished_building_and_get_a_door():
     for job, words in ((twice, "one split_room per job"), (late, "right after open_model"), (mixed, "job of its own"), (fresh, "finished building"),
                        (split(thickness_mm=100, like={"guid": "2" * 22}), "like or thickness_mm")):
         assert any(words in p for p in check(job)), check(job)
+
+
+def changed(*steps):
+    job = opened()
+    job["features"][-1:] = [{"op": "change_opening", "element": {"guid": f"{i}" * 22}, **s} for i, s in enumerate(steps)]
+    return job
+
+
+def test_doors_and_windows_of_a_finished_building_can_be_changed():
+    assert check(changed({"by_mm": [500, 0]}, {"width_mm": 1000, "keep": "west"}, {"sill_mm": 300, "height_mm": 1800})) == []
+    twice, mixed, fresh = changed({"by_mm": [500, 0]}, {"width_mm": 900}), changed({"by_mm": [500, 0]}), minimal()
+    twice["features"][-1]["element"] = twice["features"][-2]["element"]
+    mixed["features"].append({"op": "remove_wall", "walls": [{"guid": "1" * 22}]})
+    fresh["features"].append(changed({"width_mm": 900})["features"][-1])
+    late = changed({"width_mm": 900})
+    late["features"].insert(-1, {"op": "slab", "name": "s", "container": {"guid": "0" * 22}, "outline_mm": [[0, 0], [1, 0], [1, 1]], "depth_mm": 100})
+    for job, words in ((twice, "in one step"), (mixed, "job of its own"), (fresh, "finished building"), (late, "right after open_model"),
+                       (changed({}), "by_mm, sill_mm, width_mm or height_mm"), (changed({"by_mm": [1, 0], "keep": "west"}), "keep")):
+        assert any(words in p for p in check(job)), check(job)

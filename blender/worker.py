@@ -285,6 +285,17 @@ def op_split_room(f_):
     native["old_quantities"] = moves.requantify(ifc, list(made.values()))
 
 
+def op_change_opening(f_):
+    import changeopening
+    import moves
+    if not _before:
+        _before.update(moves.snapshot(ifc))
+    made = changeopening.change_opening(ifc, res, f_)
+    native.setdefault("changed_openings", []).append(made)
+    native["changes"] = moves.write_changes(ifc, _before, folder / "changes.csv")
+    native["old_quantities"] = sorted({*native.get("old_quantities", []), *moves.requantify(ifc, [*made["leaves"], *made["fills"]])})
+
+
 def finish_moves():
     """After the last move_wall: the list of changes, and new quantities where the model had some."""
     import moves
@@ -413,7 +424,7 @@ def element_op(build):
 
 
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
-       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "remove_wall": op_remove_wall, "split_room": op_split_room, "stair": element_op(elements.stair),
+       "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "remove_wall": op_remove_wall, "split_room": op_split_room, "change_opening": op_change_opening, "stair": element_op(elements.stair),
        "railing": element_op(elements.railing), "roof": element_op(elements.roof),
        "column": element_op(elements.column), "beam": element_op(elements.beam),
        "pipe": element_op(pipework.pipe),

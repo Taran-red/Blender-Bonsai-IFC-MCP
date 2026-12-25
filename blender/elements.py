@@ -268,9 +268,18 @@ def door_type(ifc, operation_type):
     return t
 
 
+def door_shape(ifc, body, op_type, width, height, depth):
+    """Lining as deep as the wall, panel flush with the face it opens towards (local +Y), no casings, so it is exactly this wide."""
+    u = lambda v: model_units(ifc, v)  # noqa: E731  mm -> the model's unit, as add_door_representation expects
+    return api.geometry.add_door_representation(
+        ifc, context=body, overall_width=u(width), overall_height=u(height), operation_type=op_type,
+        lining_properties={"LiningDepth": u(depth), "CasingThickness": 0.0, "ThresholdDepth": u(depth),
+                           "LiningToPanelOffsetY": u(max(depth - 35.0, 0.0))},
+        panel_properties={"PanelDepth": u(min(35.0, depth))})
+
+
 def swing_door(ifc, body, el, host_m, along, sill, width, height, y_lo, y_hi, fill):
-    """A door built by geometry.add_door_representation (lining as deep as the wall, panel flush with the face it opens
-    towards, no casings so the door is exactly the opening's width) and typed with its operation type.
+    """A door shaped by door_shape and typed with its operation type.
     opens_to: the side of the wall, looking from its start to its end, the door swings into. The door's local +Y
     points that way, and SINGLE_SWING_LEFT/RIGHT put the hinge on the left/right looking along local +Y (IFC)."""
     op_type = fill["operation_type"]
@@ -278,13 +287,7 @@ def swing_door(ifc, body, el, host_m, along, sill, width, height, y_lo, y_hi, fi
         raise ValueError(f"door '{el.Name}': operation_type {op_type!r} is not one of {', '.join(SWINGS)}")
     if el.is_a() != "IfcDoor":
         raise ValueError(f"'{el.Name}': operation_type is for doors, not {el.is_a()}")
-    depth = y_hi - y_lo
-    u = lambda v: model_units(ifc, v)  # noqa: E731  mm -> the model's unit, as add_door_representation expects
-    rep = api.geometry.add_door_representation(
-        ifc, context=body, overall_width=u(width), overall_height=u(height), operation_type=op_type,
-        lining_properties={"LiningDepth": u(depth), "CasingThickness": 0.0, "ThresholdDepth": u(depth),
-                           "LiningToPanelOffsetY": u(max(depth - 35.0, 0.0))},
-        panel_properties={"PanelDepth": u(min(35.0, depth))})
+    rep = door_shape(ifc, body, op_type, width, height, y_hi - y_lo)
     if fill.get("opens_to", "left") == "left":
         local = matrix_mm([along, y_lo, sill])
     else:  # turned half a turn: local +Y now points to the wall's right side
