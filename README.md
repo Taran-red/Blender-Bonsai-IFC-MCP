@@ -103,6 +103,9 @@ Every item is a job that ran and passed verification (details in [docs/capabilit
   and of the tank and the pumps, which are also in an equipment list with their sizes and places.
 - **Piping isometrics**: a sheet for each line of pipe with its lengths, heights, ends, supports, numbered parts, bill of
   materials and cut lengths, compared by the checker with the measured solids.
+- **Changes to finished buildings**: a wall moved with everything that hangs on it, two rooms joined, one split, a window made larger, a storey
+  put on top. Each comes with a list of what changed, and the checker proves that nothing else did. Also two dormers and a roof window cut into a cottage's roof.
+- A generated **ten-storey office block** of 4,360 elements, with 17 dimensioned sheets and its quantities, in 9 to 10 minutes.
 - **Door and window schedules**: numbered types with sizes, sills and quantities on their own sheet and in a CSV, and the
   same number in a tag beside every door and window on the plans.
 
@@ -197,7 +200,7 @@ far: a typed steel column.
 - The **Bonsai** extension (installed from Blender's *Get Extensions*)
 - Python **3.12** (the easiest way is [uv](https://docs.astral.sh/uv/))
 - Microsoft Edge or Google Chrome (only for rendering drawings to PNG and PDF; Edge ships with Windows; Chromium also works on macOS and Linux)
-- About 2 GB of disk space and 1 GB of free RAM while jobs run
+- About 2 GB of disk space and 1 GB of free RAM while jobs run (4 GB for models of thousands of elements with all their drawings)
 
 ## Installation
 
@@ -328,7 +331,7 @@ prove it. Lengths in a job are millimetres. This one (it passes `check_job`) mak
 
 | Part | What you can use |
 |---|---|
-| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `ramp`, `railing`, `roof`, `dormer`, `roof_window`, `pipe`, `move_wall`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
+| Features (`op`) | `new_project`, `open_model`, `wall`, `slab`, `opening`, `slab_opening`, `column`, `beam`, `stair`, `ramp`, `railing`, `roof`, `dormer`, `roof_window`, `pipe`, `move_wall`, `remove_wall`, `split_room`, `change_opening`, `add_storey`, `insert_step`, `insert_assembly`, `place`, `pset`, `remove`, `api` (any checked `ifcopenshell.api` call), and the loops `repeat` and `grid` |
 | Outputs | `model` (the IFC file), `preview` (images), `step` (STEP export, read back), `quantities` (in the model and as CSV), `drawings` (plans, elevations and sections as SVG, PNG, PDF and DXF for CAD; on A4 to A0 sheets with dimensions, a title block and a door and window schedule; an isometric per line of pipe; elevations named by TrueNorth, a north arrow and door swings on plans) |
 | Checks (`validation`) | `expect_counts`, `expect_props`, `expect_bbox_mm`, `expect_quantities`, `step_match`, `clash`, `clearance`, `ids`, `layout`, `allow_removed`; schema validity and "Bonsai loads every element" always run; swing doors, stairs, ramps, roofs, dormers, roof windows, curved walls, slab openings and pipe runs the job makes are measured in the model |
 
