@@ -49,11 +49,17 @@ def labelled_solids(node, inherited=None):
     return [pair for kid in kids for pair in labelled_solids(kid, label)]
 
 
-def main(step: Path, prefix: Path, source_name: str | None = None) -> int:
-    shape = import_step(str(step))
+def read_solids(shape):
+    """[(solid, part name)] of a STEP file, in the order that a job's `solid` numbers count."""
     pairs = labelled_solids(shape)
     if len(pairs) != len(shape.solids()):  # tree and flat list disagree: keep the flat list, unnamed
         pairs = [(s, None) for s in shape.solids()]
+    return pairs
+
+
+def main(step: Path, prefix: Path, source_name: str | None = None) -> int:
+    shape = import_step(str(step))
+    pairs = read_solids(shape)
     solids = [s for s, _ in pairs]
     if not solids:
         print(json.dumps({"error": "no solids in STEP file"}))

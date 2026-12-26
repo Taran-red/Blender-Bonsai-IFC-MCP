@@ -247,7 +247,9 @@ pass. If it says BLOCKED, report the reason; don't work around it.
   - `quantities: true` (or `{"select": "<selector>"}`): ifc5d base quantities (lengths, areas, volumes) written into
     the model as `Qto_*` sets and to `quantities.csv` in SI units. Use it whenever the user asks how much of something.
   - `step: {"file": "x.step", "select": "<selector>"}`: the selected elements as a STEP file for CAD/fabrication, in
-    the model's length unit; read back by a separate reader and checked part by part (`step_export`). Faceted parts
+    the model's length unit; read back by a separate reader and checked part by part (`step_export`: volume, size, place). A part that
+    came from a STEP file goes out as that exact solid, small and with true curves, when its file is one of this job's `dependencies` (add the
+    file again when a later job exports the model) and nothing is cut out of it. Other faceted parts go out as triangles and
     make big files (a filleted tank: ~30 MB); say so.
   - `drawings: true` (or `{"views": ["plans", "elevations", "sections"], "scale": 50}`, default all at 1:100): one
     true-scale SVG per view (`drawing-plan-level-1.svg`, `drawing-south-elevation.svg`, ...), `drawings.png` (every

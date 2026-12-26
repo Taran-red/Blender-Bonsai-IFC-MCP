@@ -182,7 +182,7 @@ unit, written `{"model_mm": 200}`.
 `step_match` (inserted STEP solids against their source: size, volume, faces and position), `clash`, `clearance`, `ids` (an IDS file), `layout`, `allow_removed`. Always
 checked too: schema validity (edits are judged only on errors they add), every alias present, every original element
 kept (edits), every inserted STEP part true to its source in shape, size and position, Bonsai loads every element, previews render and aren't blank. Outputs get their own checks:
-quantities, STEP export (read back and compared), drawings (read back and measured).
+quantities, STEP export (read back; every part's volume, size and place compared, and parts from the job's own STEP files must be those exact solids), drawings (read back and measured).
 
 Columns, beams, stairs, ramps, railings, roofs, curved walls and slab openings are measured in the finished model:
 - **Columns and beams**: the line they stand or lie on, slope, length, end cuts, which way they are turned, size across, and the area of the

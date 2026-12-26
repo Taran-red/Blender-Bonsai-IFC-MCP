@@ -1,5 +1,6 @@
 """STEP sidecar on the sample files: part names, exact/faceted fallback, inch units."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -71,3 +72,74 @@ def test_exact_parts_stand_where_the_assembly_puts_them(tmp_path, name):
     assert found
     for label, exact, mesh in found:
         assert np.abs(exact - mesh).max() < 1, (label, exact.round(1).tolist(), mesh.round(1).tolist())
+
+
+def turned(deg, at):
+    import math
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[c, -s, 0, at[0]], [s, c, 0, at[1]], [0, 0, 1, at[2]], [0, 0, 0, 1]]
+
+
+def read_back(path, tmp_path):
+    import check_step
+    assert check_step.main(path, tmp_path / "back.json") == 0
+    return {p["label"]: p for p in json.loads((tmp_path / "back.json").read_text(encoding="utf-8"))["parts"]}
+
+
+@pytest.mark.parametrize("unit_m", [0.001, 1.0, 0.0254])
+def test_source_parts_go_out_exact_and_in_their_place(tmp_path, unit_m):
+    import place_step
+    tank, pump = ROOT / "samples" / "tank-dn100.step", ROOT / "samples" / "pump-dn100.step"
+    parts = [{"label": "product-a-body 1", "step": str(tank), "solid": 0, "matrix_mm": turned(90, (5000, 2000, 150))},
+             {"label": "product-b-body 1", "step": str(pump), "solid": 1, "matrix_mm": turned(0, (0, 0, 0))},
+             {"label": "product-c-body 1", "step": str(pump), "solid": 1, "matrix_mm": turned(180, (-3000, 0, 0))}]  # the same solid twice
+    out = tmp_path / "out.step"
+    place_step.place(out, unit_m, parts)
+    got = read_back(out, tmp_path)
+    assert set(got) == {p["label"] for p in parts}
+    a, b, c = (got[p["label"]] for p in parts)
+    step_to_ifc.main(tank, tmp_path / "t")
+    want = json.loads((tmp_path / "t.facts.json").read_text(encoding="utf-8"))["solids"][0]
+    assert a["faces"] == want["faces"] and a["face_types"] == want["face_types"] and a["volume_mm3"] == pytest.approx(want["volume_mm3"], rel=1e-9)
+    # its outlet reaches 700 mm along +x in its own axes: turned a quarter, along +y
+    assert a["min_mm"][1] + a["bbox_mm"][1] == pytest.approx(2700, abs=0.01) and a["min_mm"][0] == pytest.approx(4400, abs=0.01)
+    assert a["min_mm"][2] == pytest.approx(150, abs=0.01)
+    assert c["centre_mm"][0] == pytest.approx(-3000 - b["centre_mm"][0], abs=0.01) and c["volume_mm3"] == pytest.approx(b["volume_mm3"], rel=1e-9)
+    unit = {0.001: r"SI_UNIT\(\.MILLI\.,\.METRE\.\)", 1.0: r"SI_UNIT\(\$,\.METRE\.\)", 0.0254: r"CONVERSION_BASED_UNIT\('INCH'"}[unit_m]
+    assert re.search(unit, out.read_text(encoding="utf-8"))
+    assert out.stat().st_size < 3 * (tank.stat().st_size + pump.stat().st_size)
+
+
+def test_source_parts_join_what_is_already_in_the_file(tmp_path):
+    import place_step
+    from build123d import Box, Unit, export_step
+    out = tmp_path / "out.step"
+    wall = Box(4, 0.2, 3)  # metres
+    wall.label = "product-wall-body 1"
+    export_step(wall, str(out), unit=Unit.M)
+    place_step.place(out, 1.0, [{"label": "product-tank-body 1", "step": str(ROOT / "samples" / "tank-dn100.step"), "solid": 0,
+                                 "matrix_mm": turned(0, (3000, 0, 0))}], keep=True)
+    got = read_back(out, tmp_path)
+    assert set(got) == {"product-wall-body 1", "product-tank-body 1"}
+    assert got["product-wall-body 1"]["bbox_mm"] == pytest.approx([4000, 200, 3000], abs=0.01)
+
+
+def test_a_source_part_that_is_not_there(tmp_path):
+    import place_step
+    with pytest.raises(ValueError, match="1 solid"):
+        place_step.place(tmp_path / "o.step", 0.001, [{"label": "x", "step": str(ROOT / "samples" / "tank-dn100.step"), "solid": 4, "matrix_mm": turned(0, (0, 0, 0))}])
+
+
+def test_the_supervisor_adds_the_exact_parts(tmp_path, monkeypatch):
+    import shutil
+
+    from blender_mcp import state, supervisor
+    monkeypatch.setattr(state, "RUNS", tmp_path)
+    (tmp_path / "inputs").mkdir()
+    shutil.copyfile(ROOT / "samples" / "tank-dn100.step", tmp_path / "inputs" / "tank.step")
+    said = {"unit_m": 1.0, "written": 0, "exact": [{"guid": "1hqIFTRjfV6AWq_bMtnZwI", "dependency": "tank", "solid": 0, "matrix_mm": turned(0, (100, 0, 0))}]}
+    assert supervisor.place_exact(tmp_path, said, "out.step") is None
+    label, = read_back(tmp_path / "out.step", tmp_path)
+    assert label.startswith("product-6bd123dd-") and label.endswith("-body 1")
+    said["exact"][0]["solid"] = 3
+    assert "does not exist" in supervisor.place_exact(tmp_path, said, "out.step")

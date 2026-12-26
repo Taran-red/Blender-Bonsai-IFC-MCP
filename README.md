@@ -184,7 +184,8 @@ far: a typed steel column.
 - Door swings for double, sliding or folding doors (only single-swing doors are drawn).
 - Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
   each check to take longer on big ones.
-- Faceted (triangulated) parts make large STEP exports (a filleted tank: about 30 MB).
+- STEP export: a part with rounded edges that was changed after it came in (a hole cut in it), or whose STEP file isn't one of the job's, still goes
+  out as triangles where the model has no exact shape for it: the sample pump skid is 32 MB that way, against 0.2 MB as exact solids.
 - Windows only for now: Blender and browser paths, process handling and the stdio fix are Windows-specific.
 
 ## Requirements

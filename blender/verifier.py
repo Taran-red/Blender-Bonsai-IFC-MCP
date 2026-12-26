@@ -580,44 +580,52 @@ def c_quantities_csv():
         "rows": len(table), "elements": len(elements), "worker_elements": want, "mismatched": mismatched[:10]}
 
 
+def source_solid(el, files):
+    """The STEP solid an element still is, going by its source, its shape and that nothing is cut out of it, or None. files: {sha256: dependency}."""
+    said = ue.get_pset(el, "BlenderMCP_Source") or {}
+    dependency, n = files.get(said.get("SourceSha256")), said.get("Solid")
+    solids = solids_of(dependency) if dependency else []
+    if not isinstance(n, int) or not 0 <= n < len(solids) or getattr(el, "HasOpenings", None):
+        return None
+    return solids[n] if against_step(el, solids[n], {})[0] else None
+
+
 def c_step_export():
-    """The worker's STEP file, read back by OpenCASCADE in the sidecar: one part per exported element (matched by
-    the GlobalId in its name), each with the IFC element's volume and size as measured here."""
+    """The exported STEP file, read back by OpenCASCADE in the sidecar: one part per exported element (matched by the GlobalId in its
+    name), each with the IFC element's volume, size and place as measured here; one that came from a STEP file of the job is that very solid."""
     import re
     import uuid
     import ifcopenshell.guid
+    import stepexportcheck
     exported = native.get("step_export") or {}
-    path = folder / "step_readback.json"
+    path, wrong = folder / "step_readback.json", folder / "step_error.json"
+    notes = {"writing_error": json.loads(wrong.read_text(encoding="utf-8"))["error"]} if wrong.is_file() else {}
     if not path.is_file():
-        return False, {"error": "no step_readback.json: the STEP file could not be read back"}
+        return False, {"error": "no step_readback.json: the STEP file could not be read back", **notes}
     back = json.loads(path.read_text(encoding="utf-8"))
     by_guid = {}
     for p in back["parts"]:
         m = re.match(r"product-([0-9a-f-]{36})-body", p["label"] or "")
         if m:
             by_guid.setdefault(ifcopenshell.guid.compress(uuid.UUID(m.group(1)).hex), []).append(p)
-    rows, missing, worst = [], [], 0.0
+    files = {json.loads((folder / "inputs" / f"{n}.facts.json").read_text(encoding="utf-8"))["source_sha256"]: n
+             for n, d in job.get("dependencies", {}).items() if d["kind"] == "step"}
+    rows, missing, worst, own = [], [], 0.0, 0
     for guid in exported.get("guids", []):
         parts = by_guid.get(guid)
         el = ifc.by_guid(guid)
         if not parts:
             missing.append(el.Name or guid)
             continue
-        verts, tri = shape_mm(el)
-        vol = abs(np.einsum("ij,ij->i", verts[tri[:, 0]], np.cross(verts[tri[:, 1]], verts[tri[:, 2]])).sum() / 6)
-        got_vol = sum(p["volume_mm3"] for p in parts)
-        size = (verts.max(0) - verts.min(0)).tolist()
-        lo = [min(p["min_mm"][i] for p in parts) for i in range(3)]
-        hi = [max(p["min_mm"][i] + p["bbox_mm"][i] for p in parts) for i in range(3)]
-        rel = abs(got_vol - vol) / max(vol, 1e-9)
-        size_err = max(abs((h - l) - s_) for h, l, s_ in zip(hi, lo, size))
-        worst = max(worst, rel)
-        good = rel <= 0.01 and size_err <= 1.0
-        rows.append({"element": el.Name, "ok": good, "volume_rel_err": round(rel, 5), "size_err_mm": round(size_err, 3),
-                     "faces": sum(p["faces"] for p in parts)})
+        source = source_solid(el, files)
+        row = stepexportcheck.compare(parts, *shape_mm(el), source)
+        own += source is not None
+        worst = max(worst, row["volume_rel_err"])
+        rows.append({"element": el.Name, "ok": not row["problems"], "exact_source": source is not None, **row})
     ok = bool(rows) and not missing and all(r["ok"] for r in rows) and len(back["parts"]) == sum(len(v) for v in by_guid.values())
-    return ok, {"file": back["file"], "unit": exported.get("unit"), "parts": len(back["parts"]), "elements": len(rows),
-                "missing": missing[:10], "max_volume_rel_err": round(worst, 5), "rows": [r for r in rows if not r["ok"]][:10] or rows[:5]}
+    return ok, {"file": back["file"], "bytes": back["bytes"], "unit": exported.get("unit"), "parts": len(back["parts"]), "elements": len(rows),
+                "from_source": own, "missing": missing[:10], "max_volume_rel_err": round(worst, 5), **notes,
+                "rows": [r for r in rows if not r["ok"]][:10] or rows[:5]}
 
 
 DRAWN_IN_PLAN = ("IfcWall", "IfcColumn")  # cut by every floor plan when they span the storey

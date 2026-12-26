@@ -29,7 +29,7 @@ HOST_FAULT_LIMIT = 2
 EXT = {"ifc": ".ifc", "step": ".step", "ids": ".ids"}
 ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"}}
 ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blender/elements.py", "sidecar/step_to_ifc.py",
-          "sidecar/check_step.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
+          "sidecar/check_step.py", "sidecar/place_step.py", "blender/stepparts.py", "blender/stepexportcheck.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
           "blender/standby.py", "blender/layoutcheck.py", "blender/shapes.py",
           "blender/elementcheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py", "blender/angled.py",
           "blender/railings.py", "blender/railcheck.py", "blender/ramps.py", "blender/rampcheck.py", "blender/rampplan.py", "blender/schedule.py", "blender/schedulecheck.py",
@@ -145,6 +145,25 @@ def stage_inputs(folder: Path, job: dict, sources: dict, progress) -> None:
                                  creationflags=hostmod.NO_WINDOW)
             if run.returncode != 0:
                 raise ValueError(f"STEP sidecar failed for '{name}': " + shorten(run.stdout.decode(errors="replace")[-400:] + run.stderr.decode(errors="replace")[-800:]))
+
+
+def place_exact(folder: Path, exported: dict, name: str) -> str | None:
+    """Add the parts that came from STEP files to the exported STEP file as their own exact solids. Returns what went wrong, or None."""
+    import uuid
+
+    import ifcopenshell.guid
+    parts = [{"label": f"product-{uuid.UUID(ifcopenshell.guid.expand(p['guid']))}-body 1", "step": str(safe(folder / "inputs" / f"{p['dependency']}.step", folder)),
+              "solid": p["solid"], "matrix_mm": p["matrix_mm"]} for p in exported["exact"]]
+    request = folder / "step_parts.json"
+    atomic(request, {"file": str(safe(folder / name, folder)), "unit_m": exported["unit_m"], "keep": exported["written"] > 0, "parts": parts})
+    try:
+        run = subprocess.run([sys.executable, "-I", str(ROOT / "sidecar" / "place_step.py"), str(request)], capture_output=True,
+                             timeout=SIDECAR_TIMEOUT, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return f"writing the exact parts took more than {SIDECAR_TIMEOUT} s"
+    finally:
+        request.unlink(missing_ok=True)
+    return shorten(run.stderr.decode(errors="replace")[-800:]) if run.returncode else None
 
 
 def declared_outputs(job):
@@ -307,6 +326,11 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                     continue
                 return summary(job["job_id"], state)
             if pinned["outputs"].get("step"):  # independent read-back of the exported STEP for the verifier
+                if (native.get("step_export") or {}).get("exact"):
+                    progress(stage="step_parts")
+                    wrong = place_exact(attempt, native["step_export"], pinned["outputs"]["step"]["file"])
+                    if wrong:  # the verifier's step_export check misses the parts and passes this on
+                        atomic(attempt / "step_error.json", {"error": wrong})
                 progress(stage="step_readback")
                 try:
                     subprocess.run([sys.executable, "-I", str(ROOT / "sidecar" / "check_step.py"),

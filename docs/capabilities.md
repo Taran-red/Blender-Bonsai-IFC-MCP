@@ -39,7 +39,7 @@ declared check passed. Failures are listed too: they show what the checks catch.
 | `demo-plant-room-r6` | The same again with the pipes held up by posts on the floor, each support measured to touch its pipe and what holds it, and the distances between them compared with what the job asks |
 | `demo-plant-room-r7` | The same again with two columns where the discharge lines ran. The first run failed and suggested a way round for both lines; with those moves pasted in, every check passes |
 | The five lines of `demo-plant-room-r7`, as isometrics | A sheet each on A3: 70 pieces, every length, height, end, support, part number and quantity equal to the measured solids; one line drawn from the next corner because its valve would hide behind its pipe |
-| `skid-export-r1` | The faceted skid exported back to STEP from an IFC2X3 metre model: 0.0 % volume error |
+| `skid-export-r1` | The skid exported back to STEP from an IFC2X3 metre model, which can only hold it as triangles: all 8 parts leave as their exact source solids, each measured for volume, size and place; 0.17 MB, where the triangles took 31.8 MB |
 
 ## Working on another tool's model
 

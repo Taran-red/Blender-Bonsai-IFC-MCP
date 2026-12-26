@@ -86,7 +86,7 @@
           "default": true
         },
         "step": {
-          "description": "Also write the selected elements (default IfcElement) to a STEP file in the model's length unit; it is read back independently and checked against the IFC.",
+          "description": "Also write the selected elements (default IfcElement) to a STEP file in the model's length unit; it is read back independently and checked against the IFC. Parts that came from a STEP file among the job's dependencies go out as that exact solid, unless something was cut out of them.",
           "type": "object",
           "required": [
             "file"

@@ -73,6 +73,10 @@ STEP files are therefore read in the server's own Python environment (IfcOpenShe
 exact `IfcAdvancedBrep` geometry plus measured facts; the Blender worker copies it into the model. Faceted geometry is
 used where exact isn't possible (always in IFC2X3, and for surfaces such as tori).
 
+A STEP export doesn't have to live with those triangles. The worker lists the parts that are still like their STEP solid and writes the rest; then
+`sidecar/place_step.py` adds the solids themselves from the job's own STEP files, moved to their places. The verifier works out for itself which parts
+had to be exact, and compares every part's volume, size, place and middle with the model (`blender/stepexportcheck.py`).
+
 ## Windows stdio detail
 On Windows, while the MCP reader thread waits on stdin, a DLL loading for the first time (numpy, OpenCASCADE) can
 block on the same handle until the client sends another line, which it never does while it waits for the reply. The

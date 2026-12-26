@@ -10,7 +10,8 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import Resolver, cli, matrix_mm, placement, progress, quantify, quantities_si, write_json  # noqa: E402
+import stepparts  # noqa: E402
+from common import Measured, Resolver, cli, matrix_mm, placement, progress, quantify, quantities_si, write_json  # noqa: E402
 
 START = time.time()
 folder, job = cli()
@@ -376,7 +377,8 @@ def take_quantities(spec):
 
 
 def export_step(spec):
-    """Selected elements to STEP with IfcOpenShell's own serializer (exact B-rep where the IFC is exact). Geometry
+    """Selected elements to STEP. Parts still like the STEP solid they came from are only listed here (`exact`): the supervisor adds
+    those solids themselves. The rest goes out with IfcOpenShell's own serializer (exact B-rep where the IFC is exact). Geometry
     stays in the model's length unit and the file declares that unit (IfcConvert's approach); without that the
     serializer labels metre values as mm. Each STEP product is named product-<GlobalId as UUID>-body <n>."""
     import multiprocessing
@@ -388,6 +390,17 @@ def export_step(spec):
                 if e.is_a("IfcProduct") and e.Representation and not any(e.is_a(c) for c in NOT_QUANTIFIED)]
     if not elements:
         raise ValueError(f"outputs.step: selector {query!r} matched no elements with geometry")
+    unit = uu.get_project_unit(ifc, "LENGTHUNIT")
+    name = ((getattr(unit, "Prefix", None) or "") + unit.Name) if unit.is_a("IfcSIUnit") else unit.Name
+    facts = {n: step_facts(n) for n, d in job.get("dependencies", {}).items() if d["kind"] == "step"}
+    measure = Measured(0.05, 0.0001)
+    exact = stepparts.exact(ifc, elements, facts, lambda e: measure(e, world=False)) if facts else []
+    taken = {p["guid"] for p in exact}
+    said = {"file": spec["file"], "select": query, "unit": name, "unit_m": uu.calculate_unit_scale(ifc), "elements": len(elements), "written": 0,
+            "exact": exact, "guids": sorted(e.GlobalId for e in elements)}
+    elements = [e for e in elements if e.GlobalId not in taken]
+    if not elements:
+        return said
     s = geom.settings()
     s.set("convert-back-units", True)
     # Faceted geometry (IfcFacetedBrep, IFC2X3 parts) otherwise leaves as one STEP product per triangle
@@ -395,22 +408,18 @@ def export_step(spec):
     s.set("reorient-shells", True)
     out = folder / spec["file"]
     ser = geom.serializers.step(str(out), s)
-    unit = uu.get_project_unit(ifc, "LENGTHUNIT")
-    name = ((getattr(unit, "Prefix", None) or "") + unit.Name) if unit.is_a("IfcSIUnit") else unit.Name
     ser.setUnitNameAndMagnitude(name, uu.calculate_unit_scale(ifc))
     ser.setFile(ifc)
     ser.writeHeader()
     it = geom.iterator(s, ifc, multiprocessing.cpu_count(), include=elements)
-    written = 0
     if it.initialize():
         while True:
             ser.write(it.get())
-            written += 1
+            said["written"] += 1
             if not it.next():
                 break
     ser.finalize()
-    return {"file": spec["file"], "select": query, "unit": name, "elements": len(elements), "written": written,
-            "guids": sorted(e.GlobalId for e in elements)}
+    return said
 
 
 def element_op(build):
