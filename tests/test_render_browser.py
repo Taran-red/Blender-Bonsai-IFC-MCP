@@ -1,13 +1,11 @@
 """The browser that renders the drawings sometimes writes its file and then never exits: that must not fail the job."""
-import subprocess
 import sys
 import time
 
 import pytest
 
-from blender_mcp import render
+from blender_mcp import render, system
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="uses a .cmd as the browser")
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 5000 + b"\x00\x00\x00\x00IEND\xaeB`\x82"
 
 
@@ -15,15 +13,16 @@ def browser(tmp_path, monkeypatch, does):
     """A browser that runs this Python code, with `out` the file it was asked for."""
     script = tmp_path / "browser.py"
     script.write_text(f"import sys, time, pathlib, os\nout = pathlib.Path(sys.argv[1])\npathlib.Path(r'{tmp_path}', 'pid').write_text(str(os.getpid()))\n{does}\n")
-    cmd = tmp_path / "browser.cmd"
-    cmd.write_text(f'@"{sys.executable}" "{script}" "{tmp_path / "out.png"}"\n')
+    windows = sys.platform == "win32"
+    cmd = tmp_path / ("browser.cmd" if windows else "browser")
+    cmd.write_text(("@" if windows else "#!/bin/sh\n") + f'"{sys.executable}" "{script}" "{tmp_path / "out.png"}"\n')
+    cmd.chmod(0o755)
     monkeypatch.setattr(render, "browser_exe", lambda: cmd)
     return tmp_path / "out.png"
 
 
 def running(tmp_path):
-    pid = (tmp_path / "pid").read_text()
-    return pid in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+    return system.alive(int((tmp_path / "pid").read_text()))
 
 
 def test_a_browser_that_never_exits_is_stopped_once_its_file_is_whole(tmp_path, monkeypatch):

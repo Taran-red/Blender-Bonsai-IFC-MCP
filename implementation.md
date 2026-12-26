@@ -28,7 +28,7 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
 | 1 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
-| 2 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
+| 2 | **Other operating systems: a first real run** | The code is written for macOS and Linux and that layer is tested on Windows, but no job has been run on either | The full test suite and one job with drawings pass on a Linux machine, then on a Mac, and the README says so. Needs such a machine: ask the owner | M |
 
 Items 1 and 2 were brought back by the owner on 2026-12-25.
 
@@ -159,6 +159,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-26 | Everything that differs between Windows, macOS and Linux behind one module (`blender_mcp/system.py`) | Written and tested on Windows only: the other systems' branches are tried with their paths and signals stood in for, which can't show how Blender, Bonsai or the browser really behave there |
 | 2026-12-26 | Dormers and roof windows in a sloping roof (`dormer`, `roof_window`) | Every check passed a dormer whose overhang ended in an upright notch above the main roof; the picture showed it. Trying two older steps on the finished roof found more than the step's own tests: moving a wall wrote the roof's area on plan instead of along its slope, and a new storey lifted a roof window's hole twice, because a set comes in any order |
 | 2026-12-26 | Smaller, exact STEP exports: a part from one of the job's STEP files leaves as that very solid (the skid: 31.8 MB to 0.17 MB, all 8 parts exact) | The old check compared each part's volume and size but never its place, so a part metres away would have passed. A check that says "compared with the model" needs a list of what it compares |
 | 2026-12-25 | Ramps in one step (`ramp`), with landings, turns, railings and an arrow with the slope on plans | A run 7 m long in front of a house moved the engine's section out of the house, and every check passed the drawing: only a picture of it showed the front wall from outside. Whatever makes a model bigger needs a look at all its sheets, not only at its own. Where the arrow check and the arrows drew the same line (a run just at the cut), each needed its own margin |

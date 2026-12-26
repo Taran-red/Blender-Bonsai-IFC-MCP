@@ -3,7 +3,8 @@
 Asked to improve or continue this project instead? Follow the loop in [implementation.md](implementation.md): it has the next
 item and the rules.
 
-You are setting up this repository for a user on Windows. Follow the steps in order, run the check at the end of
+You are setting up this repository for a user on Windows. On macOS or Linux, use the paths and commands under *macOS and Linux* in
+[docs/installation.md](docs/installation.md) in place of the ones below, and tell the user that nobody has run it there yet. Follow the steps in order, run the check at the end of
 each step, and stop to report if a check fails. Keep the user informed in plain words.
 
 ## Rules

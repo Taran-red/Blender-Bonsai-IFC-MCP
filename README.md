@@ -16,8 +16,8 @@ It also ships **skills**: a main skill on how to write, run and fix jobs, and 13
 materials, geometry, MEP, relationships...). The server serves them over MCP, so every client gets them, including
 clients that can't read files from disk.
 
-> **Status:** works and is tested on Windows 11 with Blender 5.2 LTS and Bonsai 0.9. Other operating systems aren't
-> supported yet (see [Where it stops](#where-it-works-and-where-it-stops)).
+> **Status:** works and is tested on Windows 11 with Blender 5.2 LTS and Bonsai 0.9. macOS and Linux are
+> written for but untested (see [docs/installation.md](docs/installation.md#macos-and-linux)).
 
 **Contents:** [Quick start](#quick-start) · [Why jobs](#why-jobs-instead-of-commands) ·
 [What it has built](#what-it-has-built) · [Where it stops](#where-it-works-and-where-it-stops) ·
@@ -186,15 +186,16 @@ far: a typed steel column.
   each check to take longer on big ones.
 - STEP export: a part with rounded edges that was changed after it came in (a hole cut in it), or whose STEP file isn't one of the job's, still goes
   out as triangles where the model has no exact shape for it: the sample pump skid is 32 MB that way, against 0.2 MB as exact solids.
-- Windows only for now: Blender and browser paths, process handling and the stdio fix are Windows-specific.
+- macOS and Linux: the code is written for them (`blender_mcp/system.py`) and that part has tests, but no job has been run on either yet.
+  Text on drawings is laid out for Arial and could sit differently where Arial isn't installed.
 
 ## Requirements
 
-- Windows 10 or 11
+- Windows 10 or 11; macOS and Linux should work but are untested
 - [Blender 5.2 LTS](https://www.blender.org/download/)
 - The **Bonsai** extension (installed from Blender's *Get Extensions*)
 - Python **3.12** (the easiest way is [uv](https://docs.astral.sh/uv/))
-- Microsoft Edge or Google Chrome (only for rendering drawings to PNG and PDF; Edge ships with Windows)
+- Microsoft Edge or Google Chrome (only for rendering drawings to PNG and PDF; Edge ships with Windows; Chromium also works on macOS and Linux)
 - About 2 GB of disk space and 1 GB of free RAM while jobs run
 
 ## Installation

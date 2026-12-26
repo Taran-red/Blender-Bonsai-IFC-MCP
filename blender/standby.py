@@ -38,7 +38,7 @@ sys.stdin.close()  # the job must not read the supervisor's pipe (cold runs get 
 
 sys.stdout.flush()
 sys.stderr.flush()
-log = os.open(request["log"], os.O_WRONLY | os.O_APPEND | os.O_BINARY)
+log = os.open(request["log"], os.O_WRONLY | os.O_APPEND | getattr(os, "O_BINARY", 0))
 os.dup2(log, 1)
 os.dup2(log, 2)
 os.close(log)

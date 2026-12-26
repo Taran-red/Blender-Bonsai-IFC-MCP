@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import host as hostmod
+from . import system
 
 PX_PER_MM = 3.0
 SHEET_MAX_W = 1840  # px: two A4 sheets side by side
@@ -21,10 +21,7 @@ GAP = 16  # px
 
 
 def browser_exe() -> Path | None:
-    candidates = [os.environ.get("BLENDER_MCP_BROWSER", "")]
-    for base in (os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramFiles", r"C:\Program Files"),
-                 os.environ.get("LOCALAPPDATA", "")):
-        candidates += [rf"{base}\Microsoft\Edge\Application\msedge.exe", rf"{base}\Google\Chrome\Application\chrome.exe"]
+    candidates = [os.environ.get("BLENDER_MCP_BROWSER", ""), *system.browsers()]
     for c in candidates:
         if c and Path(c).is_file():
             return Path(c)
@@ -39,7 +36,8 @@ def _headless(args: list[str], out: Path, timeout: float) -> None:
     with tempfile.TemporaryDirectory(prefix="blender-mcp-browser-", ignore_cleanup_errors=True) as profile:
         proc = subprocess.Popen([str(exe), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                         "--disable-extensions", "--hide-scrollbars", f"--user-data-dir={profile}", *args],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                creationflags=system.NO_WINDOW, start_new_session=True)
         deadline = time.monotonic() + timeout
         try:
             while not _whole(out):
@@ -52,7 +50,7 @@ def _headless(args: list[str], out: Path, timeout: float) -> None:
                 pass
         finally:
             if proc.poll() is None:
-                _stop(proc)
+                system.stop_tree(proc)
             time.sleep(0.5)  # let go of its profile before that is removed
 
 
@@ -65,15 +63,6 @@ def _whole(out: Path) -> bool:
     except OSError:
         return False
     return b"%%EOF" in end if out.suffix == ".pdf" else end.endswith(b"IEND\xaeB`\x82")
-
-
-def _stop(proc: subprocess.Popen) -> None:
-    """The browser this module started, with the processes it started itself."""
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, stdin=subprocess.DEVNULL, creationflags=hostmod.NO_WINDOW)
-    else:
-        proc.kill()
-    proc.wait(10)
 
 
 def svg_size_mm(path: Path) -> tuple[float, float]:

@@ -5,19 +5,18 @@ owns and may kill; paths are anchored at the runs folder.
 """
 import hashlib
 import json
-import msvcrt
 import os
 import re
-import stat
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from . import system
+
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "runs"
 LABEL = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
-ACCESS_VIOLATION = 0xC0000005
 
 
 def canonical(data) -> bytes:
@@ -33,18 +32,18 @@ def sha(path) -> str:
 
 
 def safe(path, parent=None):
-    """Refuse paths outside `parent` (default: the runs folder), with `..`, or through reparse points."""
+    """Refuse paths outside `parent` (default: the runs folder), with `..`, or through links."""
     parent = RUNS if parent is None else parent
     path = Path(path)
     if not path.is_absolute() or ".." in path.parts or not path.is_relative_to(parent):
         raise ValueError("Path is outside the managed folder")
     for item in (path, *path.parents):
         try:
-            flags = item.lstat().st_file_attributes
+            info = item.lstat()
         except FileNotFoundError:
             continue
-        if flags & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("Reparse point in managed path")
+        if system.is_link(info):
+            raise ValueError("Link in managed path")
         if item == parent:
             break
     return path
@@ -74,16 +73,14 @@ def atomic(path, data, parent=None):
 @contextmanager
 def exclusive(path, parent=None):
     with safe(path, parent).open("a+b") as lock:
-        lock.seek(0)
         try:
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            system.lock(lock)
         except OSError as exc:
             raise BlockingIOError("Another supervisor holds the launch lock") from exc
         try:
             yield
         finally:
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            system.unlock(lock)
 
 
 def digest(data) -> str:
@@ -112,7 +109,7 @@ def classify(code, native, timed_out=False):
     """Map a finished worker to (status, reason). Only host-side trouble is retryable; a model error repeats."""
     if timed_out:
         return "retryable", "host_timeout"
-    if (code & 0xFFFFFFFF) == ACCESS_VIOLATION:
+    if system.crashed(code):
         return "retryable", "host_crash"
     if not native:
         return "retryable" if code != 0 else "failed", "worker_missing_evidence"
@@ -123,5 +120,5 @@ def classify(code, native, timed_out=False):
 
 def shorten(value, limit=600):
     text = str(value).replace(str(ROOT), "<blender-mcp>")
-    text = re.sub(r"(?i)[a-z]:\\Users\\[^\\\r\n]+", "<user-profile>", text)
+    text = re.sub(r"(?i)[a-z]:\\Users\\[^\\\r\n]+|/(?:Users|home)/[^/\s]+", "<user-profile>", text)
     return " ".join(text.split())[:limit]

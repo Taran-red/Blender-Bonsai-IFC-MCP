@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import host as hostmod
 from . import render, skill_index
-from . import warm
+from . import system, warm
 from .schema import prepare
 from . import state as _state
 from .state import ROOT, atomic, classify, digest, exclusive, read, refresh, safe, sha, shorten, snapshot
@@ -29,7 +29,7 @@ HOST_FAULT_LIMIT = 2
 EXT = {"ifc": ".ifc", "step": ".step", "ids": ".ids"}
 ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"}}
 ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blender/elements.py", "sidecar/step_to_ifc.py",
-          "sidecar/check_step.py", "sidecar/place_step.py", "blender/stepparts.py", "blender/stepexportcheck.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
+          "sidecar/check_step.py", "sidecar/place_step.py", "blender/stepparts.py", "blender/stepexportcheck.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py", "blender_mcp/system.py",
           "blender/standby.py", "blender/layoutcheck.py", "blender/shapes.py",
           "blender/elementcheck.py", "blender/dormers.py", "blender/dormerparts.py", "blender/dormercheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py", "blender/angled.py",
           "blender/railings.py", "blender/railcheck.py", "blender/ramps.py", "blender/rampcheck.py", "blender/rampplan.py", "blender/schedule.py", "blender/schedulecheck.py",
@@ -356,7 +356,7 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
             seconds = {"stage": round(t1 - t0, 2), "worker": round(t2 - t1, 2), "verify": round(t3 - t2, 2)}
             ev_path = attempt / "evidence.json"
             evidence = json.loads(ev_path.read_text(encoding="utf-8")) if ev_path.is_file() else {}
-            if vtimed or (vcode & 0xFFFFFFFF) == 0xC0000005:
+            if vtimed or system.crashed(vcode):
                 state["host_faults"] = state.get("host_faults", 0) + 1
                 refresh(path, state, "retryable", "verify", reason="host_timeout" if vtimed else "host_crash", seconds=seconds)
                 time.sleep(0.8)

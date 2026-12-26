@@ -61,13 +61,37 @@ See the [README](../README.md#connecting-to-an-mcp-client) for Claude Code, Clau
 It ends with `"status": "verified"` and the paths of `demo-shell.ifc` and `preview.png` under
 `runs\demo-shell-r1\verified\`. Running it again returns the cached result immediately.
 
+## macOS and Linux
+
+Written for, but **not yet run on a real one**: please report what you find. The steps are the same, with these differences:
+
+| | macOS | Linux |
+|---|---|---|
+| Blender is looked for | on the `PATH`, then `/Applications/Blender.app/Contents/MacOS/Blender` | `blender` on the `PATH`, then `/usr/bin`, `/usr/local/bin`, `/snap/bin` |
+| Browser is looked for | Chrome, Edge or Chromium in `/Applications` | `google-chrome`, `microsoft-edge` or `chromium` on the `PATH` |
+| Python | `.venv/bin/python` instead of `.venv\Scripts\python.exe` | the same |
+
+```sh
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python -m blender_mcp env
+.venv/bin/python -m pytest -q tests/test_system.py tests/test_supervisor.py tests/test_render_browser.py
+.venv/bin/python -m blender_mcp run jobs/examples/demo-shell-r1.json
+```
+Connect a client with the same command and `PYTHONPATH`, e.g. for Claude Code:
+```sh
+claude mcp add blender-mcp --scope user -e PYTHONPATH="$PWD" -- "$PWD/.venv/bin/python" -m blender_mcp.mcp_server
+```
+Set `BLENDER_MCP_BLENDER` when Blender 5.2 is unpacked somewhere else. Drawings are laid out for Arial: install it, or a font with the same
+widths such as Liberation Sans, for text to sit where it was planned.
+
 ## Configuration
 
 All settings are environment variables, set in the shell or in the MCP client's `env` block.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BLENDER_MCP_BLENDER` | `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe` | Blender executable |
+| `BLENDER_MCP_BLENDER` | `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe` (macOS and Linux: see above) | Blender executable |
 | `BLENDER_MCP_BROWSER` | Edge, then Chrome, from the usual install folders | Browser used to render drawings to PNG/PDF |
 | `BLENDER_MCP_WARM` | `2` for the MCP server | Blender processes kept started in advance (`0` turns this off) |
 | `BLENDER_MCP_WARM_IDLE` | `600` | Seconds before idle warm processes are closed |

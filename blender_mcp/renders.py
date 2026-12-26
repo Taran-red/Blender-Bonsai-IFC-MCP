@@ -9,28 +9,14 @@ import time
 from pathlib import Path
 
 from . import state
-from .host import NO_WINDOW, blender_command
+from .host import blender_command
 from .state import LABEL, ROOT, read, safe
+from .system import LOW_PRIORITY, NO_WINDOW, alive, give_way
 
-LOW_PRIORITY = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 VIEWS = ("front_right", "front_left", "back_right", "back_left")
 QUALITY = {"draft": {"size": [960, 540], "samples": 16, "time_limit_s": 60},
            "good": {"size": [1600, 900], "samples": 64, "time_limit_s": 240}}
 LOST_AFTER_S = 1200  # loading and rendering never take this long: the process id belongs to something else by now
-
-
-def alive(pid: int) -> bool:
-    import ctypes
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.OpenProcess.restype = ctypes.c_void_p
-    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-    if not handle:
-        return False
-    handle, code = ctypes.c_void_p(handle), ctypes.c_ulong()
-    try:
-        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
-    finally:
-        kernel.CloseHandle(handle)
 
 
 def _look(folder: Path) -> dict:
@@ -80,6 +66,7 @@ def render(job_id: str, view: str = "front_right", quality: str = "draft") -> di
     with (folder / "render.log").open("wb") as log:
         proc = subprocess.Popen(blender_command(ROOT / "blender" / "present.py", folder), stdout=log, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, creationflags=NO_WINDOW | LOW_PRIORITY)
+    give_way(proc)
     (folder / "started.json").write_text(json.dumps({"pid": proc.pid, "at": time.time()}), encoding="utf-8")
     return {"job_id": job_id, "view": view, "quality": quality, "status": "running",
             "detail": "in the background; call again with the same values for the picture"}

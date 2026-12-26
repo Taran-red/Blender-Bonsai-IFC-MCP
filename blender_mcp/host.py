@@ -6,14 +6,14 @@ import time
 import sys
 from pathlib import Path
 
+from . import system
 from .state import ROOT
 
-DEFAULT_BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+NO_WINDOW = system.NO_WINDOW
 
 
 def blender_exe() -> Path:
-    return Path(os.environ.get("BLENDER_MCP_BLENDER", DEFAULT_BLENDER))
+    return Path(os.environ.get("BLENDER_MCP_BLENDER") or system.blender_default())
 
 
 def blender_command(script: Path, *args) -> list[str]:
