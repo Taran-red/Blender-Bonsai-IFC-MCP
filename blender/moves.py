@@ -820,11 +820,27 @@ def write_changes(ifc, before, path, brief=False, gone=()):
     return [s for _, s in sorted(said)]
 
 
+def along_slope(ifc, slab, sizes):
+    """Corrects a sloping slab's sizes (in the model's units, those it has): the quantity rules measure any slab by its footprint."""
+    from elements import sloped_quantities, top_area
+    if not slab.Representation or not tilted(*meshes([slab])[slab.id()]):
+        return
+    m, m2 = uu.calculate_unit_scale(ifc), uu.calculate_unit_scale(ifc, "AREAUNIT")
+    whole = top_area(slab, holes=False)
+    found = {"GrossArea": whole / m2, "NetArea": (top_area(slab) if slab.HasOpenings else whole) / m2}
+    try:
+        q = sloped_quantities(ifc, slab)
+    except (AttributeError, StopIteration, IndexError, TypeError, ValueError):  # another program's shape: only its areas are known
+        q = {"area": 0}
+    if abs(q["area"] - whole) < 0.001 * whole:
+        found |= {"Perimeter": q["perimeter"] / m, "Length": q["length"] / m, "Width": q["width"] / m, "Depth": q["thickness"] / m}
+    sizes.update({k: v for k, v in found.items() if k in sizes})
+
+
 def requantify(ifc, guids):
     """Base quantities (Qto_ sets) that the changed elements already had, taken again. Returns who has others that can't be."""
     import ifc5d.qto as qto
     from common import quantify
-    from elements import sloped_quantities
     els, old = {}, []
     for g in guids:
         el = ifc.by_guid(g)
@@ -838,9 +854,7 @@ def requantify(ifc, guids):
                for el, found in quantify(ifc, set(els), qto.rules["IFC4QtoBaseQuantities"]).items()}
         for el, sets in new.items():
             sizes = sets.get("Qto_SlabBaseQuantities")
-            if sizes and not el.HasOpenings and tilted(*meshes([el])[el.id()]):
-                q, m, m2 = sloped_quantities(ifc, el), uu.calculate_unit_scale(ifc), uu.calculate_unit_scale(ifc, "AREAUNIT")
-                along = {"GrossArea": q["area"] / m2, "NetArea": q["area"] / m2, "Perimeter": q["perimeter"] / m, "Length": q["length"] / m, "Width": q["width"] / m, "Depth": q["thickness"] / m}
-                sizes.update({k: v for k, v in along.items() if k in sizes})
+            if sizes:
+                along_slope(ifc, el, sizes)
         qto.edit_qtos(ifc, new)
     return old

@@ -1499,6 +1499,122 @@
           "additionalProperties": false
         },
         {
+          "type": "object",
+          "description": "A dormer in a sloping roof: the hole in the slab, a front wall with a window, two side walls and a small gable or shed roof, as thick as the main one, that runs into it. Not for a roof in layers. An engineer has to look at the rafters that are cut.",
+          "properties": {
+            "op": {
+              "const": "dormer"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Its parts are called after it: 'Dormer 1 front', 'Dormer 1 window'..."
+            },
+            "host": {
+              "$ref": "#/$defs/ref",
+              "description": "The roof, or one sloping slab of it; the slope under at_mm is the one that is cut. A roof of this job or of the opened building."
+            },
+            "at_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "The middle of its front on plan, on the wall's outer face. The dormer runs up the slope from there."
+            },
+            "shape": {
+              "enum": [
+                "gable",
+                "shed"
+              ],
+              "description": "The roof over it: two slopes and a ridge (gable, the default), or one slope, flatter than the main roof (shed)."
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Width of its front, over the side walls."
+            },
+            "window_width_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Width of its window, in the middle of the front."
+            },
+            "window_height_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Height of its window. With sill_mm and head_mm it gives the height of the front."
+            },
+            "sill_mm": {
+              "$ref": "#/$defs/num",
+              "description": "From the main roof's surface at the front up to the window (default 150)."
+            },
+            "head_mm": {
+              "$ref": "#/$defs/num",
+              "description": "From the window up to the underside of the dormer's roof at its eaves (default 100)."
+            },
+            "wall_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Thickness of its walls (default 150)."
+            },
+            "overhang_mm": {
+              "$ref": "#/$defs/num",
+              "description": "How far its roof stands out in front and at the sides (default 150)."
+            },
+            "pitch_deg": {
+              "$ref": "#/$defs/num",
+              "description": "Pitch of its own roof. Default: as steep as the main roof (gable), a third as steep (shed). 0 = flat (shed only)."
+            },
+            "as": {
+              "$ref": "#/$defs/alias",
+              "description": "The front wall."
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "host",
+            "at_mm",
+            "width_mm",
+            "window_width_mm",
+            "window_height_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A window that lies in a sloping roof, with its hole square through the slab.",
+          "properties": {
+            "op": {
+              "const": "roof_window"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "host": {
+              "$ref": "#/$defs/ref",
+              "description": "The roof, or one sloping slab of it; the slope under at_mm is the one that is cut. A roof of this job or of the opened building."
+            },
+            "at_mm": {
+              "$ref": "#/$defs/xy_mm",
+              "description": "The middle of the window on plan."
+            },
+            "width_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Width, along the eaves."
+            },
+            "height_mm": {
+              "$ref": "#/$defs/num",
+              "description": "Height, measured up the slope."
+            },
+            "as": {
+              "$ref": "#/$defs/alias"
+            }
+          },
+          "required": [
+            "op",
+            "name",
+            "host",
+            "at_mm",
+            "width_mm",
+            "height_mm"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "A pitched roof over a rectangle, with wings for L, T and U plans (IfcRoof with one IfcSlab per plane). Its underside starts at the top of the walls' outer faces.",
           "properties": {
             "op": {

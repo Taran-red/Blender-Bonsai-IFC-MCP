@@ -40,6 +40,14 @@ def _whole(el):
     return el
 
 
+def _depth(el):
+    """How many placements its own hangs on."""
+    n, at = 0, el.ObjectPlacement
+    while (at := getattr(at, "PlacementRelTo", None)) is not None:
+        n += 1
+    return n
+
+
 class NewStorey:
     def __init__(self, ifc, name, like=None):
         self.ifc, self.new_name = ifc, name
@@ -206,8 +214,9 @@ class NewStorey:
                 new = ue.copy(ifc, rel)
                 new.RelatingElement, new.RelatedElement = by_id[a], by_id[b]
         for e in self.raised:
-            if _storey(e) == like:
-                api.spatial.assign_container(ifc, relating_structure=self.storey, products=[e])
+            if _storey(e) == like:  # with the windows in it, which belong to a storey themselves
+                inside = [x for x in ue.get_decomposition(e) if x.is_a("IfcElement") and ue.get_container(x, should_get_direct=True) == like]
+                api.spatial.assign_container(ifc, relating_structure=self.storey, products=[e, *inside])
         return self.storey
 
     def _where(self, el):
@@ -226,7 +235,7 @@ class NewStorey:
         for s in storeys:
             if s.Elevation is not None:
                 s.Elevation = float(s.Elevation + self.by / 1000 / self.metres)
-        for x, m in to:
+        for x, m in sorted(to, key=lambda p: _depth(p[0])):  # what hangs on another goes along with it: that one first, then its own place
             self._put(x, m)
 
     def _copy_whole(self, old, whole=None):

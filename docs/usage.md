@@ -104,6 +104,11 @@ files in [samples/](../samples)).
 - `slab_opening`, `stair`, `roof`: a hole through a slab (a stairwell); a stair, straight or with `landings` that go straight
   on, turn a quarter or turn back; and a gable, hip or shed roof, optionally with the gable walls, and with `wings` for L,
   T, U and cross plans. See `jobs/examples/demo-cottage-r1.json` and `jobs/examples/demo-corner-house-r1.json`.
+- `dormer`: puts a dormer into a sloping roof of this job or of a finished building: the hole, a front wall with a window, two side walls and a roof of
+  its own that runs into the main one. `host` is the roof, `at_mm` `[x, y]` the middle of its front on plan. `width_mm`, `window_width_mm` and
+  `window_height_mm` set its size; `shape` is `gable` (two slopes, the default) or `shed` (one flatter slope). When it would run into the ridge, a hip, the
+  eaves or another dormer, the job stops and says why.
+- `roof_window`: a window that lies in the slope, with its hole: `host`, `at_mm` (its middle on plan), `width_mm`, and `height_mm` measured up the slope.
 - `ramp`: straight sloping runs with level landings between them. `end_mm` is the middle of its last edge at the top, e.g. the middle
   of a door on the wall's outer face, and the foot follows from it (or give the foot, `start_mm`). `height_mm`, `width_mm` and
   `slope_1_in` (12) set how long it gets; `base_mm` is its foot above the storey, negative where the ground is lower. `landings` turn
@@ -198,6 +203,9 @@ Columns, beams, stairs, ramps, railings, roofs, curved walls and slab openings a
   thumb, not a building code check.
 - **Railings**: the rail's height all along it, no gap wider than asked, and every post and baluster standing on a step or a
   floor. The default sizes are rules of thumb too: check the local building code.
+- **Dormers and roof windows**: one layer of roof everywhere, the dormer's own slopes over it and the main one round it, walls that close it on three sides, the
+  window's size and place, and a hole no larger than it has to be. Something that still runs through the hole, such as a rafter, is a warning. Whether the
+  rafters next to it can carry the roof isn't checked: an engineer has to look at that.
 - **Curved walls**: both radii, the ends, the height, and each opening's place.
 - **Pipes**: every piece's size, bend radius and angle, every joint, both ends on their nozzles (bolt holes in line) or where the
   job left them open, every move followed, nothing run into, and `pipes.csv` equal to the measured pieces. Going through a

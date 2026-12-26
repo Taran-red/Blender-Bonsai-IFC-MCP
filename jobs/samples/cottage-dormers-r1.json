@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "job_id": "cottage-dormers-r1",
+  "document_type": "ifc_edit",
+  "units": "mm",
+  "description": "Two dormers, a gable one and a shed one, and a roof window in the roof of a finished cottage.",
+  "parameters": {},
+  "dependencies": {
+    "base": {
+      "kind": "ifc",
+      "path": "../../samples/cottage.ifc"
+    }
+  },
+  "features": [
+    {
+      "op": "open_model",
+      "dependency": "base"
+    },
+    {
+      "op": "dormer",
+      "name": "Dormer 1",
+      "host": {
+        "query": "IfcRoof"
+      },
+      "at_mm": [
+        2500,
+        300
+      ],
+      "width_mm": 1400,
+      "window_width_mm": 900,
+      "window_height_mm": 600
+    },
+    {
+      "op": "dormer",
+      "name": "Dormer 2",
+      "host": {
+        "query": "IfcRoof"
+      },
+      "shape": "shed",
+      "at_mm": [
+        6200,
+        300
+      ],
+      "width_mm": 2200,
+      "window_width_mm": 1600,
+      "window_height_mm": 600
+    },
+    {
+      "op": "roof_window",
+      "name": "Roof window 1",
+      "host": {
+        "query": "IfcRoof"
+      },
+      "at_mm": [
+        3000,
+        4500
+      ],
+      "width_mm": 780,
+      "height_mm": 1180
+    }
+  ],
+  "outputs": {
+    "model": "cottage.ifc",
+    "quantities": true,
+    "drawings": {
+      "scale": 100
+    }
+  },
+  "validation": {
+    "expect_counts": {
+      "IfcWall": 16,
+      "IfcSlab": 7,
+      "IfcWindow": 10
+    },
+    "clash": [
+      {
+        "a": "IfcWall",
+        "b": "IfcWall",
+        "max": 0
+      },
+      {
+        "a": "IfcWall",
+        "b": "IfcSlab",
+        "max": 0
+      }
+    ],
+    "layout": {}
+  }
+}

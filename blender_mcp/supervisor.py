@@ -31,7 +31,7 @@ ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"
 ENGINE = ["blender/worker.py", "blender/verifier.py", "blender/common.py", "blender/elements.py", "sidecar/step_to_ifc.py",
           "sidecar/check_step.py", "sidecar/place_step.py", "blender/stepparts.py", "blender/stepexportcheck.py", "blender/drawings.py", "blender/drawcheck.py", "blender_mcp/render.py",
           "blender/standby.py", "blender/layoutcheck.py", "blender/shapes.py",
-          "blender/elementcheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py", "blender/angled.py",
+          "blender/elementcheck.py", "blender/dormers.py", "blender/dormerparts.py", "blender/dormercheck.py", "blender/dimensions.py", "blender/paper.py", "blender/rooms.py", "blender/angled.py",
           "blender/railings.py", "blender/railcheck.py", "blender/ramps.py", "blender/rampcheck.py", "blender/rampplan.py", "blender/schedule.py", "blender/schedulecheck.py",
           "blender/framing.py", "blender/framecheck.py",
           "blender/piping.py", "blender/piperoute.py", "blender/pipesupport.py", "blender/pipework.py", "blender/pipecheck.py",

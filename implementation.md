@@ -29,7 +29,6 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 |---|---|---|---|---|
 | 1 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
 | 2 | **Other operating systems** | Windows only: file locks, process handling and the paths to Blender and the browser | The server starts and runs a job on Linux, then macOS; Windows-only code sits behind one small layer. Needs a machine to try it on: ask the owner first | L |
-| 3 | **Dormers and roof windows** | "Make the attic usable" needs light, and the gable over a bay already cuts valleys into a finished roof | One step puts a dormer (gable or shed, with cheeks and a window) or a roof window into a sloping slab, clear of ridge, hips and other dormers; checked against the old roof like the bay's gable | L |
 
 Items 1 and 2 were brought back by the owner on 2026-12-25.
 
@@ -95,7 +94,11 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
   dashed like beams are, and dimension lines on the ramp's side go round its far end, a long way from the walls.
 - Stairs and railings: spiral and winding stairs, handrails fixed to walls, more railing styles, railings on stairs that
   are already in the model.
-- Roofs: dormers, roof windows, wings with their own pitch or eaves height.
+- Roofs: wings with their own pitch or eaves height.
+- Dormers and roof windows (`blender/dormers.py`): gable or shed, in one plain sloping slab (no layers); not hipped or curved ones, none across a ridge, hip or
+  valley, no row of them in one step; the main roof's thickness, one window each; the rafters they cut aren't trimmed or shown, and strength is never
+  calculated; no flashing, gutter or lining; whether a person can stand under one isn't checked; one can't be moved or resized afterwards (take it out and
+  make it anew); a wall moved so far that the roof no longer covers one wasn't tried.
 - Beams: rolled about their own line, curved, notched over a support (birdsmouth), cut to any other angle, a whole set of rafters fitted to a
   roof in one step, slopes and lengths written on elevations, pipes hung from sloping beams, rafters and braces (a support needs a level face, on a beam).
 - High windows on plans: where they are along the wall (a dimension, as the lower ones have), their sill height beside them, holes above the cut without a window in
@@ -156,6 +159,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-26 | Dormers and roof windows in a sloping roof (`dormer`, `roof_window`) | Every check passed a dormer whose overhang ended in an upright notch above the main roof; the picture showed it. Trying two older steps on the finished roof found more than the step's own tests: moving a wall wrote the roof's area on plan instead of along its slope, and a new storey lifted a roof window's hole twice, because a set comes in any order |
 | 2026-12-26 | Smaller, exact STEP exports: a part from one of the job's STEP files leaves as that very solid (the skid: 31.8 MB to 0.17 MB, all 8 parts exact) | The old check compared each part's volume and size but never its place, so a part metres away would have passed. A check that says "compared with the model" needs a list of what it compares |
 | 2026-12-25 | Ramps in one step (`ramp`), with landings, turns, railings and an arrow with the slope on plans | A run 7 m long in front of a house moved the engine's section out of the house, and every check passed the drawing: only a picture of it showed the front wall from outside. Whatever makes a model bigger needs a look at all its sheets, not only at its own. Where the arrow check and the arrows drew the same line (a run just at the cut), each needed its own margin |
 | 2026-12-25 | Another size for framed windows and doors | A handle in one pane pulled the middle bar out of the middle: panes have to share the growth first, handles go along in their pane. The check measured only how thick the bars were and would have passed that, so it compares the panes now. The test run found more: the computer ran out of memory, one Blender failed to load Bonsai, and Blender then removed the packages under every other job. Five jobs failed for it, none for its own reason |

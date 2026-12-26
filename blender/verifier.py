@@ -4,7 +4,7 @@ Always checked: schema validity, every named element present, (ifc_edit) every b
 job, Bonsai loads every product that has geometry, preview renders and is not blank.
 From the job's `validation` block: expect_counts, expect_props, expect_bbox_mm, step_match, clash, clearance, ids.
 From the job itself: door_swings (every door the job gave an operation_type), drawings (outputs.drawings).
-columns, beams, stairs, ramps, railings, roofs, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
+columns, beams, stairs, ramps, railings, roofs, dormers, roof_windows, slab_openings and curved_walls (every one the job made, measured with elementcheck.py, framecheck.py
 and railcheck.py). step_parts (every inserted STEP part against its solid). pipes (every run: its pieces, joints, ends, route and pipes.csv, measured with pipecheck.py).
 Always reported: layout (floating, in the wrong storey, outside or far away). It only fails the job when the job's
 validation asks it to; otherwise its findings are warnings.
@@ -1215,10 +1215,10 @@ def c_schedule():
     unit_mm, own, model, corners, spans = uu.calculate_unit_scale(ifc) * 1000.0, own_ids(), {}, {}, {}
     for guid, (kind, el) in els.items():
         (lo, hi), at = (f(shape_mm(el, world=False)[0], axis=0) for f in (np.min, np.max)), placement_mm(el)
-        sizes = [(hi[0] - lo[0], hi[2] - lo[2])]
+        host = next((v_.RelatingBuildingElement for r in el.FillsVoids for v_ in r.RelatingOpeningElement.VoidsElements), None)
+        sizes = [(hi[0] - lo[0], hi[1] - lo[1] if host and host.is_a("IfcSlab") else hi[2] - lo[2])]  # in a roof it lies on its back
         if own is not None and el.id() not in own and el.OverallWidth and el.OverallHeight:
             sizes.insert(0, (el.OverallWidth * unit_mm, el.OverallHeight * unit_mm))  # an imported one may have casings
-        host = next((v_.RelatingBuildingElement for r in el.FillsVoids for v_ in r.RelatingOpeningElement.VoidsElements), None)
         st = storey_of(el) or (storey_of(host) if host else None)
         world = shape_mm(el)[0]
         spans[guid] = (world[:, 2].min(), world[:, 2].max())
@@ -1334,9 +1334,9 @@ def frame(f, at, turn):
     return lambda verts: (verts - origin) @ turned
 
 
-def solids(el, local):
-    """All of an element's parts as one mesh in its own axes, and their entity ids."""
-    parts = [p for p in (ue.get_parts(el) or [el]) if p.id() in scene()["mesh"]]
+def solids(el, local, without=()):
+    """All of an element's parts (but those) as one mesh in its own axes, and their entity ids."""
+    parts = [p for p in (ue.get_parts(el) or [el]) if p.id() in scene()["mesh"] and p.GlobalId not in without]
     vs, fs, n = [], [], 0
     for p in parts:
         verts, tri = scene()["mesh"][p.id()]
@@ -1599,20 +1599,25 @@ def c_roofs():
     """Each roof as the job describes it: one slab thickness over every point of the building, at the asked pitch,
     thickness and overhang. Anything that sticks through it is a warning."""
     import elementcheck as ec
+    import shapely
     rows, problems, warnings = [], [], []
+    rings, of_dormers = dormer_rings(), dormer_parts()
     for f, el in built("roof"):
-        verts, tri, own = solids(el, frame(f, "corner_mm", "rotation_z_deg"))
+        local = frame(f, "corner_mm", "rotation_z_deg")
+        verts, tri, own = solids(el, local, without=of_dormers)
+        changed = shapely.union_all([shapely.Polygon(local(np.array([[*p, 0.0] for p in ring]))[:, :2]).buffer(8) for _, ring in rings]) if rings else None  # measured there by c_dormers
         length, width = (float(res.value(c)) for c in f["size_mm"])
         m = ec.roof(verts, tri, f["shape"], length, width, value(f, "pitch_deg"), value(f, "thickness_mm"),
-                    value(f, "overhang_mm"), ridge=f.get("ridge"), low_side=f.get("low_side"), wings=numbers(f, "wings"))
+                    value(f, "overhang_mm"), ridge=f.get("ridge"), low_side=f.get("low_side"), wings=numbers(f, "wings"),
+                    skip=(lambda x, y: changed.contains(shapely.Point(x, y))) if rings else None)  # noqa: B023
         problems += [f"{f['name']}: {p}" for p in m.pop("problems")]
-        mine, rest = [e for e in scene()["elements"] if e.id() in own], [e for e in scene()["elements"] if e.id() not in own]
+        mine, rest = [e for e in scene()["elements"] if e.id() in own], [e for e in scene()["elements"] if e.id() not in own and e.GlobalId not in of_dormers]
         hits = scene()["tree"].clash_intersection_many(mine, rest, tolerance=0.001, check_all=True) if rest else []
         through = sorted({ifc.by_id(i).Name or str(i) for h in hits for i in (h.a.id(), h.b.id()) if i not in own})
         if through:
             warnings.append(f"{f['name']}: these stick into the roof: {', '.join(through[:8])}")
         if job["outputs"].get("quantities"):  # sizes along the slope, as the mesh has them
-            for p in ue.get_parts(el):
+            for p in (p for p in ue.get_parts(el) if p.GlobalId not in of_dormers):
                 qto = {k: q[0] for k, q in quantities_si(ifc, p).get("Qto_SlabBaseQuantities", {}).items()}
                 if not qto:
                     continue  # outputs.quantities selected other elements
@@ -1620,8 +1625,11 @@ def c_roofs():
                 n = np.cross(pv[pt[:, 1]] - pv[pt[:, 0]], pv[pt[:, 2]] - pv[pt[:, 0]]) / 2e6
                 size = np.linalg.norm(n, axis=1)
                 top = n[:, 2] > 0.01 * np.maximum(size, 1e-12)
-                want = {"GrossArea": float(size[top].sum())}
-                if want["GrossArea"]:
+                faces = n / np.maximum(size, 1e-12)[:, None]
+                top &= np.abs(faces @ faces[np.argmax(size)]) > 0.999  # the low edge of a hole cut square through it faces up too
+                want = {"NetArea": float(size[top].sum())}
+                if want["NetArea"] and not p.HasOpenings:
+                    want["GrossArea"] = want["NetArea"]
                     want["Depth"] = value(f, "thickness_mm") / 1000
                     want["Perimeter"] = ec.rim(pv, pt[top]) / 1000
                     if f["shape"] != "hip" and not f.get("wings"):  # a rectangle
@@ -1631,6 +1639,82 @@ def c_roofs():
                     problems.append(f"{p.Name}: quantities don't fit its sloping surface (stored, measured): {bad}")
         rows.append({"roof": f["name"], "planes": len(own), **m})
     return not problems, {"roofs": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def slab_under(host, at):
+    """The host's sloping slab (or the host itself) that lies over this point on plan."""
+    import dormercheck as dk
+    import elementcheck as ec
+    for p in ue.get_parts(host) or [host]:
+        mesh = fine(p, openings=False)
+        if p.is_a("IfcSlab") and len(mesh[1]) and len(ec.vertical_hits(*mesh, at[0] + 0.11, at[1] + 0.13)) >= 2 and dk.sloping(*mesh):
+            return p
+    raise ValueError(f"no sloping slab of {host.Name} at {at}")
+
+
+def dormer_asked(f):
+    """A dormer feature as dormercheck takes it."""
+    return {"at": [float(res.value(c)) for c in f["at_mm"]], "shape": f.get("shape", "gable"), "width": value(f, "width_mm"), "glass": (value(f, "window_width_mm"), value(f, "window_height_mm")),
+            "sill": value(f, "sill_mm", 150), "head": value(f, "head_mm", 100), "wall": value(f, "wall_mm", 150), "overhang": value(f, "overhang_mm", 150),
+            "pitch": value(f, "pitch_deg") if "pitch_deg" in f else None}
+
+
+def dormer_rings():
+    """[(the slab it is in, its outline on plan in world mm)] of every dormer and roof window the job asks for."""
+    import dormercheck as dk
+    out = []
+    for op in ("dormer", "roof_window"):
+        for f, _ in built(op):
+            at = [float(res.value(c)) for c in f["at_mm"]]
+            slab = slab_under(res.element(f["host"]), at)
+            mesh = fine(slab, openings=False)
+            out.append((slab, dk.footprint(mesh, **dormer_asked(f)) if op == "dormer" else dk.window_footprint(mesh, at, value(f, "width_mm"), value(f, "height_mm"))))
+    return out
+
+
+def dormer_parts():
+    """{GlobalId: what it is} of everything the job's dormers are made of."""
+    return {g: k for d in native.get("dormers", {}).values() if "roofs" in d for k, v_ in d.items() if k not in ("slab", "hole") for g in (v_ if isinstance(v_, list) else [v_])} | {
+        el.GlobalId: "front" for _, el in built("dormer")}
+
+
+def c_dormers():
+    """Each dormer as the job describes it: one layer of roof everywhere, its own slopes over it and the main one round it, walls that close it against
+    both, its window where it belongs. What still runs through its hole (rafters, a wall below) is a warning."""
+    import dormercheck as dk
+    rows, problems, warnings = [], [], []
+    slopes = {e.GlobalId: fine(e) for e in ifc.by_type("IfcSlab") if e.id() in scene()["mesh"] and dk.sloping(*scene()["mesh"][e.id()])}
+    mine = set(dormer_parts())
+    for f, front in built("dormer"):
+        asked, made, name = dormer_asked(f), native["dormers"][front.GlobalId], f["name"]
+        slab = slab_under(res.element(f["host"]), asked["at"])
+        whole = fine(slab, openings=False)
+        row, wrong = dk.dormer(whole, slopes, {"front": fine(front), "left": fine(ifc.by_guid(made["left"])), "right": fine(ifc.by_guid(made["right"]))},
+                               fine(ifc.by_guid(made["window"])), **asked)
+        problems += [f"{name}: {p}" for p in wrong]
+        rest = {(e.Name or e.is_a()): fine(e) for e in scene()["elements"] if e.GlobalId not in mine and e != slab and not e.is_a("IfcSpace")}
+        cut = dk.crossing(whole, asked["at"], rest, dk.footprint(whole, **{**asked, "overhang": 0}), asked["sill"] + asked["glass"][1])
+        warnings += [f"{name}: {', '.join(cut[:6])} still run{'s' if len(cut) == 1 else ''} through it"] if cut else []
+        rows.append({"dormer": name, "in": slab.Name, **row})
+    warnings += [f"{n} has quantities from another program that are from before the hole" for n in native.get("old_quantities", [])]
+    return not problems, {"dormers": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
+
+
+def c_roof_windows():
+    """Each roof window lies in its slope, where and as large as asked, in a hole of its own size."""
+    import dormercheck as dk
+    rows, problems, warnings = [], [], []
+    for f, el in built("roof_window"):
+        at, size, name = [float(res.value(c)) for c in f["at_mm"]], (value(f, "width_mm"), value(f, "height_mm")), f["name"]
+        slab = slab_under(res.element(f["host"]), at)
+        whole = fine(slab, openings=False)
+        row, wrong = dk.roof_window(fine(slab), fine(el), at, *size)
+        problems += [f"{name}: {p}" for p in wrong]
+        rest = {(e.Name or e.is_a()): fine(e) for e in scene()["elements"] if e not in (slab, el) and not e.is_a("IfcSpace")}
+        cut = dk.crossing(whole, at, rest, dk.window_footprint(whole, at, *size))
+        warnings += [f"{name}: {', '.join(cut[:6])} still run{'s' if len(cut) == 1 else ''} through its hole"] if cut else []
+        rows.append({"roof_window": name, "in": slab.Name, **row})
+    return not problems, {"roof_windows": rows, "problems": problems[:12], **({"warnings": warnings[:12]} if warnings else {})}
 
 
 def c_curved_walls():
@@ -2473,7 +2557,7 @@ try:
         check("step_export", c_step_export)
     if swing_jobs() or native.get("door_swings"):
         check("door_swings", c_door_swings)
-    for op, name, fn in (("column", "columns", c_columns), ("beam", "beams", c_beams), ("stair", "stairs", c_stairs), ("ramp", "ramps", c_ramps), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("slab_opening", "slab_openings", c_slab_openings),
+    for op, name, fn in (("column", "columns", c_columns), ("beam", "beams", c_beams), ("stair", "stairs", c_stairs), ("ramp", "ramps", c_ramps), ("railing", "railings", c_railings), ("roof", "roofs", c_roofs), ("dormer", "dormers", c_dormers), ("roof_window", "roof_windows", c_roof_windows), ("slab_opening", "slab_openings", c_slab_openings),
                          ("curved_wall", "curved_walls", c_curved_walls), ("pipe", "pipes", c_pipes)):
         if native.get("built", {}).get(op) or of_kind(op):
             check(name, fn)

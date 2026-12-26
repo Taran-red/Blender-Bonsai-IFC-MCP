@@ -636,6 +636,19 @@ def member_type(ifc, ifc_class, s, material, sort):
     return kind, profile
 
 
+def top_area(el, holes=True):
+    """The area in m2 of everything on an element that faces up as its largest face does; holes: without them."""
+    s = ifcopenshell.geom.settings()
+    s.set("use-world-coords", True)
+    s.set("disable-opening-subtractions", not holes)
+    g = ifcopenshell.geom.create_shape(s, el).geometry
+    v, t = np.array(g.verts).reshape(-1, 3), np.array(g.faces).reshape(-1, 3)
+    c = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]) / 2
+    size = np.linalg.norm(c, axis=1)
+    up = c[np.argmax(size)] * np.sign(c[np.argmax(size), 2])
+    return float(size[c @ up > 0.9999 * size * np.linalg.norm(up)].sum())  # not the low edge of a hole cut square through a slope
+
+
 def sloped_quantities(ifc, slab):
     """A roof slab's own sizes in SI, along its slope: the quantity rules measure any slab by its footprint, which makes
     a pitched roof too small. Read from the solid this file builds (one outline extruded straight up)."""

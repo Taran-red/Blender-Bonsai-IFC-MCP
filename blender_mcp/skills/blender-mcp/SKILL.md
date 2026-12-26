@@ -129,6 +129,12 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     up to 80°). Two rafters with plumb ends that share an `end_mm` and `end_top_mm` meet at the ridge without running into each other. A
     rafter's underside at its foot is `top_mm` - depth × slope length / plan length: put the column's top there. A square-cut brace
     reaches a little past its points at the corners, so stop it short of the column's face. Example: `jobs/examples/demo-frame-r2.json`.
+  - `dormer`: in a sloping roof made in this job or found in the opened model. `host` is the roof (or one slab of it), `at_mm` the middle of its front on plan,
+    `width_mm` the front over its side walls, `window_width_mm`, `window_height_mm`. `shape` is `gable` (default) or `shed`; `sill_mm` 150, `head_mm` 100,
+    `wall_mm` 150, `overhang_mm` 150 and `pitch_deg` have defaults. The front's height is sill + window + head, and it has to end below the ridge: on a
+    shallow roof make the window lower or move `at_mm` towards the eaves. `as` names the front wall. `roof_window`: `host`, `at_mm` (its middle on
+    plan), `width_mm`, `height_mm` up the slope. Both are refused, with the reason, when they come too near a ridge, hip, edge or each other. Always tell the user that
+    cut rafters need trimmers and an engineer; pass on warnings about what still runs through the hole.
   - `railing`: posts, top rail and balusters, in one of two forms. Beside a stair or ramp: `"on": "$stair", "side": "left"|"right"`
     (looking up it; one railing per side; the stair or ramp must be made earlier in the same job). Along a floor's edge:
     `container` (the storey) and `path_mm`, its middle line, with `closed` and `base_mm` if needed. Optional: `height_mm`
@@ -186,7 +192,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     Keep free space with `validation.clearance`. Sizes and routes are the user's; say that this checks fit and connection, not
     pressure, flow, stress or the strength of supports. Examples:
     `jobs/examples/demo-plant-room-r1.json`, `demo-plant-room-r2.json` with reducers, `demo-plant-room-r3.json` with valves, `demo-plant-room-r4.json` with holes cut by the pipes, `demo-plant-room-r5.json` with a diagonal, `demo-plant-room-r6.json` with supports, and `demo-plant-room-r7.json` round two columns.
-  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, supports on risers, pipe guides and anchors, sloping pipes, insulation, beams rolled about their own line, curved or notched over a support, spiral and winding stairs, curved ramps, handrails fixed to walls, other railing styles, dormers, roof windows, wings with another pitch or eaves height,
+  Not covered: other valves (butterfly, safety, control) and their actuators, a change of size halfway along a line or at an open end, supports on risers, pipe guides and anchors, sloping pipes, insulation, beams rolled about their own line, curved or notched over a support, spiral and winding stairs, curved ramps, handrails fixed to walls, other railing styles, dormers in roofs made of layers or wider than their slope, eyebrow and hipped dormers, wings with another pitch or eaves height,
   curved slabs and walls curved in height. Say so rather than faking them.
 - `api` feature = any `ifcopenshell.api.<module>.<function>` in IfcOpenShell **0.9**, for what the ops don't cover
   (other profiles, material layers, types, MEP, relationships). Before writing one, read the
@@ -293,7 +299,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
 Always checked: IFC schema (for edits, only issues the job added fail; issues already in the base file are listed as
 `base_issues`: mention them to the user, don't try to fix them unasked), every alias present, (edits) every original product kept unless removed, Bonsai loads
 every product with geometry, previews render and aren't blank, and every inserted STEP part has its source's shape, size and place (`step_parts`). After a `move_wall`, `moves` compares every corner of the building with the opened model: what should have moved did, nothing else changed; for a part of a wall also each new piece and end wall, and a size asked for is measured in the finished room. Columns, beams, stairs, ramps, railings, roofs, pipes and slab openings the job makes are measured
-in the finished model (`columns`, `beams`, `stairs`, `ramps`, `railings`, `roofs`, `pipes`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
+in the finished model (`columns`, `beams`, `stairs`, `ramps`, `railings`, `roofs`, `dormers`, `roof_windows`, `pipes`, `slab_openings`, `curved_walls`). The `layout` check looks at what the job made or moved and
 **warns** about parts that touch nothing (`floating`), sit above or below their storey, lie `outside_building` or are
 `far_away`. Write `"layout": {}` in `validation` to make any of these fail the job (`{"max": 2, "ignore": "<selector>"}`
 to allow some); do that for whole buildings. The stair limits are rules of thumb, not a building code: say so. Add what proves *this* job did what was asked:

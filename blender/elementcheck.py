@@ -209,8 +209,8 @@ def _roof_height(shape, length, width, slope, ridge, low_side, wings):
     return rects, height
 
 
-def roof(verts, faces, shape, length, width, pitch, thickness, overhang, ridge=None, low_side=None, wings=()):
-    """Measure a whole roof in its own axes: the main part's outer wall faces run from (0, 0) to (length, width), z from
+def roof(verts, faces, shape, length, width, pitch, thickness, overhang, ridge=None, low_side=None, wings=(), skip=None):
+    """Measure a whole roof in its own axes (without the places where skip(x, y)): the main part's outer wall faces run from (0, 0) to (length, width), z from
     the wall tops. Every point over the building must be under exactly one slab, at the height the pitch gives."""
     slope = math.tan(math.radians(pitch))
     rects, height = _roof_height(shape, length, width, slope, ridge, low_side, wings)
@@ -220,6 +220,8 @@ def roof(verts, faces, shape, length, width, pitch, thickness, overhang, ridge=N
         for i in range(n):
             for j in range(n):
                 x, y = x0 + (i + 0.4137) / n * (x1 - x0), y0 + (j + 0.5719) / n * (y1 - y0)  # off every ridge, hip and mid line
+                if skip and skip(x, y):
+                    continue
                 z, points = vertical_hits(verts, faces, x, y), points + 1
                 if len(z) < 2:
                     bare += 1

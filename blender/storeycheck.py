@@ -139,7 +139,7 @@ def compare(old, new, step):
         off = _apart(m["v"] + (lift if rises else 0), now[g]["v"])
         if rises:
             raised.append(g)
-            if m["in"] == like and m["kind"] != "opening" and not m["fills"] and now[g]["in"] != step["storey"]:
+            if m["in"] == like and m["kind"] != "opening" and now[g]["in"] != step["storey"]:
                 out.append(f"{m['name']} is above the new storey's walls, but belongs to {_where(new, now[g]['in'])}")
         else:
             stay[g] = m

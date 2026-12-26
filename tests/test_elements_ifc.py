@@ -53,7 +53,7 @@ def model(version="IFC4", prefix="MILLI"):
         aliases[alias] = st
 
     def make(op, alias=None, **f):
-        el = getattr(elements, op)(ifc, Resolver(ifc, {}, aliases), body, {"name": alias or op, **f})
+        el = (getattr(elements, op, None) or getattr(importlib.import_module("dormerparts"), op))(ifc, Resolver(ifc, {}, aliases), body, {"name": alias or op, **f})
         if alias:
             aliases[alias] = el
         return el

@@ -24,8 +24,9 @@ try:
     for mod in ("project", "unit", "context", "root", "aggregate", "spatial", "geometry", "pset"):
         importlib.import_module(f"ifcopenshell.api.{mod}")
     import elements  # noqa: E402  (needs ifcopenshell, so imported here)
+    import dormerparts  # noqa: E402
     import pipework  # noqa: E402
-    from elements import curved_quantities, railing_length, ramp_quantities, sloped_quantities  # noqa: E402
+    from elements import curved_quantities, railing_length, ramp_quantities  # noqa: E402
     native["ifcopenshell"] = ifcopenshell.version
 except Exception as exc:  # Bonsai/IfcOpenShell missing: the host is not ready
     native["error"] = f"{type(exc).__name__}: {exc}"
@@ -330,18 +331,15 @@ def take_quantities(spec):
     import ifc5d.qto as qto
     import ifcopenshell.util.unit as uu
     import ifcopenshell.util.selector as sel
+    import moves
     query = spec.get("select", "IfcElement, IfcSpace") if isinstance(spec, dict) else "IfcElement, IfcSpace"
     elements = {e for e in sel.filter_elements(ifc, query)
                 if e.is_a("IfcProduct") and e.Representation and not any(e.is_a(c) for c in NOT_QUANTIFIED)}
     rules = qto.rules["IFC4QtoBaseQuantities"]
     results = quantify(ifc, elements, rules)
-    for guid in native.get("built", {}).get("roof", []):  # measure roof slabs along their slope, not on plan
-        for part in ue.get_parts(ifc.by_guid(guid)):
-            sizes = results.get(part, {}).get("Qto_SlabBaseQuantities")
-            if sizes and not part.HasOpenings:
-                q, m, m2 = sloped_quantities(ifc, part), uu.calculate_unit_scale(ifc), uu.calculate_unit_scale(ifc, "AREAUNIT")
-                sizes.update(GrossArea=q["area"] / m2, NetArea=q["area"] / m2, Perimeter=q["perimeter"] / m,  # model's units
-                             Length=q["length"] / m, Width=q["width"] / m, Depth=q["thickness"] / m)
+    for el in elements:  # a sloping slab along its slope, not on plan
+        if el.is_a("IfcSlab") and "Qto_SlabBaseQuantities" in results.get(el, {}):
+            moves.along_slope(ifc, el, results[el]["Qto_SlabBaseQuantities"])
     for el in elements:  # the rules leave a railing's length empty: along its rail
         if el.is_a("IfcRailing") and railing_length(el):
             results.setdefault(el, {})["Qto_RailingBaseQuantities"] = {"Length": railing_length(el) / uu.calculate_unit_scale(ifc)}
@@ -427,7 +425,7 @@ def element_op(build):
         el = build(ifc, res, aliases["body"], f_)
         if "as" in f_:
             aliases[f_["as"]] = el
-        if f_["op"] in ("slab_opening", "column", "beam", "stair", "ramp", "railing", "roof", "pipe"):  # the verifier measures each of these against the job
+        if f_["op"] in ("slab_opening", "column", "beam", "stair", "ramp", "railing", "roof", "dormer", "roof_window", "pipe"):  # the verifier measures each of these against the job
             native.setdefault("built", {}).setdefault(f_["op"], []).append(el.GlobalId)
         elif f_["op"] == "wall" and "through_mm" in f_:
             native.setdefault("built", {}).setdefault("curved_wall", []).append(el.GlobalId)
@@ -439,9 +437,19 @@ def element_op(build):
     return op
 
 
+def op_dormer(f_):
+    """A dormer or a roof window: with what else was made for it, and which slab of an opened building has a new hole."""
+    element_op(getattr(dormerparts, f_["op"]))(f_)
+    native["dormers"] = dormerparts.PARTS
+    slab = ifc.by_guid(dormerparts.PARTS[native["built"][f_["op"]][-1]]["slab"])
+    if base_roots and slab.id() in base_roots:
+        import moves
+        native["old_quantities"] = sorted({*native.get("old_quantities", []), *moves.requantify(ifc, [slab.GlobalId])})
+
+
 OPS = {"wall": element_op(elements.wall), "slab": element_op(elements.slab), "opening": element_op(elements.opening),
        "slab_opening": element_op(elements.slab_opening), "move_wall": op_move_wall, "add_storey": op_add_storey, "remove_wall": op_remove_wall, "split_room": op_split_room, "change_opening": op_change_opening, "stair": element_op(elements.stair), "ramp": element_op(elements.ramp),
-       "railing": element_op(elements.railing), "roof": element_op(elements.roof),
+       "railing": element_op(elements.railing), "roof": element_op(elements.roof), "dormer": op_dormer, "roof_window": op_dormer,
        "column": element_op(elements.column), "beam": element_op(elements.beam),
        "pipe": element_op(pipework.pipe),
        "new_project": op_new_project, "open_model": op_open_model, "api": op_api, "place": op_place,

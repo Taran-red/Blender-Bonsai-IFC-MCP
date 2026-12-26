@@ -178,6 +178,23 @@ def _shapes(name="shapes"):
     return module
 
 
+def _dormer_fields(f, parameters):
+    """What can't be right about a dormer or a roof window whatever roof it is in; the run says whether it fits its own."""
+    size = {k: _number(f[k], parameters) for k in ("width_mm", "height_mm", "window_width_mm", "window_height_mm", "wall_mm") if k in f}
+    out = [f"{k} must be more than 0" for k, x in size.items() if x is not None and x <= 0]
+    if f["op"] == "roof_window" or out:
+        return out
+    wide, glass, wall = size["width_mm"], size["window_width_mm"], size.get("wall_mm", 150.0)
+    if None not in (wide, glass, wall) and glass > wide - 2 * wall - 100:
+        out.append(f"the window is too wide: a front of {wide:.0f} mm has room for {max(wide - 2 * wall - 100, 0):.0f} mm between its side walls")
+    pitch = _number(f["pitch_deg"], parameters) if "pitch_deg" in f else None
+    if pitch is not None and not 0 <= pitch <= 60:
+        out.append(f"pitch_deg is 0 to 60, not {pitch:g}")
+    elif pitch is not None and pitch < 5 and f.get("shape", "gable") == "gable":
+        out.append("a gable needs a pitch of 5 degrees or more; for a flat roof give shape shed")
+    return out
+
+
 def _unbuildable(f, parameters, stair=None, pipes=None):
     """Why this wall, column, beam, stair, railing, roof or pipe can't be built, or None (also when a number isn't known until the run).
     stair: the feature a railing goes on (a stair or a ramp). pipes: the earlier pipe features by alias."""
@@ -521,6 +538,8 @@ def _rules(job) -> list[str]:
                 problems.append(f"{where}: fill.opens_to needs fill.operation_type (the door's swing)")
             if "thickness_mm" in fill and "operation_type" in fill:
                 problems.append(f"{where}: a swing door's lining is as deep as its wall; leave out fill.thickness_mm")
+        if f["op"] in ("dormer", "roof_window"):
+            problems += [f"{where}: {p}" for p in _dormer_fields(f, job["parameters"])]
         if f["op"] == "roof":
             for field, shape in (("ridge", "gable"), ("low_side", "shed")):
                 if field in f and f["shape"] != shape:

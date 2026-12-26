@@ -373,3 +373,22 @@ def test_a_ramp_is_valid_and_what_is_wrong_with_one_is_said():
         ramp["features"].append(beside_the_door)
         assert (check(ramp) == []) is ok, check(ramp)
     assert any("top_landing_mm" in p for p in check(ramp))
+
+
+def test_dormers_and_roof_windows():
+    job = json.loads((ROOT / "jobs" / "examples" / "demo-cottage-r1.json").read_text(encoding="utf-8"))
+    host = next(f["as"] for f in job["features"] if f["op"] == "roof" and "as" in f)
+    dormer = {"op": "dormer", "name": "Dormer 1", "host": f"${host}", "at_mm": [3000, 1000], "width_mm": 1800, "window_width_mm": 1100, "window_height_mm": 1000, "as": "d1"}
+    window = {"op": "roof_window", "name": "Roof window 1", "host": f"${host}", "at_mm": [6000, 2000], "width_mm": 780, "height_mm": 1180}
+    job["features"] += [dormer, window]
+    assert check(job) == []
+    dormer["pitch_deg"] = 75
+    assert any("pitch_deg is 0 to 60" in p for p in check(job)), check(job)
+    dormer.update(pitch_deg=30, window_width_mm=1700)
+    assert any("too wide" in p for p in check(job)), check(job)
+    dormer.update(pitch_deg=0, window_width_mm=1100)
+    assert any("shed" in p for p in check(job)), check(job)
+    dormer["shape"] = "shed"
+    assert check(job) == []
+    window["height_mm"] = 0
+    assert any("more than 0" in p for p in check(job)), check(job)
