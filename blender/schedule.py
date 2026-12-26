@@ -136,6 +136,13 @@ def _to(points, outline):
     return np.where(_within(points, p, q), 0.0, _off(points, p, q).min(1))
 
 
+def _near(pieces, lo, hi):
+    """Those of some pieces whose box meets the box lo-hi: all that a tag there can touch. A large plan has thousands."""
+    p, q = pieces
+    there = ((np.minimum(p, q) <= hi) & (np.maximum(p, q) >= lo)).all(1)
+    return p[there], q[there]
+
+
 def radius(mark):
     return max(2.2, (LETTER + DIGIT * (len(mark) - 1)) / 2 + 0.6)
 
@@ -148,6 +155,10 @@ def place(openings, solids, lines, taken, shapes=()):
     ring = np.stack([np.cos(ways), np.sin(ways)], 1)
     soft = [(_pieces(s), each) for s, each in ((lines, 2.5), (shapes, 15.0)) if len(s)]  # what covering one costs
     solid = [_pieces(s) for s in solids if len(s)]
+    box = lambda points: (np.min(points, axis=0), np.max(points, axis=0))  # noqa: E731
+    reach = lambda boxes: tuple(np.array([b[k] for b in boxes], float).reshape(-1, 2) for k in (0, 1))  # noqa: E731
+    solid_box, word_box = reach([box(np.concatenate(s)) for s in solid]), reach([box(np.array(t, float)) for t in taken])
+    other_box = reach([box(np.array(o["quad"], float)) for o in openings])
     out = []
     for n, o in enumerate(openings):
         own, r = np.array(o["quad"], float), radius(o["mark"])
@@ -155,24 +166,27 @@ def place(openings, solids, lines, taken, shapes=()):
         far = np.linalg.norm(own - middle, axis=1).max() + REACH
         spots = np.concatenate([middle + ring * d for d in np.arange(r, far, 0.5)])
         gap = _to(spots, own) - r
+        lo, hi = spots.min(0) - (REACH + r + 3), spots.max(0) + (REACH + r + 3)  # farther away than this, nothing below can count
+        close = lambda b: np.flatnonzero(((b[0] <= hi) & (b[1] >= lo)).all(1))  # noqa: E731
         ok = (gap >= 0.4) & (gap <= REACH - r)
-        for p, q in solid:
+        for p, q in (solid[i] for i in close(solid_box)):
             ok &= (_off(spots, p, q).min(1) > r + 0.3) & ~_within(spots, p, q)
-        for t in taken:
+        for t in (taken[i] for i in close(word_box)):
             ok &= _to(spots, t) > r + 0.2
         for t in out:
             if t:
                 ok &= np.linalg.norm(spots - (t["x"], t["y"]), axis=1) > r + t["r"] + 0.4
         led = gap > LEADER_FROM
-        for i, other in enumerate(openings):
+        for i in close(other_box):
             if i != n:
-                away = _to(spots, other["quad"])
+                away = _to(spots, openings[i]["quad"])
                 ok &= (away > r + 0.2) & (led | (away > gap + r + 0.5))
         if not ok.any():
             out.append(None)
             continue
         cost = gap + 3.0 * led + 0.02 * np.linalg.norm(spots - middle, axis=1)
         for some, each in soft:  # a swing or a stair needs a little clear paper beside it to be read
+            some = _near(some, lo, hi)
             cost += each * np.minimum(3, (_off(spots, *some) < r + (0.2 if each < 10 else CLEAR)).sum(1))
         cost[~ok] = np.inf
         x, y = spots[int(np.argmin(cost))]

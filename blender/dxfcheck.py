@@ -273,13 +273,15 @@ def problems(root, d, place, scale, gray=None, px=None):
         light = float((dark_near[at[:, 1], at[:, 0]] > 0.97).mean())
         if light > (0.55 if d["linetypes"].get(e["linetype"]) else 0.25):
             out.append(f"a line on layer {e['layer']!r} is hidden on the sheet ({light:.0%} of it)")
-    have = [shapely.LineString(p) for _, p in strokes] + [a for _, a in areas] + boxes
+    pieces = [np.stack([p[:-1], p[1:]], 1) for _, p in strokes if len(p) > 1]  # each straight piece by itself: found faster than long lines
+    have = [*(shapely.linestrings(np.concatenate(pieces)) if pieces else ()), *(a for _, a in areas), *boxes]
     if not have:
         return _short([*out, "it is empty"])
     drawn, near = shapely.STRtree(have), max(0.3, 2 / per)
 
     def lost(spots, name):
-        far = drawn.query_nearest(shapely.points(spots), return_distance=True, all_matches=False)[1] > near
+        far = np.ones(len(spots), bool)
+        far[drawn.query(shapely.points(spots), predicate="dwithin", distance=near)[0]] = False
         if far.sum() > 3:
             x, y = np.median(spots[far], axis=0)
             out.append(f"{name} on the sheet is missing from it, around {x - x0:.0f}, {y - y0:.0f} mm from its top left corner")

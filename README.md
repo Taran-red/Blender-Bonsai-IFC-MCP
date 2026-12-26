@@ -182,8 +182,9 @@ far: a typed steel column.
 - Your own title-block template, or paper other than A4 to A0 (US Letter, for example). Spaces too
   small on paper for a readable number get no dimension, and neither do openings in walls that are neither straight nor round. The schedule's columns and marks (D1, W1) are fixed, and the marks aren't written into the model.
 - Door swings for double, sliding or folding doors (only single-swing doors are drawn).
-- Very large models: the largest tested are a small two-storey office and a grid of 800 identical columns. Expect
-  each check to take longer on big ones.
+- Very large models: the largest tested is a generated ten-storey office block of 4,360 elements. One change to it takes about 2 minutes,
+  with a full set of dimensioned drawings about 9 to 10. A build and its checks may each take 10 minutes at most, so with all drawings
+  about 5,000 elements is the end; without drawings larger models should work, but none has been tried. Keep several GB of memory free.
 - STEP export: a part with rounded edges that was changed after it came in (a hole cut in it), or whose STEP file isn't one of the job's, still goes
   out as triangles where the model has no exact shape for it: the sample pump skid is 32 MB that way, against 0.2 MB as exact solids.
 - macOS and Linux: the code is written for them (`blender_mcp/system.py`) and that part has tests, but no job has been run on either yet.

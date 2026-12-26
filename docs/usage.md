@@ -297,7 +297,7 @@ Everything is published to `runs/<job_id>/verified/`:
 | `evidence.json` | Always: every check with its numbers |
 | `quantities.csv` | `outputs.quantities` |
 | `<name>.step` | `outputs.step` |
-| `drawing-*.svg`, `drawings.png`, `drawings.pdf`, `drawing-*.dxf` | `outputs.drawings` |
+| `drawing-*.svg`, `drawings.png` (many large sheets go on in `drawings-2.png`, ...), `drawings.pdf`, `drawing-*.dxf` | `outputs.drawings` |
 | `pipes.csv` | The job has pipe runs: pipe per line with cut lengths, bends, tees, flanges |
 | `schedule.csv` | With drawings, when the model has doors or windows |
 | `clashes.bcf` | Any clash found (open it in a BIM tool) |

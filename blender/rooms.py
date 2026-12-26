@@ -152,6 +152,19 @@ class Segments:
                      & (np.minimum(self.hi[:, k], line[k + 2]) - np.maximum(self.lo[:, k], line[k]) > 2 * near)).any())
 
 
+class Boxes:
+    """The boxes of a plan's words, and those of them that a dimension could touch."""
+
+    def __init__(self, boxes):
+        self.given, self.e = boxes, np.array([b[:4] for b in boxes], float).reshape(-1, 4)
+
+    def near(self, d):
+        line, box = _line(d), d["box"]
+        lo = np.minimum(np.minimum(line[:2], line[2:]), box[:2])
+        hi = np.maximum(np.maximum(line[:2], line[2:]), box[2:])
+        return [self.given[i] for i in np.flatnonzero(((self.e[:, :2] <= hi) & (self.e[:, 2:] >= lo)).all(1))]
+
+
 def _clash(d, mine, texts):
     """What it costs for a dimension to touch another or a word on the plan: nothing if it touches none."""
     cost = 30 * sum(_meets(_line(d), t) for t in texts) + 100 * sum(_over(d["box"], t) for t in texts)
@@ -186,7 +199,7 @@ def _doorways(shapes, faces, holes, rooms, xs, ys, texts, lines, scale, left):
                 for s in sides:
                     row_of.setdefault(s[:4], []).append(len(found) - 1)
                 break
-    done, out = set(), {}
+    done, out, walled, words = set(), {}, Segments(faces), Boxes(texts)
     for i in sorted(range(len(found)), key=lambda i: -max(len(row_of[s[:4]]) for s in found[i][2])):
         if i in done:
             continue
@@ -217,7 +230,7 @@ def _doorways(shapes, faces, holes, rooms, xs, ys, texts, lines, scale, left):
                     whole = (stops[0], at, stops[-1], at) if k == 0 else (at, stops[0], at, stops[-1])
                     tip, clear = min(1.0 * scale, (stops[-1] - stops[0]) / 4), OFF_WALL * scale
                     beside = (stops[0] + tip, at - clear, stops[-1] - tip, at + clear)
-                    if any(_meets(e, beside if k == 0 else (beside[1], beside[0], beside[3], beside[2])) for e in faces):
+                    if walled.meet(beside if k == 0 else (beside[1], beside[0], beside[3], beside[2])).any():
                         continue
                     crowd = _crowded(way, stops[0], stops[-1], at, out.get(room, ()), scale, 6)  # the room's own size goes between two rows
                     if crowd is None:
@@ -231,8 +244,8 @@ def _doorways(shapes, faces, holes, rooms, xs, ys, texts, lines, scale, left):
                         mid = min(max((a + b) / 2, lo + half + 0.3 * scale), hi - half - 0.3 * scale) if under else (a + b) / 2
                         d = {"way": way, "a": a, "b": b, "at": at, "mid": mid, "under": under,
                              "box": _number(way, mid, at, b - a, scale, left, under)}
-                        cost += _clash(d, [*out.get(room, ()), *pieces], texts) + 3 * bool(lines and lines.meet(d["box"]).any())
-                        cost += 100 * any(_meets(e, d["box"]) for e in faces)
+                        cost += _clash(d, [*out.get(room, ()), *pieces], words.near(d)) + 3 * bool(lines and lines.meet(d["box"]).any())
+                        cost += 100 * bool(walled.meet(d["box"]).any())
                         pieces.append(d)
                     if best is None or cost < best[0] - 1e-9:
                         best = (cost, room, pieces, row)
@@ -252,14 +265,16 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
     shapes = [(w, True, True) for w in walls] + [(h["edges"], h["true"], False) for h in holes] + [(c, False, False) for c in columns]
     rooms, xs, ys = find(shapes)
     out = []
-    meets, every = {}, Segments(lines)
+    meets, every, words = {}, Segments(lines), Boxes(texts)
+    edges = [e for w in walls for e in w]
+    walled = Segments(edges)
     doors = _doorways(shapes, [e for s in (*walls, *columns) for e in s], holes, rooms, xs, ys, texts, every, scale, left)
     for number, own in enumerate(rooms):
         mine, (ci, cj) = list(doors.get(number, ())), zip(*own)
         around = (xs[min(ci)][0] - xs[min(ci)][1] - CELL, ys[min(cj)][0] - ys[min(cj)][1] - CELL,
                   xs[max(ci)][0] + xs[max(ci)][1] + CELL, ys[max(cj)][0] + ys[max(cj)][1] + CELL)
-        faces = [e for w in walls for e in w if _meets(e, around)]  # only what is near this room can be in its way
-        drawn = Segments(every.e[every.meet(around)])
+        faces = [edges[i] for i in np.flatnonzero(walled.meet(around))]  # only what is near this room can be in its way
+        drawn, solid = Segments(every.e[every.meet(around)]), Segments(faces)
         for way, k in (("x", 0), ("y", 1)):
             along, across = (xs, ys) if k == 0 else (ys, xs)
             ways = {}
@@ -295,7 +310,7 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
                     line = (a, at, b, at) if k == 0 else (at, a, at, b)
                     off, tip = OFF_WALL * scale, min(1.0 * scale, length / 4)
                     beside = (a + tip, at - off, b - tip, at + off) if k == 0 else (at - off, a + tip, at + off, b - tip)
-                    if any(_meets(e, beside) for e in faces):
+                    if solid.meet(beside).any():
                         continue
                     crowd = _crowded(way, a, b, at, mine, scale)
                     if crowd is None:
@@ -306,9 +321,9 @@ def dimension(walls, holes, columns=(), texts=(), lines=(), scale=100, left=True
                     for share in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8):
                         mid = a + length * share
                         d = {"way": way, "a": a, "b": b, "at": at, "mid": mid, "box": _number(way, mid, at, length, scale, left)}
-                        if d["box"][k] < a or d["box"][k + 2] > b or any(_meets(e, d["box"]) for e in faces):
+                        if d["box"][k] < a or d["box"][k + 2] > b or solid.meet(d["box"]).any():
                             continue
-                        cost = base + 2 * abs(share - 0.5) + 6 * bool(drawn and drawn.meet(d["box"]).any()) + _clash(d, mine, texts)
+                        cost = base + 2 * abs(share - 0.5) + 6 * bool(drawn and drawn.meet(d["box"]).any()) + _clash(d, mine, words.near(d))
                         if best is None or cost < best[0] - 1e-9:
                             best = (cost, d)
                 if best and (not first or best[0] < 30):

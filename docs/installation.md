@@ -109,6 +109,7 @@ Each warm Blender process uses about 415 MB of RAM while it waits.
 | `drawings_renderer: none` | Install Edge or Chrome, or set `BLENDER_MCP_BROWSER`. Only drawings need it |
 | The client shows the server as failed | Run the client's command by hand in a terminal: it should wait silently for input (Ctrl+C to stop). An import error there means `PYTHONPATH` doesn't point at the repository |
 | First job is slow (~15 s) | Normal: Blender and Bonsai start once; later jobs take ~3–10 s while the server runs |
+| A job ends `blocked` with `not_started` | The PC would not start Blender, most often because too little memory is free. Close other programs and run the same job again |
 | A job ends `blocked` | Blender crashed or timed out twice. The result names the stage; `runs\<job_id>\partial\attempt-N\worker.log` has the details |
 
 ## Uninstall

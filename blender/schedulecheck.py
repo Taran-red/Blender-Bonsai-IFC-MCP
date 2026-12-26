@@ -119,12 +119,20 @@ def _apart(point, corners):
 def tag_problems(found, openings, words):
     """(what is wrong with a plan's tags, the GlobalIds they name). openings: {GlobalId: (its mark, its corners on the paper)};
     words: boxes (middle, half length, half height, unit vector along the text) that a tag mustn't cover."""
-    problems, seen = [], set()
+    problems, seen, guids = [], set(), list(openings)
+    middles = np.array([np.mean(openings[g][1], axis=0) for g in guids], float).reshape(-1, 2)
+    sizes = np.array([np.linalg.norm(np.asarray(openings[g][1]) - m, axis=1).max() for g, m in zip(guids, middles)])
     for t in found:
-        near = sorted(openings, key=lambda g: _apart(t["at"] if t["points_at"] is None else t["points_at"], openings[g][1]))
-        if not near:
+        at = t["at"] if t["points_at"] is None else t["points_at"]
+        if not guids:
             problems.append(f"the tag {t['mark']} stands beside nothing")
             continue
+        least, best = np.linalg.norm(middles - at, axis=1) - sizes, (np.inf, -1)  # none is nearer than this
+        for i in np.argsort(least, kind="stable"):
+            if least[i] > best[0] + 1e-9:
+                break
+            best = min(best, (_apart(at, openings[guids[i]][1]), i))
+        near = [guids[best[1]]]
         mark = openings[near[0]][0]
         if mark != t["mark"]:
             problems.append(f"the tag {t['mark']} stands beside {mark}")

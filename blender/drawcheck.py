@@ -329,7 +329,7 @@ def _boxes_meet(p, q):
 def dim_problems(found, scale, edges):
     """What is wrong with a sheet's dimensions: a number that isn't its line's length, an end that isn't at a real edge,
     numbers on top of each other. edges: {paper direction (x, y): the places along it where something real begins or ends}."""
-    problems = []
+    problems, edges = [], {way: np.array(list(places), float) for way, places in edges.items()}
     for d in found:
         run = d["b"] - d["a"]
         size = float(np.linalg.norm(run))
@@ -342,7 +342,7 @@ def dim_problems(found, scale, edges):
             continue  # angled_problems compares those with their wall
         for way, places in edges.items():
             if abs(abs(run @ np.array(way)) - size) < 1e-3 * size:
-                off = [min((abs(p @ np.array(way) - e) for e in places), default=9e9) * scale for p in (d["a"], d["b"])]
+                off = [np.abs(p @ np.array(way) - places).min(initial=9e9) * scale for p in (d["a"], d["b"])]
                 if max(off) > 1.5:
                     problems.append(f"the dimension {d['mm']:.0f} ends {max(off):.0f} mm from any edge in the model")
                 break
@@ -984,3 +984,18 @@ def curved_walls_measured(found, walls, scale):
         if shape and shape[0] == "round" and any(np.ptp(np.hypot(*(ln - shape[1]).T)) < 1 and _off(ln[len(ln) // 2], w) < 14 * scale + 500 for ln in lines):
             out.add(n)
     return sorted(out)
+
+
+def stack(layout, read):
+    """The rendered pictures one below the other, as one: its brightness (0 black, 1 white), each view's box on it (left, top,
+    width, height), and how much of each picture is dark. `read` gives one picture's brightness, row by row from the top."""
+    grays = [read(p["file"]) for p in layout]
+    out = np.ones((sum(g.shape[0] for g in grays), max(g.shape[1] for g in grays)), np.float32)
+    boxes, ink, top = {}, {}, 0
+    for p, g in zip(layout, grays):
+        h, w = g.shape
+        out[top:top + h, :w] = g
+        boxes.update({f: np.array(b) * w / p["px"][0] + (0, top, 0, 0) for f, b in p["views"].items()})
+        ink[p["file"]] = float((g < 0.6).mean())
+        top += h
+    return out, boxes, ink

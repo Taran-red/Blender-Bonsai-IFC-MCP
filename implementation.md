@@ -27,10 +27,9 @@ two are equal. Sizes: S (one sitting), M (a new operation with its check), L (se
 
 | # | Item | Why | Done when | Size |
 |---|---|---|---|---|
-| 1 | **Very large models** | The largest tested is a small two-storey office, so nobody knows where it stops | A generated building of about 1,000 and then 5,000 elements is timed stage by stage, one run at a time; the slowest stage is improved and the measured limits are written in the README | M |
-| 2 | **Other operating systems: a first real run** | The code is written for macOS and Linux and that layer is tested on Windows, but no job has been run on either | The full test suite and one job with drawings pass on a Linux machine, then on a Mac, and the README says so. Needs such a machine: ask the owner | M |
+| 1 | **Other operating systems: a first real run** | The code is written for macOS and Linux and that layer is tested on Windows, but no job has been run on either | The full test suite and one job with drawings pass on a Linux machine, then on a Mac, and the README says so. Needs such a machine: ask the owner | M |
 
-Items 1 and 2 were brought back by the owner on 2026-12-25.
+Item 1 was brought back by the owner on 2026-12-25.
 
 Paused since 2026-12-24: small limits, taken up only when one gets in the way of real work. They wait here, in this order:
 
@@ -41,6 +40,8 @@ Paused since 2026-12-24: small limits, taken up only when one gets in the way of
 
 ## Later
 
+- Very large models: with all drawings about 5,000 elements fit in the 10 minutes a build may take (placing dimensions and tags on ten plans takes most of it, one plan after
+  another); nothing larger has been tried, and the generated blocks are regular grids, not real projects; `run_job` shows only the first picture when a set needs several.
 - Door and window tags on plans: where two doors share a corner, the line from a tag can cross a number (seen in a 3.7 x 3.3 m room; still readable).
 - Moving walls (`blender/moves.py`): curved or slanting walls and beams that meet the moved one, shed roofs across their slope, roofs that would get more or
   fewer sides, dormers and wings that the wall cuts through; footings under the wall; U-shaped courtyards (which side is outside); shapes stored as
@@ -159,6 +160,7 @@ Newest first. Older work is in [docs/capabilities.md](docs/capabilities.md).
 
 | Date | Item | What the round taught |
 |---|---|---|
+| 2026-12-26 | Very large models: office blocks of 920 and 4,360 elements timed stage by stage (`samples/make_large_ifc.py`) | Tags and room dimensions compared everything with everything: on 920 elements they took 135 s, now 18 s, with every answer the same as before. Only the largest building showed that 17 large sheets on one picture fade below what can be read, that reading the picture took 6.5 GB, and that a PC short of memory ended a job with a bare error |
 | 2026-12-26 | Everything that differs between Windows, macOS and Linux behind one module (`blender_mcp/system.py`) | Written and tested on Windows only: the other systems' branches are tried with their paths and signals stood in for, which can't show how Blender, Bonsai or the browser really behave there |
 | 2026-12-26 | Dormers and roof windows in a sloping roof (`dormer`, `roof_window`) | Every check passed a dormer whose overhang ended in an upright notch above the main roof; the picture showed it. Trying two older steps on the finished roof found more than the step's own tests: moving a wall wrote the roof's area on plan instead of along its slope, and a new storey lifted a roof window's hole twice, because a set comes in any order |
 | 2026-12-26 | Smaller, exact STEP exports: a part from one of the job's STEP files leaves as that very solid (the skid: 31.8 MB to 0.17 MB, all 8 parts exact) | The old check compared each part's volume and size but never its place, so a part metres away would have passed. A check that says "compared with the model" needs a list of what it compares |

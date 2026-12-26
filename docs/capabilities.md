@@ -134,6 +134,8 @@ openings, spaces, materials, and 5 schema errors already in the file.
 | The two-storey cottage with drawings and quantities | ~14 s |
 | The plant room with quantities and drawings | ~70–100 s, more with supports and valves |
 | Build + checks of a column grid: 15 / 200 / 800 columns (98 / 1,208 / 4,808 features) | ~3 s / ~4 s / ~9 s, plus Blender start-up |
+| An office of 920 elements: one window changed / the same with 12 drawing sheets and quantities | ~40 s / ~2 min |
+| An office block of 4,360 elements: one window changed / the same with 17 drawing sheets and quantities | ~2 min / 9–10 min |
 
 ## Limits
 

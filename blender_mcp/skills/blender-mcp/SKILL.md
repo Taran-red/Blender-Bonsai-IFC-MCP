@@ -259,7 +259,7 @@ pass. If it says BLOCKED, report the reason; don't work around it.
     make big files (a filleted tank: ~30 MB); say so.
   - `drawings: true` (or `{"views": ["plans", "elevations", "sections"], "scale": 50}`, default all at 1:100): one
     true-scale SVG per view (`drawing-plan-level-1.svg`, `drawing-south-elevation.svg`, ...), `drawings.png` (every
-    view on one sheet), `drawings.pdf` (one page per view, at scale) and a DXF per sheet for AutoCAD and other CAD programs
+    view on one sheet; many large sheets go on in `drawings-2.png`, ...: look at those too), `drawings.pdf` (one page per view, at scale) and a DXF per sheet for AutoCAD and other CAD programs
     (`drawing-plan-level-1.dxf`: real size in mm, named layers, text as text, title block on a layout; no DWG, and
     dimensions there are plain lines and text; what is seen beyond the cut is all on the layer *Outlines*). Plans come per storey with room names and
     areas; elevations are named for the compass side they show (`drawing-north-east-elevation.svg` when the model
@@ -326,7 +326,8 @@ hinge position along the wall).
    `clashes.bcf` (one issue per clashing pair, camera on the clash): offer it to the user when the clash is theirs to
    resolve (e.g. a clash with an existing element), rather than moving things on a guess. Don't resubmit the same
    content; it returns the same failure.
-4. `blocked`: host trouble (Blender missing, crashed twice, timed out). Report it.
+4. `blocked`: host trouble (Blender missing, crashed twice, timed out). Report it. With reason `not_started` the PC was short of
+   memory: tell the user to close other programs, then run the same job again.
 5. `rejected`: the job didn't pass validation; fix what `problems` lists.
 6. A picture to show someone (only when the user wants one): `render_model(job_id)` on a verified job. It returns at once and
    renders in the background, one at a time; go on working and call it again with the same values later, not in a loop. Start with

@@ -17,7 +17,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (Measured, Resolver, cli, enable_bonsai, progress, quantities_si, render_preview, render_sheet,  # noqa: E402
+from common import (Measured, Resolver, brightness, cli, enable_bonsai, progress, quantities_si, render_preview, render_sheet,  # noqa: E402
                     tint, write_json)  # noqa: E402
 
 START = time.time()
@@ -882,15 +882,9 @@ def c_drawings():
 
     drawn = [p for p in ifc.by_type("IfcProduct") if p.Representation and p.is_a() not in NOT_LOADED]
     sheet, layout = folder / "drawings.png", folder / "sheet_layout.json"
-    gray, boxes = None, {}
-    if sheet.is_file():
-        import bpy
-        img = bpy.data.images.load(str(sheet))
-        iw, ih = img.size
-        gray = np.array(img.pixels[:]).reshape(ih, iw, -1)[::-1, :, :3].mean(2)  # rows from the top
-        if layout.is_file():
-            at = json.loads(layout.read_text(encoding="utf-8"))
-            boxes = {f_: np.array(bx) * iw / at["sheet_px"][0] for f_, bx in at["views"].items()}
+    gray, boxes, inks = None, {}, {}
+    if sheet.is_file() and layout.is_file():
+        gray, boxes, inks = dc.stack(json.loads(layout.read_text(encoding="utf-8")), lambda name: brightness(folder / name))
     north = dc.model_north(ifc)  # read here from the model, not from what the drawings recorded
     swings = {}  # door GlobalId -> operation type, for the doors the job asked to swing
     for (f, fill), rec in zip(swing_jobs(), native.get("door_swings", [])):
@@ -1169,11 +1163,8 @@ def c_drawings():
     pdf = folder / "drawings.pdf"
     rendered = {}
     if gray is not None:
-        ink = float((gray < 0.6).mean())
-        rendered["sheet_px"] = [gray.shape[1], gray.shape[0]]
-        rendered["sheet_ink"] = round(ink, 4)
-        if ink < 0.002:
-            problems.append("drawings.png is blank")
+        rendered["pictures"] = {name: round(ink, 4) for name, ink in inks.items()}  # how much of each is dark
+        problems += [f"{name} is blank" for name, ink in inks.items() if ink < 0.002]
     else:
         problems.append("no drawings.png")
     if pdf.is_file():

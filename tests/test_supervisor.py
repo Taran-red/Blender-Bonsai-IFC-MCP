@@ -122,6 +122,23 @@ def test_crash_then_success_retries_once(runs, monkeypatch):
     assert out["status"] == "verified" and out["attempt"] == 2 and fake.calls == ["worker", "worker", "verify"]
 
 
+@pytest.mark.parametrize("step", ["worker.log", "verify.log"])
+def test_a_pc_without_free_memory_is_said_and_the_job_can_run_again(runs, monkeypatch, step):
+    """Windows refuses to start a program then: no fault of the job, nor of Blender."""
+    def refuse(cmd, log, stream):
+        tries.append(log.name)
+        raise OSError(22, "The paging file is too small for this operation to complete")
+    tries, real, fake = [], supervisor.bounded, FakeBlender()
+    monkeypatch.setattr(supervisor.warm, "launch", refuse)
+    monkeypatch.setattr(supervisor, "bounded", lambda cmd, log, *rest: (real if log.name == step else fake)(cmd, log, *rest))
+    for _ in range(4):  # however often
+        out = supervisor.run_job(minimal(), probe=lambda: dict(PASS_HOST))
+        assert out["status"] == "blocked" and out["reason"] == "not_started"
+        assert "paging file is too small" in out["failure"] and "memory" in out["failure"] and "run the same job again" in out["failure"]
+    assert len(tries) == 4 * 3  # it waits a little and tries again before giving up
+    assert run(minimal(), FakeBlender(), monkeypatch)["status"] == "verified"
+
+
 def test_blocked_host_runs_nothing(runs, monkeypatch):
     fake = FakeBlender()
     out = run(minimal(), fake, monkeypatch, host={"status": "BLOCKED", "error": "no Blender"})

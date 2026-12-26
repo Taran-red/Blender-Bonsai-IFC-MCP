@@ -356,6 +356,18 @@ def render_sheet(path, objects, floor=None, cell=(800, 520)):
     return ok and Path(path).is_file(), "; ".join(notes)
 
 
+def brightness(path):
+    """A picture file as rows from the top, 0 black to 1 white."""
+    import bpy
+    import numpy as np
+    img = bpy.data.images.load(str(path))
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)  # filled in place: a large picture as Python numbers takes gigabytes
+    img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    return px.reshape(h, w, 4)[::-1, :, :3].mean(2)
+
+
 QTY_KINDS = {"IfcQuantityLength": ("LENGTHUNIT", "m"), "IfcQuantityArea": ("AREAUNIT", "m2"),
              "IfcQuantityVolume": ("VOLUMEUNIT", "m3"), "IfcQuantityWeight": ("MASSUNIT", "kg"),
              "IfcQuantityCount": (None, "count")}

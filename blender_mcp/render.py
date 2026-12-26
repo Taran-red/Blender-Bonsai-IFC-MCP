@@ -1,5 +1,5 @@
 """Render a job's drawing-*.svg files with headless Edge (or Chrome): drawings.png, every view on one sheet for the agent
-to look at, and drawings.pdf, one true-scale page per view for people.
+to look at (many large sheets go on: drawings-2.png, ...), and drawings.pdf, one true-scale page per view for people.
 
 msedge.exe hands the work to another process and returns at once, so the output file is awaited, not the process.
 Each call gets its own throwaway profile, so it never attaches to the user's open browser.
@@ -16,6 +16,7 @@ from . import system
 
 PX_PER_MM = 3.0
 SHEET_MAX_W = 1840  # px: two A4 sheets side by side
+MIN_PX_PER_MM = 2.0  # below it thin lines and small numbers fade: the views go into several pictures instead
 PICTURE_MAX = 7000  # px, either way: what headless browsers draw reliably
 GAP = 16  # px
 
@@ -101,6 +102,19 @@ def sheet_layout(sizes: list[tuple[float, float]]) -> tuple[list[tuple[int, int,
         px *= 0.9
 
 
+def pictures(sizes: list[tuple[float, float]]) -> list[tuple]:
+    """The views shared out over as many pictures as they need to stay readable: (first view, last view + 1, *sheet_layout)."""
+    out, first = [], 0
+    while first < len(sizes):
+        for last in range(len(sizes), first, -1):
+            boxes, w, h = sheet_layout(sizes[first:last])
+            if last == first + 1 or all(b[2] >= round(s[0] * MIN_PX_PER_MM) for b, s in zip(boxes, sizes[first:last])):
+                break
+        out.append((first, last, boxes, w, h))
+        first = last
+    return out
+
+
 def render(folder: Path, timeout: float = 90) -> dict:
     """drawings.png and drawings.pdf from folder/drawing-*.svg (in native.json's order when it lists them)."""
     files = []
@@ -111,12 +125,7 @@ def render(folder: Path, timeout: float = 90) -> dict:
     if not files:
         raise FileNotFoundError("no drawing-*.svg to render")
     sizes = [svg_size_mm(folder / f) for f in files]
-    boxes, sheet_w, sheet_h = sheet_layout(sizes)
-    imgs = "".join(f'<img src="{html.escape(f)}" style="position:absolute;left:{l}px;top:{t}px;width:{w}px;height:{h}px;'
-                   f'outline:1px solid #bbb">' for f, (l, t, w, h) in zip(files, boxes))
-    sheet = folder / "_sheet.html"
-    sheet.write_text(f'<!DOCTYPE html><html><body style="margin:0;background:#fff;width:{sheet_w}px;height:{sheet_h}px">'
-                     f"{imgs}</body></html>", encoding="utf-8")
+    sheet, made = folder / "_sheet.html", []
     pages = "".join(f'<div style="page:v{i};break-after:page"><img src="{html.escape(f)}" '
                     f'style="display:block;width:{w:.3f}mm;height:{h:.3f}mm"></div>' for i, (f, (w, h)) in enumerate(zip(files, sizes)))
     rules = "".join(f"@page v{i} {{ size: {w:.3f}mm {h:.3f}mm; margin: 0 }}" for i, (w, h) in enumerate(sizes))
@@ -124,14 +133,19 @@ def render(folder: Path, timeout: float = 90) -> dict:
     book.write_text(f"<!DOCTYPE html><html><head><style>@page {{ margin: 0 }} body {{ margin: 0 }} {rules}</style></head>"
                     f"<body>{pages}</body></html>", encoding="utf-8")
     try:
-        _headless([f"--window-size={sheet_w},{sheet_h}", f"--screenshot={folder / 'drawings.png'}", sheet.as_uri()],
-                  folder / "drawings.png", timeout)
+        for n, (first, last, boxes, sheet_w, sheet_h) in enumerate(pictures(sizes), 1):
+            out = folder / ("drawings.png" if n == 1 else f"drawings-{n}.png")
+            imgs = "".join(f'<img src="{html.escape(f)}" style="position:absolute;left:{l}px;top:{t}px;width:{w}px;height:{h}px;'
+                           f'outline:1px solid #bbb">' for f, (l, t, w, h) in zip(files[first:last], boxes))
+            sheet.write_text(f'<!DOCTYPE html><html><body style="margin:0;background:#fff;width:{sheet_w}px;height:{sheet_h}px">'
+                             f"{imgs}</body></html>", encoding="utf-8")
+            _headless([f"--window-size={sheet_w},{sheet_h}", f"--screenshot={out}", sheet.as_uri()], out, timeout)
+            made.append({"file": out.name, "px": [sheet_w, sheet_h], "views": dict(zip(files[first:last], boxes))})
         _headless(["--no-pdf-header-footer", f"--print-to-pdf={folder / 'drawings.pdf'}", book.as_uri()],
                   folder / "drawings.pdf", timeout)
     finally:
         sheet.unlink(missing_ok=True)
         book.unlink(missing_ok=True)
-    # where each view sits on the sheet, so the verifier can look at the rendered pixels of one view
-    (folder / "sheet_layout.json").write_text(json.dumps({"sheet_px": [sheet_w, sheet_h], "views": dict(zip(files, boxes))}),
-                                              encoding="utf-8")
-    return {"views": len(files), "sheet_px": [sheet_w, sheet_h]}
+    # where each view sits on which picture, so the verifier can look at the rendered pixels of one view
+    (folder / "sheet_layout.json").write_text(json.dumps(made), encoding="utf-8")
+    return {"views": len(files), "pictures": len(made)}

@@ -25,6 +25,7 @@ HARD_TIMEOUT = 600
 SIDECAR_TIMEOUT = 300
 QUIET_WARNING = 90
 MAX_ATTEMPTS = 3
+START_TRIES, START_WAIT = 3, 10  # when the PC refuses to start another program: it may only be short of memory for a moment
 HOST_FAULT_LIMIT = 2
 EXT = {"ifc": ".ifc", "step": ".step", "ids": ".ids"}
 ACCEPT_EXT = {"ifc": {".ifc"}, "step": {".step", ".stp"}, "ids": {".ids", ".xml"}}
@@ -84,6 +85,21 @@ def resolve_dependencies(job: dict) -> tuple[dict, dict]:
     return pinned, sources
 
 
+class NotStarted(Exception):
+    """The PC would not start Blender."""
+
+
+def start(cmd, log: Path, stream):
+    for left in reversed(range(START_TRIES)):
+        try:
+            return warm.launch(cmd, log, stream)
+        except OSError as exc:
+            if not left:
+                raise NotStarted(f"This PC could not start Blender: {exc}. Most often too little memory is free. Close other programs (large models need "
+                                 "several GB), then run the same job again.") from exc
+        time.sleep(START_WAIT)
+
+
 def bounded(cmd, log: Path, timeout: int, progress) -> tuple[int, bool]:
     """Run our own subprocess with a hard timeout, relaying BLENDER_MCP_PROGRESS heartbeats. Returns (exit code, timed_out)."""
     deadline = time.monotonic() + timeout
@@ -91,7 +107,7 @@ def bounded(cmd, log: Path, timeout: int, progress) -> tuple[int, bool]:
     warned = False
     with log.open("xb") as stream, log.open("rb") as reader:
         # cold: stdin=DEVNULL (under MCP our stdin is the protocol pipe); warm: a standby that closed its stdin pipe
-        proc, warm_start = warm.launch(cmd, log, stream)
+        proc, warm_start = start(cmd, log, stream)
         progress(worker_pid=proc.pid, **{f"warm_{log.stem}": warm_start})
         try:
             while proc.poll() is None:
@@ -300,6 +316,10 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
             def progress(stage=None, **data):
                 refresh(path, state, "running", stage or state.get("stage", "running"), **data)
 
+            def not_started(exc):  # doesn't count as an attempt: the job never got its chance
+                refresh(path, state, "blocked", state.get("stage", "worker"), reason="not_started", failure=str(exc), attempt=state["attempt"] - 1)
+                return summary(job["job_id"], state)
+
             t0 = time.time()
             refresh(path, state, "running", "staging", attempt=state["attempt"] + 1, partial=rel, failure=None,
                     reason=None, accepted={}, host={k: host.get(k) for k in ("blender", "bonsai_version", "ifcopenshell", "warm_start")})
@@ -309,8 +329,11 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                 refresh(path, state, "failed", "input_staging", failure=shorten(exc))
                 return summary(job["job_id"], state)
             t1 = time.time()
-            code, timed_out = bounded(hostmod.blender_command(ROOT / "blender" / "worker.py", attempt),
-                                      attempt / "worker.log", worker_timeout, progress)
+            try:
+                code, timed_out = bounded(hostmod.blender_command(ROOT / "blender" / "worker.py", attempt),
+                                          attempt / "worker.log", worker_timeout, progress)
+            except NotStarted as exc:
+                return not_started(exc)
             native_path = attempt / "native.json"
             native = json.loads(native_path.read_text(encoding="utf-8")) if native_path.is_file() else {}
             t2 = time.time()
@@ -337,7 +360,7 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                                     str(attempt / pinned["outputs"]["step"]["file"]), str(attempt / "step_readback.json")],
                                    capture_output=True, timeout=SIDECAR_TIMEOUT, stdin=subprocess.DEVNULL,
                                    creationflags=hostmod.NO_WINDOW)
-                except subprocess.TimeoutExpired:
+                except (OSError, subprocess.TimeoutExpired):
                     pass  # no step_readback.json: the verifier's step_export check fails and says so
             if pinned["outputs"].get("drawings"):  # SVG -> PNG sheet + PDF in a browser, for the verifier and the user
                 progress(stage="render_drawings")
@@ -350,8 +373,11 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                     dxf.write(attempt)
                 except Exception as exc:  # the verifier's dxf check fails and passes this on
                     atomic(attempt / "dxf_error.json", {"error": shorten(f"{type(exc).__name__}: {exc}", 600)})
-            vcode, vtimed = bounded(hostmod.blender_command(ROOT / "blender" / "verifier.py", attempt),
-                                    attempt / "verify.log", verify_timeout, progress)
+            try:
+                vcode, vtimed = bounded(hostmod.blender_command(ROOT / "blender" / "verifier.py", attempt),
+                                        attempt / "verify.log", verify_timeout, progress)
+            except NotStarted as exc:
+                return not_started(exc)
             t3 = time.time()
             seconds = {"stage": round(t1 - t0, 2), "worker": round(t2 - t1, 2), "verify": round(t3 - t2, 2)}
             ev_path = attempt / "evidence.json"
@@ -370,6 +396,7 @@ def run_job(job: dict, *, probe=None, worker_timeout=HARD_TIMEOUT, verify_timeou
                 names += [p.name for p in attempt.glob("preview*.png")]
                 names += declared_outputs(pinned)
                 names += [p.name for kind in ("svg", "dxf") for p in attempt.glob(f"drawing-*.{kind}")]
+                names += [p.name for p in attempt.glob("drawings-*.png")]  # many large sheets need several pictures
                 names += [p.name for p in attempt.glob("clashes.bcf")]  # allowed clashes (max > 0) still get issues
                 accepted = snapshot(attempt, names)
             except (OSError, ValueError) as exc:

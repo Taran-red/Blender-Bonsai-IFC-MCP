@@ -119,3 +119,35 @@ def test_a_bad_sheet_is_caught(change, word):
 def test_pdf_pages_are_measured():
     raw = b"<</Type /Page /MediaBox [0 0 1190.5 841.9] /X 1>> <</Type /Pages>> <</Type/Page/MediaBox[0 0 595 842]>>"
     assert dc.pdf_pages_mm(raw) == [pytest.approx((420, 297), abs=0.3), pytest.approx((210, 297), abs=0.3)]
+
+
+def test_many_large_sheets_get_several_pictures_you_can_still_read():
+    sizes = [(1189, 841)] * 17  # a ten-storey building at 1:100
+    pictures = render.pictures(sizes)
+    assert [i for first, last, *_ in pictures for i in range(first, last)] == list(range(17))  # each view once, in order
+    for first, last, boxes, w, h in pictures:
+        assert len(boxes) == last - first and max(w, h) <= render.PICTURE_MAX
+        assert all(b[2] / 1189 >= render.MIN_PX_PER_MM - 0.01 for b in boxes)
+    assert 1 < len(pictures) <= 4
+
+
+def test_a_few_sheets_stay_in_one_picture():
+    for sizes in ([(420, 297)] * 8, [(1189, 841)] * 2, [(5000, 4000)]):
+        (first, last, boxes, w, h), = render.pictures(sizes)
+        assert (first, last) == (0, len(sizes)) and (boxes, w, h) == render.sheet_layout(sizes)
+
+
+def test_the_checker_reads_several_pictures_as_one():
+    import numpy as np
+    import drawcheck as dc
+    a, b = np.ones((40, 30), np.float32), np.ones((20, 50), np.float32)
+    a[12, 7] = b[5, 9] = 0
+    b2 = np.repeat(np.repeat(b, 2, 0), 2, 1)  # a screen that draws two pixels for one
+    layout = [{"file": "drawings.png", "px": [30, 40], "views": {"p.svg": [2, 3, 20, 30]}},
+              {"file": "drawings-2.png", "px": [50, 20], "views": {"q.svg": [4, 1, 40, 15]}}]
+    gray, boxes, ink = dc.stack(layout, {"drawings.png": a, "drawings-2.png": b2}.get)
+    boxes = {f: b.astype(int) for f, b in boxes.items()}
+    assert gray.shape == (80, 100) and ink["drawings.png"] == 1 / 1200 and ink["drawings-2.png"] == 1 / 1000
+    assert gray[boxes["p.svg"][1] + 9, boxes["p.svg"][0] + 5] == 0  # (7, 12) on the first picture
+    assert gray[boxes["q.svg"][1] + 8, boxes["q.svg"][0] + 10] == 0  # (9, 5) on the second, twice as large
+    assert gray[60, 40] == 1  # beside the first picture: paper
